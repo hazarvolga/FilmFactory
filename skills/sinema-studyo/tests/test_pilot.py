@@ -684,7 +684,7 @@ def _take_log(film, satirlar):
     satir_metinleri = []
     for i, (s, k, kapi) in enumerate(satirlar, 1):
         take = f"{s}__{k}__t{i}"
-        (takes / f"{take}.mp4").write_bytes(b"mp4")
+        (takes / f"{take}.mp4").write_bytes(__import__("yardimci").gecerli_minik_mp4())
         satir_metinleri.append(f"{s},{k},{kapi},{take}\n")
     (d / "take-log.csv").write_text("shot,katman,kapi,take\n" + "".join(satir_metinleri), encoding="utf-8")
 

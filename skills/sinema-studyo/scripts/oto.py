@@ -2751,19 +2751,18 @@ def _durak2_plan(film, katman, adim_val, blender_sahne=False, yeniden_dene=_kurt
 
 
 def _take_dosya_gecerli(film, take):
-    """Take .mp4 dosyasinin 04_cekim/takes/ altinda gercek, bos olmayan dosya oldugunu dogrular."""
+    """Take .mp4 dosyasini tek kaynak cekim_kuyrugu._take_mp4_gecerli (onbellekli medya dogrulama) ile denetler."""
     take_ad = str(take or "").strip()
     if not take_ad or "/" in take_ad or "\\" in take_ad or ".." in take_ad:
         return False
+    import cekim_kuyrugu as _ck
+
     yol = Path(film) / "04_cekim" / "takes" / f"{take_ad}.mp4"
-    try:
-        return yol.is_file() and yol.stat().st_size > 0
-    except OSError:
-        return False
+    return _ck._take_mp4_gecerli(yol)
 
 
 def _secili_take_kullanilabilir(film, satir):
-    """SECILDI kaydinin yarim/hatali/onizleme olmadigini ve diskteki dosyasinin mevcut+bos olmadigini dogrular."""
+    """SECILDI kaydinin yarim/hatali/onizleme olmadigini ve gercek video dosyasinin gecerli oldugunu dogrular."""
     if not isinstance(satir, dict):
         return False
     if str(satir.get("karar") or "").strip().upper() != "SECILDI":
@@ -2776,14 +2775,12 @@ def _secili_take_kullanilabilir(film, satir):
     return _take_dosya_gecerli(film, satir.get("take"))
 
 
-def _h3_satir_durumu(satir, katman, film=None):
-    """Tek bir take-log satirinin hedef katmandaki H3 sinifi: 'hazir' | 'bekleyen_yedek' | None (eksik)."""
+def _h3_satir_meta_durumu(satir, katman):
+    """Take-log satirinin dosya okumadan yalniz metadata sinifi: 'hazir' | 'bekleyen_yedek' | None."""
     if not isinstance(satir, dict):
         return None
     katman_norm = str(katman or "").strip().lower()
     if str(satir.get("katman") or "").strip().lower() != katman_norm:
-        return None
-    if film is not None and not _take_dosya_gecerli(film, satir.get("take")):
         return None
     kapi = str(satir.get("kapi") or "").strip().upper()
     karar = str(satir.get("karar") or "").strip().upper()
@@ -2799,6 +2796,16 @@ def _h3_satir_durumu(satir, katman, film=None):
     if kapi == "GECTI":
         return "hazir"
     return None
+
+
+def _h3_satir_durumu(satir, katman, film=None):
+    """Tek bir take-log satirinin hedef katmandaki H3 sinifi: 'hazir' | 'bekleyen_yedek' | None (eksik)."""
+    aday = _h3_satir_meta_durumu(satir, katman)
+    if aday is None:
+        return None
+    if film is not None and not _take_dosya_gecerli(film, satir.get("take")):
+        return None
+    return aday
 
 
 def _h3_zincir_sirala(h3_planlar, secili_idler):
@@ -2829,21 +2836,31 @@ def _h3_zincir_sirala(h3_planlar, secili_idler):
 
 
 def _h3_siniflandir_veriden(shots, log, katman, film=None):
-    """H3 planlarini hedef katmandaki gercek take durumuna gore siniflandirir: eksik / bekleyen_yedek / hazir."""
+    """H3 planlarini hedef katmandaki gercek take durumuna gore siniflandirir: eksik / bekleyen_yedek / hazir.
+    Medya dogrulamasi yalniz ilgili hedef H3 planlarinin aday satirlarinda (kisa devre ile) calisir."""
     h3_planlar = [
         s for s in (shots or [])
         if isinstance(s, dict) and s.get("id") and str(s.get("engine") or "h3").lower() == "h3"
     ]
+    hedef_idler = {s["id"] for s in h3_planlar}
     hazir_kume = set()
     yedek_kume = set()
     for r in log or []:
-        sid = r.get("shot") if isinstance(r, dict) else None
-        if not sid:
+        if not isinstance(r, dict):
             continue
-        durum = _h3_satir_durumu(r, katman, film=film)
-        if durum == "hazir":
+        sid = r.get("shot")
+        if not sid or sid not in hedef_idler or sid in hazir_kume:
+            continue
+        aday = _h3_satir_meta_durumu(r, katman)
+        if aday is None:
+            continue
+        if aday == "bekleyen_yedek" and sid in yedek_kume:
+            continue
+        if film is not None and not _take_dosya_gecerli(film, r.get("take")):
+            continue
+        if aday == "hazir":
             hazir_kume.add(sid)
-        elif durum == "bekleyen_yedek":
+        elif aday == "bekleyen_yedek":
             yedek_kume.add(sid)
     hazir = [s["id"] for s in h3_planlar if s["id"] in hazir_kume]
     bekleyen_yedek = [s["id"] for s in h3_planlar if s["id"] not in hazir_kume and s["id"] in yedek_kume]
@@ -3689,13 +3706,17 @@ def baslat(film, durak=1, dry_run=False, calistir=None, katman=None, adim=None, 
         calistirilan.append({"adim": "dailies", "komut": ["dailies_oto_sec", str(secilen)], "cikis": 0})
 
         # Take dogrulama kapisi: kullanilabilir SECILDI take olmadan (ozellikle H3 planlari cekilmeden)
-        # muzik/kurgu/miks adimina ASLA gecilmez.
-        log_son = _take_log_satirlari(film)
-        secili_shotlar = {
-            r.get("shot") for r in log_son
-            if _secili_take_kullanilabilir(film, r) and r.get("shot")
-        }
+        # muzik/kurgu/miks adimina ASLA gecilmez. Yalniz hedef plan satirlarinda dogrulama calisir.
         planlar_d2 = [s for s in shots if isinstance(s, dict) and s.get("id")]
+        hedef_plan_idleri = {s["id"] for s in planlar_d2}
+        log_son = _take_log_satirlari(film)
+        secili_shotlar = set()
+        for r in log_son:
+            sid = r.get("shot")
+            if not sid or sid not in hedef_plan_idleri or sid in secili_shotlar:
+                continue
+            if _secili_take_kullanilabilir(film, r):
+                secili_shotlar.add(sid)
         h3_plan_idleri = [s["id"] for s in planlar_d2 if str(s.get("engine") or "h3").lower() == "h3"]
         takesiz_h3 = [sid for sid in h3_plan_idleri if sid not in secili_shotlar]
         if planlar_d2 and not secili_shotlar:

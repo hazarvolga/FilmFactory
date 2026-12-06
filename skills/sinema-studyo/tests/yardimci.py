@@ -1,6 +1,10 @@
 """Ortak test yardimcilari (GPU, model ve ag gerektirmez). Testler `from yardimci import ...` ile kullanir."""
+import functools
 import json
+import os
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
@@ -121,3 +125,28 @@ def imzali_kaba_kurgu(film, ad):
     mp4.write_bytes(b"mp4")
     _miks_kaynak.yaz(mp4, film)
     return mp4
+
+
+@functools.lru_cache(maxsize=4)
+def gecerli_minik_mp4(sure_sn: float = 1.0) -> bytes:
+    """Test sureci boyunca sure basina tek seferde uretilen minik gecerli +faststart H.264/AAC MP4 baytlari."""
+    env = os.environ.copy()
+    env["PATH"] = "/opt/homebrew/bin:" + env.get("PATH", "")
+    kare = max(1, int(round(float(sure_sn) * 24)))
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "minik.mp4"
+        subprocess.run(
+            [
+                "ffmpeg", "-v", "error", "-y",
+                "-f", "lavfi", "-i", "color=c=steelblue:s=64x36:r=24",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+                "-frames:v", str(kare), "-fps_mode", "passthrough",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-shortest",
+                "-movflags", "+faststart",
+                str(out),
+            ],
+            env=env,
+            check=True,
+        )
+        return out.read_bytes()

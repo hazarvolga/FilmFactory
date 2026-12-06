@@ -105,10 +105,10 @@ def _take_log_yaz(film: Path, satirlar: list[dict]) -> None:
             w.writerow({k: r.get(k, "") for k in alanlar})
 
 
-def _take_dosyasi(film: Path, take: str, veri: bytes = b"mp4-gecerli") -> Path:
+def _take_dosyasi(film: Path, take: str, veri: bytes | None = None) -> Path:
     p = film / "04_cekim" / "takes" / f"{take}.mp4"
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_bytes(veri)
+    p.write_bytes(__import__("yardimci").gecerli_minik_mp4() if veri is None else veri)
     return p
 
 
@@ -810,4 +810,109 @@ sys.exit(0)
     assert veri["katmanlar"]["orta_guvenli"]["i2v"] == 107
     assert veri["olcumler"][-1]["girdi_tipi"] == "i2v"
     assert veri["olcumler"][-1]["olcum_modu"] == "guvenli"
+
+
+# =============================================================================
+# CX-2 Ikinci Tur (#295): Tek Medya Dogrulayici + Surec Ici Onbellek + Hedef Satir
+# =============================================================================
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="ffmpeg/ffprobe yok")
+@pytest.mark.parametrize("bozuk_tur", ["dolu_bozuk_bayt", "mdat_kesik"])
+def test_oto_dolu_ama_bozuk_gecti_secildi_eksik_sayilir_ve_kurguya_sizmaz(tmp_path, bozuk_tur):
+    film = _h3_film(tmp_path, [{"id": "sc01_sh01", "engine": "h3", "duration_s": 2.0}])
+    take = "sc01_sh01__taslak__s42"
+    hedef = film / "04_cekim" / "takes" / f"{take}.mp4"
+    if bozuk_tur == "dolu_bozuk_bayt":
+        hedef.write_bytes(b"dolu-ama-bozuk-mp4-verisi-1234567890")
+    else:
+        _mdat_kesik_mp4_yaz(hedef, kare=24)
+
+    satir = {"shot": "sc01_sh01", "katman": "taslak", "kapi": "GECTI", "karar": "SECILDI", "take": take}
+    _take_log_yaz(film, [satir])
+
+    # Dolu ama bozuk MP4 ASLA hazir veya kullanilabilir SECILDI sayilmamali
+    assert oto.h3_siniflandir(film, "taslak") == {"eksik": ["sc01_sh01"], "bekleyen_yedek": [], "hazir": []}
+    assert oto.cekilecek_h3(film, "taslak") == ["sc01_sh01"]
+    assert oto._secili_take_kullanilabilir(film, satir) is False
+
+    # Durak 2: cekim bozuk dosyayi biraksa bile kurguya ASLA gecilmez
+    calls = []
+
+    def runner(komut, args):
+        calls.append((komut, list(args)))
+        return 0, "ok", ""
+
+    rc, rapor = oto.baslat(film, durak=2, katman="taslak", calistir=runner, mlx_bosalt_fn=lambda: None)
+    assert rc == 0
+    assert any(k == "cekim" for k, _ in calls)
+    assert not any(k == "kurgu" for k, _ in calls)
+    assert "take yok" in (rapor.get("bekleme_nedeni") or rapor.get("ozet") or "").lower()
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="ffmpeg/ffprobe yok")
+def test_oto_minik_gercek_mp4_ile_hazir_ve_secildi_gecer(tmp_path):
+    film = _h3_film(tmp_path, [{"id": "sc01_sh01", "engine": "h3", "duration_s": 2.0}])
+    take = "sc01_sh01__taslak__s42"
+    _gercek_video_yaz(film / "04_cekim" / "takes" / f"{take}.mp4", kare=24, faststart=True, sesli=True)
+    satir = {"shot": "sc01_sh01", "katman": "taslak", "kapi": "GECTI", "karar": "SECILDI", "take": take}
+    _take_log_yaz(film, [satir])
+
+    assert oto.h3_siniflandir(film, "taslak") == {"eksik": [], "bekleyen_yedek": [], "hazir": ["sc01_sh01"]}
+    assert oto.cekilecek_h3(film, "taslak") == []
+    assert oto._secili_take_kullanilabilir(film, satir) is True
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="ffmpeg/ffprobe yok")
+def test_take_mp4_onbellek_ikinci_cagrida_ffprobe_cagirmaz_mtime_ve_boyutla_yeniler(tmp_path, monkeypatch):
+    film = _h3_film(tmp_path, [
+        {"id": "sc01_sh01", "engine": "h3", "duration_s": 2.0},
+        {"id": "sc01_sh99", "engine": "kod", "duration_s": 2.0},
+    ])
+    take = "sc01_sh01__taslak__s42"
+    mp4 = film / "04_cekim" / "takes" / f"{take}.mp4"
+    _gercek_video_yaz(mp4, kare=24, faststart=True, sesli=True)
+    # Ilgisiz satirlar (kod, HATA, yanlis katman) icin ffprobe HIC cagrilmamali
+    (film / "04_cekim" / "takes" / "kod_take.mp4").write_bytes(b"kod-bozuk")
+    (film / "04_cekim" / "takes" / "hata_take.mp4").write_bytes(b"hata-bozuk")
+    (film / "04_cekim" / "takes" / "kilit_take.mp4").write_bytes(b"kilit-bozuk")
+    _take_log_yaz(film, [
+        {"shot": "sc01_sh99", "katman": "kod", "kapi": "GECTI", "take": "kod_take"},
+        {"shot": "sc01_sh01", "katman": "taslak", "kapi": "HATA", "take": "hata_take"},
+        {"shot": "sc01_sh01", "katman": "kilit", "kapi": "GECTI", "take": "kilit_take"},
+        {"shot": "sc01_sh01", "katman": "taslak", "kapi": "GECTI", "take": take},
+    ])
+
+    ck._take_mp4_onbellek_temizle()
+    ffprobe_cagrilari = []
+    orig_run = ck.subprocess.run
+
+    def _say_run(cmd, *a, **k):
+        if isinstance(cmd, (list, tuple)) and cmd and cmd[0] == "ffprobe":
+            ffprobe_cagrilari.append(str(cmd[-1]))
+        return orig_run(cmd, *a, **k)
+
+    monkeypatch.setattr(ck.subprocess, "run", _say_run)
+
+    # 1. cagri: yalniz hedef H3 adayi icin 1 kez ffprobe cagirir
+    assert oto.h3_siniflandir(film, "taslak") == {"eksik": [], "bekleyen_yedek": [], "hazir": ["sc01_sh01"]}
+    assert len(ffprobe_cagrilari) == 1
+    assert ffprobe_cagrilari[0].endswith(f"{take}.mp4")
+
+    # 2. cagri: ayni dosya (path, size, mtime_ns) -> onbellek isabeti, 0 yeni ffprobe cagrisi
+    assert oto.h3_siniflandir(film, "taslak") == {"eksik": [], "bekleyen_yedek": [], "hazir": ["sc01_sh01"]}
+    assert ck._take_mp4_gecerli(mp4) is True
+    assert len(ffprobe_cagrilari) == 1
+
+    # mtime degisince -> yeniden dogrular
+    st = mp4.stat()
+    os.utime(mp4, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))
+    assert oto.h3_siniflandir(film, "taslak") == {"eksik": [], "bekleyen_yedek": [], "hazir": ["sc01_sh01"]}
+    assert len(ffprobe_cagrilari) == 2
+
+    # boyut/icerik degisince (bozuk baytlarla ezilince) -> yeniden dogrular ve eksik'e dusurur
+    mp4.write_bytes(b"bozuk-icerik-degisti")
+    assert oto.h3_siniflandir(film, "taslak") == {"eksik": ["sc01_sh01"], "bekleyen_yedek": [], "hazir": []}
+    assert len(ffprobe_cagrilari) == 3
+
 

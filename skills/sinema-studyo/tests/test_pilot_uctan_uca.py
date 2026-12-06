@@ -225,7 +225,7 @@ class SahteUreticiRunner:
     def _cekim(self, f):
         takes = f / "04_cekim" / "takes"
         takes.mkdir(parents=True, exist_ok=True)
-        (takes / "sc01_sh01_t1.mp4").write_bytes(b"mp4")
+        (takes / "sc01_sh01_t1.mp4").write_bytes(__import__("yardimci").gecerli_minik_mp4(4.0))
         p = f / "04_cekim" / "take-log.csv"
         with p.open("w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=["take", "shot", "katman", "kapi", "karar", "izlendi", "not"])

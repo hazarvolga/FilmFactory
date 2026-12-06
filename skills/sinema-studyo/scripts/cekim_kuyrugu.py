@@ -1474,10 +1474,36 @@ def _video_medya_dogrula(dosya, *, ses_gerekli=False, kare_sayisi_gerekli=False,
     )
 
 
+_TAKE_MP4_ONBELLEK: dict[tuple[str, int, int], bool] = {}
+_TAKE_MP4_ONBELLEK_SINIR = 2048
+
+
+def _take_mp4_onbellek_temizle():
+    """Surec ici take medya dogrulama onbellegini temizler."""
+    _TAKE_MP4_ONBELLEK.clear()
+
+
 def _take_mp4_gecerli(mp4):
-    """Mevcut take video dosyasinin bos/bozuk/kesik olmadigini ortak medya dogrulamasiyla denetler."""
-    sonuc = _video_medya_dogrula(mp4, ses_gerekli=False, kare_sayisi_gerekli=False, zaman_asimi=15.0)
-    return bool(isinstance(sonuc, dict) and sonuc.get("gecerli"))
+    """Mevcut take video dosyasinin bos/bozuk/kesik olmadigini tek kaynak medya dogrulamasi ve
+    (yol, boyut, mtime_ns) surec ici onbellegiyle denetler."""
+    try:
+        p = Path(mp4)
+        if not p.is_file():
+            return False
+        st = p.stat()
+        if st.st_size <= 0:
+            return False
+        anahtar = (str(p.resolve()), int(st.st_size), int(st.st_mtime_ns))
+    except (TypeError, ValueError, OSError):
+        return False
+    if anahtar in _TAKE_MP4_ONBELLEK:
+        return _TAKE_MP4_ONBELLEK[anahtar]
+    sonuc = _video_medya_dogrula(p, ses_gerekli=False, kare_sayisi_gerekli=False, zaman_asimi=15.0)
+    gecerli = bool(isinstance(sonuc, dict) and sonuc.get("gecerli"))
+    if len(_TAKE_MP4_ONBELLEK) >= _TAKE_MP4_ONBELLEK_SINIR:
+        _TAKE_MP4_ONBELLEK.clear()
+    _TAKE_MP4_ONBELLEK[anahtar] = gecerli
+    return gecerli
 
 
 def _take_video_yolu(film, take):
