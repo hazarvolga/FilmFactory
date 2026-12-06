@@ -203,3 +203,28 @@ def test_eski_7_alanli_ve_string_kayitlar_hatasiz_okunur():
     assert "ifade" not in okunan
     assert kp.karakter_alanlari({"description": "plain description only"}) == {}
     assert kp.karakter_alanlari("plain string entry") == {}
+
+
+def test_tarif_temizle_ve_alanlari_temizle_ortak_desenleri_kullanir():
+    deli = "Tall, bearded, aged man, worn, dark wet wool cloak, sunken ghost-like face, wet Albanian cobblestones"
+    temiz, ayik = td.tarif_temizle(deli)
+    assert temiz == "Tall, bearded, aged man, worn, dark wool cloak, sunken gaunt face"
+    assert ayik == ["wet", "ghost-like", "wet Albanian cobblestones"]
+
+    kirli = "aged sailor walking along a foggy street at midnight, rain-soaked wool coat, muddy boots, sunken ghostly face"
+    temiz2, ayik2 = td.tarif_temizle(kirli)
+    low2 = temiz2.lower()
+    for yasak in ("walking", "foggy", "street", "midnight", "rain-soaked", "muddy", "ghost"):
+        assert yasak not in low2, temiz2
+    assert "aged sailor" in low2 and "wool coat" in low2 and "boots" in low2 and "gaunt face" in low2
+    assert ayik2
+
+    # Masum kiyafet ve doku tamlamalari bozulmadan aynen korunur
+    masum = "floor-length storm-grey wool kaftan, desert brown leather riding boots, oak walking cane, scar running down his left cheek"
+    assert td.tarif_temizle(masum) == (masum, [])
+
+    ham_alan = {"yuz": "gaunt ghostly face", "kiyafet": "drenched dark wool cloak", "tasinan": "none"}
+    temiz_alan, ayik_alan = td.alanlari_temizle(ham_alan)
+    assert ham_alan["kiyafet"] == "drenched dark wool cloak"  # girdi mutasyona ugramaz
+    assert temiz_alan == {"yuz": "gaunt face", "kiyafet": "dark wool cloak", "tasinan": "none"}
+    assert ayik_alan == ["ghostly", "drenched"]

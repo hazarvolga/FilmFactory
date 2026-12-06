@@ -291,9 +291,142 @@ def test_varsayilan_planla_gercek_plan_kur_yazmaz(tmp_path):
 
 def test_kilit_denetle(tmp_path):
     kl, _ = _sayfa(tmp_path)
-    ks.kilit_denetle(tmp_path, "characters", "ayse", kl.with_name(kl.name + ".png"))
+    assert ks.kilit_denetle(tmp_path, "characters", "ayse", kl.with_name(kl.name + ".png")) is None
     ks.kilit_denetle(tmp_path, "locations", "oda", tmp_path / "oda__plaka__s1.png")   # sayfa degil: dokunmaz
     with pytest.raises(ValueError):
         ks.kilit_denetle(tmp_path, "locations", "ayse", kl.with_name(kl.name + ".png"))
     with pytest.raises(ValueError):
         ks.kilit_denetle(tmp_path, "characters", "bob", kl.with_name(kl.name + ".png"))
+
+
+def test_deli_marangoz_10_panel_temiz_cerceveli_ve_detaylarda_tam_tarifsiz():
+    import re
+
+    deli = "Tall, bearded, aged man, worn, dark wet wool cloak, sunken ghost-like face, wet Albanian cobblestones"
+    temiz, _, ayik = ks.tarif_ve_alan_temizle(deli)
+    assert temiz == "Tall, bearded, aged man, worn, dark wool cloak, sunken gaunt face"
+    assert any("wet" in a.lower() for a in ayik)
+    assert any("ghost-like" in a.lower() for a in ayik)
+    assert any("cobblestone" in a.lower() for a in ayik)
+
+    prop, prop_kaynak = ks.prop_sec(temiz)
+    assert prop_kaynak == "kostum"
+    assert "outer garment fastening and fabric texture at the chest" in prop
+
+    yasak = re.compile(r"cobblestone|albanian|\bwet\b|ghost", re.IGNORECASE)
+    paneller = {p: ks.panel_istemi(p, deli, "insan", donem="17th Century Ottoman", prop=prop) for p in ks.PANELLER}
+
+    for p, istem in paneller.items():
+        assert not yasak.search(istem), (p, istem)
+        if p == "on":
+            assert "plain seamless grey floor" in istem
+            assert "garments exactly as described" in istem
+        else:
+            assert "replace the floor and background with the plain seamless mid-grey studio sweep" in istem
+        if p in ks.UST:
+            assert "garments exactly as described" in istem
+        else:
+            assert f"({deli})" not in istem
+            assert f"({temiz})" not in istem
+            assert "garments exactly as described" not in istem
+
+    assert "laces" not in paneller["ayakkabi"].lower()
+    assert "from mid-shin down only" in paneller["ayakkabi"]
+    assert "no nose or mouth visible" in paneller["goz"]
+    assert "palms down on a plain grey surface" in paneller["eller"]
+    for p in ("arka", "profil", "yuz_profil"):
+        assert "same hairline, same hair length and beard as image 1" in paneller[p]
+    assert "outer garment fastening and fabric texture at the chest" in paneller["prop"]
+
+    # 3B yapi=True panellerinde de arka plan sifirlama vardir
+    for p in ks.UST:
+        istem_3b = ks.panel_istemi(p, deli, "insan", yapi=True)
+        assert not yasak.search(istem_3b)
+        assert "replace the floor and background with the plain seamless mid-grey studio sweep" in istem_3b
+
+
+def test_alanli_detay_panelleri_kesin_alan_eslesmesi_ve_alan_temizligi():
+    tarif = "aged captain, rain-soaked wool coat, muddy boots, standing in a foggy alley"
+    alanlar = {
+        "yas": "man in his late fifties",
+        "yuz": "sunken ghostly face, deep forehead creases",
+        "goz": "pale grey deep-set eyes, heavy brows",
+        "sac": "long tangled iron-grey hair, unkempt beard",
+        "ten": "weathered pale skin, coarse cheek pores",
+        "kiyafet": "dark drenched wool kaftan, embroidered wide cuffs, slim charcoal trousers",
+        "ayakkabi": "muddy scuffed dark leather boots",
+        "eller": "calloused hands, scarred knuckles",
+        "tasinan": "none",
+    }
+    _, temiz_alan, ayik = ks.tarif_ve_alan_temizle(tarif, alanlar)
+    assert temiz_alan is not None
+    assert "ghost" not in temiz_alan["yuz"].lower() and "gaunt" in temiz_alan["yuz"].lower()
+    assert "drenched" not in temiz_alan["kiyafet"].lower()
+    assert "muddy" not in temiz_alan["ayakkabi"].lower()
+    assert ayik
+
+    goz = ks.panel_istemi("goz", tarif, "insan", alanlar=alanlar)
+    assert "pale grey deep-set eyes" in goz and "man in his late fifties" in goz and "weathered pale skin" in goz
+    assert "kaftan" not in goz and "boots" not in goz
+
+    eller = ks.panel_istemi("eller", tarif, "insan", alanlar=alanlar)
+    assert "calloused hands, scarred knuckles" in eller and "man in his late fifties" in eller and "weathered pale skin" in eller
+    assert "embroidered wide cuffs" in eller
+    assert "charcoal trousers" not in eller and "boots" not in eller
+
+    ayakkabi = ks.panel_istemi("ayakkabi", tarif, "insan", alanlar=alanlar)
+    assert "scuffed dark leather boots" in ayakkabi and "slim charcoal trousers" in ayakkabi
+    assert "muddy" not in ayakkabi.lower() and "laces" not in ayakkabi.lower()
+    assert "embroidered wide cuffs" not in ayakkabi
+
+    for yuz_p in ("yuz_on", "yuz_profil"):
+        yuz = ks.panel_istemi(yuz_p, tarif, "insan", alanlar=alanlar)
+        assert "sunken gaunt face" in yuz and "iron-grey hair" in yuz and "weathered pale skin" in yuz
+        assert "pale grey deep-set eyes" in yuz
+        assert "boots" not in yuz and "kaftan" not in yuz
+
+
+def test_hayvan_ve_yaratik_insan_ozelligi_ve_giysi_sizmaz():
+    kedi_alanlar = {
+        "yas": "young adult alley tomcat",
+        "yuz": "narrow triangular muzzle, alert ears",
+        "goz": "bright amber irises, vertical black pupils",
+        "sac": "short mackerel-striped grey fur coat",
+        "ten": "dark slate nose leather",
+        "kiyafet": "none",
+        "ayakkabi": "none",
+        "eller": "none",
+        "tasinan": "none",
+    }
+    for p in ks.PANELLER:
+        kedi_i = ks.panel_istemi(p, "young adult alley tomcat with short grey fur", "hayvan", alanlar=kedi_alanlar)
+        low = kedi_i.lower()
+        assert "clothing" not in low and "garment" not in low and "hairline" not in low and "beard" not in low
+        assert "laces" not in low
+        if p != "on":
+            assert "replace the floor and background with the plain seamless mid-grey studio sweep" in kedi_i
+
+        yaratik_i = ks.panel_istemi(p, "hulking horned werewolf with scarred dark hide", "yaratik")
+        ylow = yaratik_i.lower()
+        assert "hairline" not in ylow and "beard" not in ylow and "laces" not in ylow
+        assert "garments exactly as described" not in ylow
+        assert "exactly two arms" in yaratik_i
+
+
+def test_kaynak_paneli_ve_sayfa_json_ayiklanan_geriye_uyumlu():
+    assert ks.kaynak_paneli("on") is None
+    assert ks.kaynak_paneli("goz") == "yuz_on"
+    assert ks.kaynak_paneli("yuz_profil") == "yuz_on"
+    for p in ("uc_ceyrek", "profil", "arka", "yuz_on", "eller", "prop", "ayakkabi"):
+        assert ks.kaynak_paneli(p) == "on"
+
+    paneller = {p: {"dosya": f"{p}.png", "kaynak": "edit", "seed": 1, "girdiler": []} for p in ks.PANELLER}
+    eski = ks.sayfa_json_kur(kimlik="ayse", tur="insan", seed=42, yol="flux", yol_neden="n", tarif="t",
+                             paneller=paneller, prop_kaynak="kostum")
+    assert eski["ayiklanan"] == []
+
+    ayik = ["wet", "ghost-like"]
+    yeni = ks.sayfa_json_kur(kimlik="ayse", tur="insan", seed=42, yol="flux", yol_neden="n", tarif="t",
+                             paneller=paneller, prop_kaynak="kostum", ayiklanan=ayik)
+    ayik.append("mutasyon")
+    assert yeni["ayiklanan"] == ["wet", "ghost-like"]
