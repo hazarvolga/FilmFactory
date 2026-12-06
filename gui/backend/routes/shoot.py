@@ -71,6 +71,7 @@ class ShootRequest(BaseModel):
     confirm_token: str | None = None
     auto_manage_mlx: bool = False
     bellek_devri: bool = False
+    guvenli_mod: bool = False
 
 
 class VoteRequest(BaseModel):
@@ -165,17 +166,17 @@ def _import_cekim_kuyrugu() -> Any:
     return cekim_kuyrugu
 
 
-def _estimate_measured(katman: str, adim: int) -> bool:
+def _estimate_measured(katman: str, adim: int, *, guvenli_mod: bool = False) -> bool:
     """Time estimates are measured when step count is 6 and layer evidence is 'olculdu'."""
     if adim != DEFAULT_STEPS:
         return False
     ck = _import_cekim_kuyrugu()
-    tablo = ck.katman_tablosu(api_bicimi=True)
+    tablo = ck.katman_tablosu(api_bicimi=True, guvenli_mod=guvenli_mod)
     return tablo.get(katman, {}).get("kanit") == "olculdu"
 
 
-def _shoot_parca_bilgisi(slug: str, body: ShootRequest) -> tuple[list[dict[str, Any]], str, float]:
-    """Kapsamdaki her H3 plani icin parcalama/sure ozeti, katman kaniti ve toplam sure tahmini (sn)."""
+def _shoot_parca_bilgisi(slug: str, body: ShootRequest) -> tuple[list[dict[str, Any]], str, str, float]:
+    """Kapsamdaki her H3 plani icin parcalama/sure ozeti, katman kaniti, olcum modu ve toplam sure tahmini (sn)."""
     ck = _import_cekim_kuyrugu()
     film_dir = get_project_dir(slug)
     sl_path = film_dir / "03_previz" / "shotlist.json"
@@ -183,8 +184,9 @@ def _shoot_parca_bilgisi(slug: str, body: ShootRequest) -> tuple[list[dict[str, 
         sl = json.loads(sl_path.read_text(encoding="utf-8")) if sl_path.is_file() else {}
     except (OSError, ValueError):
         sl = {}
-    kt = ck.katman_coz(body.katman, sl.get("aspect") or sl.get("aspect_ratio"))
+    kt = ck.katman_coz(body.katman, sl.get("aspect") or sl.get("aspect_ratio"), guvenli_mod=body.guvenli_mod)
     katman_kanit = ck.kanit_norm(kt.get("kanit"))
+    olcum_modu = ck.olcum_modu_norm(kt.get("olcum_modu"), varsayilan=("guvenli" if body.guvenli_mod else "standart"))
     log = ck.take_log_oku(film_dir)
     raw_shots = list(sl.get("shots") or []) if isinstance(sl, dict) else []
     try:
@@ -226,12 +228,13 @@ def _shoot_parca_bilgisi(slug: str, body: ShootRequest) -> tuple[list[dict[str, 
             "kirpildi": pp["kirpildi"],
             "parcalandi": pp["parcalandi"],
             "kanit": pp["kanit"],
+            "olcum_modu": pp.get("olcum_modu", olcum_modu),
             "secilen_tohumlar": secilen_tohumlar,
             "haric_tohumlar": haric,
         })
         n_seed = seed_carpan or max(1, len(secilen_tohumlar))
         toplam_sn += ck.parca_sure_tahmini(body.katman, pp["parca_kareleri"], ilk_init=init_var) * n_seed
-    return bilgiler, katman_kanit, toplam_sn
+    return bilgiler, katman_kanit, olcum_modu, toplam_sn
 
 
 def _clean_priorities(oncelik: str | None) -> str:
@@ -285,6 +288,8 @@ def _build_shoot_argv(slug: str, body: ShootRequest) -> list[str]:
         argv.append("--zorla")
     if body.bellek_devri:
         argv.append("--bellek-devri")
+    if body.guvenli_mod:
+        argv.append("--guvenli-mod")
     return argv
 
 
@@ -331,7 +336,7 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
 
     m_est = re.search(r"tahmini.*?([\d.]+)\s*(dk|saat)", out, re.IGNORECASE)
     layer_info = LAYER_SPECS[body.katman]
-    parca_bilgisi, katman_kanit, parca_toplam_sn = _shoot_parca_bilgisi(slug, body)
+    parca_bilgisi, katman_kanit, olcum_modu, parca_toplam_sn = _shoot_parca_bilgisi(slug, body)
     ck = _import_cekim_kuyrugu()
     if m_est:
         val = float(m_est.group(1))
@@ -363,7 +368,9 @@ async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
         "layer": body.katman,
         "layer_resolution": _layer_resolution(body.katman, state["aspect_specs"], layer_info["res"]),
         "layer_steps": body.adim,
-        "estimate_measured": _estimate_measured(body.katman, body.adim),
+        "guvenli_mod": bool(body.guvenli_mod),
+        "olcum_modu": olcum_modu,
+        "estimate_measured": _estimate_measured(body.katman, body.adim, guvenli_mod=body.guvenli_mod),
         "katman_kanit": katman_kanit,
         "parca_bilgisi": parca_bilgisi,
         "toplam_parca_sayisi": toplam_parca_sayisi,

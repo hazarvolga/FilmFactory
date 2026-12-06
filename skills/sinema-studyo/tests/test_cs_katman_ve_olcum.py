@@ -90,9 +90,9 @@ def test_katman_tablosu_varsayilan_kanit_normallesir(tmp_path, monkeypatch):
     monkeypatch.setenv("SINEMA_H3_OLCUM", str(tmp_path / "yok.json"))
     tablo = ck.katman_tablosu(api_bicimi=True)
     assert tablo == {
-        "taslak": {"w": 640, "h": 384, "t2v": 209, "i2v": 192, "kanit": "olculdu"},
-        "orta": {"w": 960, "h": 544, "t2v": 56, "i2v": 56, "kanit": "olculmedi"},
-        "kilit": {"w": 1344, "h": 768, "t2v": 56, "i2v": 56, "kanit": "olculdu"},
+        "taslak": {"w": 640, "h": 384, "t2v": 209, "i2v": 192, "kanit": "olculdu", "olcum_modu": "standart"},
+        "orta": {"w": 960, "h": 544, "t2v": 56, "i2v": 56, "kanit": "olculmedi", "olcum_modu": "standart"},
+        "kilit": {"w": 1344, "h": 768, "t2v": 56, "i2v": 56, "kanit": "olculdu", "olcum_modu": "standart"},
     }
 
 
@@ -109,9 +109,9 @@ def test_katman_tablosu_olcum_dosyasindan_tavan_ve_kanit_okur(tmp_path):
         encoding="utf-8",
     )
     tablo = ck.katman_tablosu(olcum_yolu=olcum, api_bicimi=True)
-    assert tablo["orta"] == {"w": 960, "h": 544, "t2v": 124, "i2v": 107, "kanit": "olculdu"}
+    assert tablo["orta"] == {"w": 960, "h": 544, "t2v": 124, "i2v": 107, "kanit": "olculdu", "olcum_modu": "standart"}
     assert tablo["kilit"]["kanit"] == "olculmedi"
-    assert tablo["taslak"] == {"w": 640, "h": 384, "t2v": 209, "i2v": 192, "kanit": "olculdu"}
+    assert tablo["taslak"] == {"w": 640, "h": 384, "t2v": 209, "i2v": 192, "kanit": "olculdu", "olcum_modu": "standart"}
 
 
 def test_olcum_kareleri_17k_arti_5_izgarasina_oturtulur():

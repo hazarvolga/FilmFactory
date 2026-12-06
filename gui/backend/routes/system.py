@@ -214,9 +214,9 @@ def _import_cekim_kuyrugu() -> Any:
     return cekim_kuyrugu
 
 
-def _katmanlar_ozeti() -> dict[str, Any]:
+def _katmanlar_ozeti(*, guvenli_mod: bool = False) -> dict[str, Any]:
     ck = _import_cekim_kuyrugu()
-    return ck.katman_tablosu(api_bicimi=True)
+    return ck.katman_tablosu(api_bicimi=True, guvenli_mod=guvenli_mod)
 
 
 def _read_quality_policy() -> dict[str, Any]:
@@ -237,7 +237,11 @@ def _read_quality_policy() -> dict[str, Any]:
             res = dict(_DEFAULT_POLICY)
     if res["prova_katman"] != "taslak" and res["prova_adim"] == 4:
         res["prova_adim"] = 6
-    return {**res, "katmanlar": _katmanlar_ozeti()}
+    return {
+        **res,
+        "katmanlar": _katmanlar_ozeti(guvenli_mod=False),
+        "katmanlar_guvenli": _katmanlar_ozeti(guvenli_mod=True),
+    }
 
 
 class RevealRequest(BaseModel):
