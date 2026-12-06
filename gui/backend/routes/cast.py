@@ -22,7 +22,7 @@ from .. import cast_suggest
 from ..approvals import skill_error
 from ..brief_draft import _yorumcu
 from ..cast_ai import structure_character, translate, unload_model
-from ..editors import atomic_write_json, save_continuity
+from ..editors import atomic_write_text_unlocked, unlock_continuity_ref
 from ..guards import (
     dry_run_store,
     film_arg,
@@ -448,13 +448,7 @@ async def post_lock(slug: str, group: str, ad: str, body: LockRequest) -> dict[s
 @router.post("/projects/{slug}/cast/{group}/{ad}/unlock")
 async def post_unlock(slug: str, group: str, ad: str) -> dict[str, Any]:
     _check(slug, group, ad)
-    cont = dict(read_continuity(slug)["continuity"])
-    grup = dict(cont.get(group) or {})
-    e = grup.get(ad)
-    if isinstance(e, dict) and "ref" in e:
-        grup[ad] = {k: v for k, v in e.items() if k not in ("ref", "stres")}
-        save_continuity(slug, {**cont, group: grup}, preserve_refs=False)
-    return {"ref": None}
+    return unlock_continuity_ref(slug, group, ad)
 
 
 def _shotlist(film: Path) -> list[dict[str, Any]]:
@@ -562,23 +556,24 @@ async def put_location_source_object(slug: str, ad: str, body: SourceObjectReque
     if bolge not in _GECERLI_BOLGELER:
         raise HTTPException(status_code=422, detail=f"Bolge su degerlerden biri olmali: {', '.join(b for b in _GECERLI_BOLGELER if b)}.")
     yol = get_project_dir(slug) / "continuity.json"
-    cont = _ortak.json_oku(yol, {}) or {}
-    locs = cont.get("locations") or {}
-    if ad not in locs:
-        raise HTTPException(status_code=404, detail="Mekan kayitli degil.")
-    if kn and kn not in (cont.get("objects") or {}):
-        raise HTTPException(status_code=404, detail=f"Kaynak nesne kayitli degil: {kn}")
-    kayit = dict(locs[ad]) if isinstance(locs[ad], dict) else {"description": str(locs[ad])}
-    if kn:
-        kayit["kaynak_nesne"] = kn
-        if bolge:
-            kayit["bolge"] = bolge
+    with _ortak.dosya_kilidi(yol):
+        cont = _ortak.json_oku(yol, {}) or {}
+        locs = cont.get("locations") or {}
+        if ad not in locs:
+            raise HTTPException(status_code=404, detail="Mekan kayitli degil.")
+        if kn and kn not in (cont.get("objects") or {}):
+            raise HTTPException(status_code=404, detail=f"Kaynak nesne kayitli degil: {kn}")
+        kayit = dict(locs[ad]) if isinstance(locs[ad], dict) else {"description": str(locs[ad])}
+        if kn:
+            kayit["kaynak_nesne"] = kn
+            if bolge:
+                kayit["bolge"] = bolge
+            else:
+                kayit.pop("bolge", None)
         else:
+            kayit.pop("kaynak_nesne", None)
             kayit.pop("bolge", None)
-    else:
-        kayit.pop("kaynak_nesne", None)
-        kayit.pop("bolge", None)
-    _ortak.json_yaz(yol, {**cont, "locations": {**locs, ad: kayit}})
+        _ortak.json_yaz(yol, {**cont, "locations": {**locs, ad: kayit}})
     return {"id": ad, "kaynak_nesne": kayit.get("kaynak_nesne") or "", "bolge": kayit.get("bolge") or ""}
 
 
@@ -589,12 +584,13 @@ async def put_character_kind(slug: str, ad: str, body: KindRequest) -> dict[str,
     if body.tur not in _karakter.TURLER:
         raise HTTPException(status_code=422, detail=f"Tur su degerlerden biri olmali: {', '.join(_karakter.TURLER)}.")
     yol = get_project_dir(slug) / "continuity.json"
-    cont = _ortak.json_oku(yol, {}) or {}
-    kayit = (cont.get("characters") or {}).get(ad)
-    if kayit is None:
-        raise HTTPException(status_code=404, detail="Karakter kayitli degil.")
-    kayit = dict(kayit) if isinstance(kayit, dict) else {"description": str(kayit)}
-    _ortak.json_yaz(yol, {**cont, "characters": {**cont["characters"], ad: {**kayit, "tur": body.tur}}})
+    with _ortak.dosya_kilidi(yol):
+        cont = _ortak.json_oku(yol, {}) or {}
+        kayit = (cont.get("characters") or {}).get(ad)
+        if kayit is None:
+            raise HTTPException(status_code=404, detail="Karakter kayitli degil.")
+        kayit = dict(kayit) if isinstance(kayit, dict) else {"description": str(kayit)}
+        _ortak.json_yaz(yol, {**cont, "characters": {**cont["characters"], ad: {**kayit, "tur": body.tur}}})
     return {"id": ad, "tur": body.tur}
 
 
@@ -734,16 +730,23 @@ async def upload_asset_glb(
     target = glb_dir / f"{name}.glb"
     target.write_bytes(data)
     rel = str(target.relative_to(film)).replace("\\", "/")
-    cont = read_continuity(slug)["continuity"]
-    bolum = cont.setdefault(group, {})
-    cur = bolum.get(name)
-    if isinstance(cur, str):
-        cur = {"description": cur}
-    elif not isinstance(cur, dict):
-        cur = {}
-    cur["glb"] = rel
-    cur["kaynak_glb"] = "yukleme"   # Hunyuan3D izi yuklenen dosyayla kalkar (lisans raporu)
-    cur.pop("glb_turetildigi", None)
-    bolum[name] = cur
-    atomic_write_json(film / "continuity.json", cont)
+    cont_yol = film / "continuity.json"
+    with _ortak.dosya_kilidi(cont_yol):
+        try:
+            cont = json.loads(cont_yol.read_text(encoding="utf-8")) if cont_yol.exists() else {}
+        except ValueError:
+            cont = {}
+        if not isinstance(cont, dict):
+            cont = {}
+        bolum = cont.setdefault(group, {})
+        cur = bolum.get(name)
+        if isinstance(cur, str):
+            cur = {"description": cur}
+        elif not isinstance(cur, dict):
+            cur = {}
+        cur["glb"] = rel
+        cur["kaynak_glb"] = "yukleme"   # Hunyuan3D izi yuklenen dosyayla kalkar (lisans raporu)
+        cur.pop("glb_turetildigi", None)
+        bolum[name] = cur
+        atomic_write_text_unlocked(cont_yol, json.dumps(cont, ensure_ascii=False, indent=2) + "\n")
     return {"ok": True, "glb_rel_path": rel, "bytes": len(data)}

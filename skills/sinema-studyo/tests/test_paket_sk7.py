@@ -291,7 +291,16 @@ def test_sk7a_suleyman_reis_osmanli_donem_duzeltme_llm_ve_offline_yedek(tmp_path
 
 def test_sk7a_galata_streets_sk3_yer_adi_ve_osmanli_siluet_duzeltme(tmp_path):
     film = _film_kur(tmp_path, "sk7_galata")
-    sonuc = su.kimlik_tarif_duzelt(film, "galata_streets", grup="locations", onizle=False)
+    onizle = su.kimlik_tarif_duzelt(film, "galata_streets", grup="locations", onizle=True)
+    assert isinstance(onizle.get("aday_token"), str) and len(onizle["aday_token"]) == 64
+    sonuc = su.kimlik_tarif_duzelt(
+        film,
+        "galata_streets",
+        grup="locations",
+        onizle=False,
+        aday_token=onizle["aday_token"],
+        if_match=onizle["onceki_imza"],
+    )
     assert sonuc["yazildi"] is True
     assert sonuc["degisti"] is True
     assert sonuc["yedek"] and Path(sonuc["yedek"]).is_file()
@@ -455,15 +464,18 @@ def test_sk7a_kilitli_kimlik_end_characters_imzasiz_kare_ilgisiz_plan_ve_karar_a
     assert "sc99_sh01" not in onizle["etkilenen_kareler"]
     assert "Uygularsan kilit ve 3 kare bayat olur." in onizle["uyari"]
 
-    # 2) Uygulama (if_match ile)
+    # 2) Uygulama (aday_token + if_match ile; ikinci LLM cagrisi YAPILMAZ)
+    ikinci_llm: list[dict] = []
     uyg = su.kimlik_tarif_duzelt(
         film,
         "suleyman_reis",
         grup="characters",
         onizle=False,
+        aday_token=onizle["aday_token"],
         if_match=onizle["onceki_imza"],
-        gonder=_sahte_osmanli_gonder(),
+        gonder=_sahte_osmanli_gonder(ikinci_llm),
     )
+    assert ikinci_llm == []
     assert uyg["yazildi"] is True
     assert uyg["onizleme"] is False
     assert uyg["degisti"] is True
@@ -503,11 +515,23 @@ def test_sk7a_kilitli_kimlik_end_characters_imzasiz_kare_ilgisiz_plan_ve_karar_a
     assert onay_son["onaylar"]["karar_a"]["kaynak"] == "yonetmen"
     assert ad.karar_durumu(film)["karar_a"]["durum"] == "bayat"
 
-    # 3) Ayni degerle tekrar uygula -> NO-OP (yedek ve bayatlik uretmez!)
+    # 3) Temiz kartta yeniden onizle + uygula -> NO-OP (yedek ve bayatlik uretmez!)
     baklar_once = set(film.glob("continuity.json.*.v1.bak"))
     cont_byte = cont_yol.read_bytes()
     sl_byte = sl_yol.read_bytes()
-    tekrar = su.kimlik_tarif_duzelt(film, "suleyman_reis", grup="characters", onizle=False, gonder=_sahte_osmanli_gonder())
+    tekrar_onizle = su.kimlik_tarif_duzelt(
+        film, "suleyman_reis", grup="characters", onizle=True, gonder=_sahte_osmanli_gonder()
+    )
+    assert tekrar_onizle["degisti"] is False
+    tekrar = su.kimlik_tarif_duzelt(
+        film,
+        "suleyman_reis",
+        grup="characters",
+        onizle=False,
+        aday_token=tekrar_onizle["aday_token"],
+        if_match=tekrar_onizle["onceki_imza"],
+        gonder=_sahte_osmanli_gonder(),
+    )
     assert tekrar["yazildi"] is False
     assert tekrar["degisti"] is False
     assert tekrar["yedek"] == ""
@@ -523,6 +547,7 @@ def test_sk7a_if_match_uyusmazligi_409_ve_diske_dokunmaz(tmp_path):
         film, "galata_streets", grup="locations", onizle=True
     )
     imza = onizle["onceki_imza"]
+    token = onizle["aday_token"]
 
     # Araya elle duzenleme girer
     cont = json.loads(cont_yol.read_text(encoding="utf-8"))
@@ -532,11 +557,200 @@ def test_sk7a_if_match_uyusmazligi_409_ve_diske_dokunmaz(tmp_path):
 
     with pytest.raises(su.OneriHatasi) as exc:
         su.kimlik_tarif_duzelt(
-            film, "galata_streets", grup="locations", onizle=False, if_match=imza
+            film, "galata_streets", grup="locations", onizle=False, aday_token=token, if_match=imza
         )
     assert exc.value.kod == 409
     assert cont_yol.read_bytes() == elle_bytes
     assert list(film.glob("continuity.json.*.v1.bak")) == []
+
+
+def test_sk7a_p1_tek_llm_cagrisi_crimson_indigo_ve_aday_saklama(tmp_path):
+    film = _film_kur(tmp_path, "sk7_p1_tek_llm")
+    cont_yol = film / "continuity.json"
+    sl_yol = film / "03_previz" / "shotlist.json"
+    onay_yol = film / "onaylar.json"
+    _yaz_json(onay_yol, {"hat_surumu": "2.6", "onaylar": {}, "atlamalar": []})
+    cont_once = cont_yol.read_bytes()
+    sl_once = sl_yol.read_bytes()
+    onay_once = onay_yol.read_bytes()
+
+    cagrilar: list[dict] = []
+
+    def iki_renkli_gonder(govde):
+        cagrilar.append(govde)
+        if len(cagrilar) == 1:
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "description": "Man, sturdy build, wearing dark Ottoman wool kaftan, crimson woven sash, loose shalwar, leather boots",
+                                    "tr": "Süleyman Reis",
+                                    "alanlar": {
+                                        "yas": "man",
+                                        "yapi": "sturdy build",
+                                        "kiyafet": "dark Ottoman wool kaftan, crimson woven sash, loose shalwar",
+                                        "ayakkabi": "leather boots",
+                                        "ayirt": "weathered sailor hands",
+                                    },
+                                }
+                            )
+                        }
+                    }
+                ]
+            }
+        return {
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "description": "Man, sturdy build, wearing dark Ottoman wool kaftan, indigo woven sash, loose shalwar, leather boots",
+                                "tr": "Süleyman Reis",
+                                "alanlar": {
+                                    "yas": "man",
+                                    "yapi": "sturdy build",
+                                    "kiyafet": "dark Ottoman wool kaftan, indigo woven sash, loose shalwar",
+                                    "ayakkabi": "leather boots",
+                                    "ayirt": "weathered sailor hands",
+                                },
+                            }
+                        )
+                    }
+                }
+            ]
+        }
+
+    # 1) Onizleme: model 1 kez cagrilir (crimson), aday 01_bible/.duzeltme_adaylari altinda saklanir; ana dosyalar bayt birebir korunur
+    onizle = su.kimlik_tarif_duzelt(
+        film, "suleyman_reis", grup="characters", onizle=True, gonder=iki_renkli_gonder
+    )
+    assert len(cagrilar) == 1
+    assert "crimson" in onizle["yeni"]["description"].lower()
+    assert "indigo" not in onizle["yeni"]["description"].lower()
+    token = onizle["aday_token"]
+    assert isinstance(token, str) and len(token) == 64
+    aday_yol = film / "01_bible" / ".duzeltme_adaylari" / "characters__suleyman_reis.json"
+    assert aday_yol.is_file()
+    assert cont_yol.read_bytes() == cont_once
+    assert sl_yol.read_bytes() == sl_once
+    assert onay_yol.read_bytes() == onay_once
+    assert list(film.glob("continuity.json.*.v1.bak")) == []
+
+    # 2) Uygulama: ikinci model cagrisi YOK, diske onizlenen (crimson) yazilir, aday dosyasi tuketilir/silinir
+    uyg = su.kimlik_tarif_duzelt(
+        film,
+        "suleyman_reis",
+        grup="characters",
+        onizle=False,
+        aday_token=token,
+        if_match=onizle["onceki_imza"],
+        gonder=iki_renkli_gonder,
+    )
+    assert len(cagrilar) == 1
+    assert uyg["yazildi"] is True
+    assert "crimson" in uyg["yeni"]["description"].lower()
+    assert "indigo" not in uyg["yeni"]["description"].lower()
+    disk_desc = json.loads(cont_yol.read_text(encoding="utf-8"))["characters"]["suleyman_reis"]["description"].lower()
+    assert "crimson" in disk_desc and "indigo" not in disk_desc
+    assert not aday_yol.exists()
+
+
+def test_sk7a_p1_aday_token_eksik_baska_kimlik_tamper_araya_duzenleme_ve_tekrar(tmp_path):
+    film = _film_kur(tmp_path, "sk7_p1_guard")
+    cont_yol = film / "continuity.json"
+    onizle_g = su.kimlik_tarif_duzelt(film, "galata_streets", grup="locations", onizle=True)
+    onizle_s = su.kimlik_tarif_duzelt(
+        film, "suleyman_reis", grup="characters", onizle=True, gonder=_sahte_osmanli_gonder()
+    )
+    cont_once = cont_yol.read_bytes()
+
+    # 1) Tokensiz uygulama (if_match verilse bile!) -> 422, yazma/yedek yok
+    for bos_token in (None, "", "   "):
+        with pytest.raises(su.OneriHatasi) as exc_422:
+            su.kimlik_tarif_duzelt(
+                film,
+                "galata_streets",
+                grup="locations",
+                onizle=False,
+                aday_token=bos_token,
+                if_match=onizle_g["onceki_imza"],
+            )
+        assert exc_422.value.kod == 422
+    assert cont_yol.read_bytes() == cont_once
+    assert list(film.glob("continuity.json.*.v1.bak")) == []
+
+    # 2) Baska kimligin tokeni -> 409, yazma/yedek yok
+    with pytest.raises(su.OneriHatasi) as exc_baska:
+        su.kimlik_tarif_duzelt(
+            film,
+            "suleyman_reis",
+            grup="characters",
+            onizle=False,
+            aday_token=onizle_g["aday_token"],
+        )
+    assert exc_baska.value.kod == 409
+    assert cont_yol.read_bytes() == cont_once
+    assert list(film.glob("continuity.json.*.v1.bak")) == []
+
+    # 3) Aday dosyasi diskte kurcalanirsa -> 409, yazma/yedek yok
+    aday_s_yol = film / "01_bible" / ".duzeltme_adaylari" / "characters__suleyman_reis.json"
+    bozuk_aday = json.loads(aday_s_yol.read_text(encoding="utf-8"))
+    bozuk_aday["yeni"]["description"] = "Tampered unauthorized description"
+    _yaz_json(aday_s_yol, bozuk_aday)
+    with pytest.raises(su.OneriHatasi) as exc_tamper:
+        su.kimlik_tarif_duzelt(
+            film,
+            "suleyman_reis",
+            grup="characters",
+            onizle=False,
+            aday_token=onizle_s["aday_token"],
+        )
+    assert exc_tamper.value.kod == 409
+    assert cont_yol.read_bytes() == cont_once
+    assert list(film.glob("continuity.json.*.v1.bak")) == []
+
+    # 4) Araya elle duzenleme (if_match verilmese bile aday.onceki_imza yakalar) -> 409, yazma/yedek yok
+    cont_d = json.loads(cont_yol.read_text(encoding="utf-8"))
+    cont_d["locations"]["galata_streets"]["tr"] = "Elle guncellenmis Galata"
+    _yaz_json(cont_yol, cont_d)
+    elle_bytes = cont_yol.read_bytes()
+    with pytest.raises(su.OneriHatasi) as exc_elle:
+        su.kimlik_tarif_duzelt(
+            film,
+            "galata_streets",
+            grup="locations",
+            onizle=False,
+            aday_token=onizle_g["aday_token"],
+        )
+    assert exc_elle.value.kod == 409
+    assert cont_yol.read_bytes() == elle_bytes
+    assert list(film.glob("continuity.json.*.v1.bak")) == []
+
+    # 5) Yeniden onizle + uygula -> basarili, ayni tokenla 2. uygulama -> 409 ve yeni yedek olusmaz
+    onizle_g2 = su.kimlik_tarif_duzelt(film, "galata_streets", grup="locations", onizle=True)
+    uyg_g = su.kimlik_tarif_duzelt(
+        film,
+        "galata_streets",
+        grup="locations",
+        onizle=False,
+        aday_token=onizle_g2["aday_token"],
+    )
+    assert uyg_g["yazildi"] is True
+    baklar_sonra = set(film.glob("continuity.json.*.v1.bak"))
+    cont_sonra = cont_yol.read_bytes()
+    with pytest.raises(su.OneriHatasi) as exc_tekrar:
+        su.kimlik_tarif_duzelt(
+            film,
+            "galata_streets",
+            grup="locations",
+            onizle=False,
+            aday_token=onizle_g2["aday_token"],
+        )
+    assert exc_tekrar.value.kod == 409
+    assert set(film.glob("continuity.json.*.v1.bak")) == baklar_sonra
+    assert cont_yol.read_bytes() == cont_sonra
 
 
 def test_sk7a_cli_sinema_sureklilik_duzelt_onizle_uygula_ve_if_match_hata(tmp_path):
@@ -545,7 +759,7 @@ def test_sk7a_cli_sinema_sureklilik_duzelt_onizle_uygula_ve_if_match_hata(tmp_pa
     cont_yol = film / "continuity.json"
     once_bytes = cont_yol.read_bytes()
 
-    # 1) CLI --onizle --json (salt-okunur)
+    # 1) CLI --onizle --json (aday_token uretir, continuity.json bayt birebir korunur)
     r1 = subprocess.run(
         [sys.executable, str(sinema_py), "sureklilik", "duzelt", str(film), "--id", "galata_streets", "--onizle", "--json"],
         capture_output=True,
@@ -559,14 +773,28 @@ def test_sk7a_cli_sinema_sureklilik_duzelt_onizle_uygula_ve_if_match_hata(tmp_pa
     assert d1["onizleme"] is True
     assert d1["yazildi"] is False
     assert d1["degisti"] is True
+    assert isinstance(d1.get("aday_token"), str) and len(d1["aday_token"]) == 64
     assert "golden horn" in d1["yeni"]["description"].lower()
     assert cont_yol.read_bytes() == once_bytes
 
-    # 2) CLI yanlis --if-match -> sifirdan farkli cikis kodu, yazmaz
+    # 2) CLI --aday-token olmadan uygulama (yalniz --if-match ile bile!) -> hata, yazmaz
+    r_notok = subprocess.run(
+        [
+            sys.executable, str(sinema_py), "sureklilik", "duzelt", str(film),
+            "--id", "galata_streets", "--if-match", d1["onceki_imza"], "--json",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r_notok.returncode != 0
+    assert cont_yol.read_bytes() == once_bytes
+
+    # 3) CLI yanlis --aday-token / --if-match -> sifirdan farkli cikis kodu, yazmaz
     r_bad = subprocess.run(
         [
             sys.executable, str(sinema_py), "sureklilik", "duzelt", str(film),
-            "--id", "galata_streets", "--if-match", "0" * 64, "--json",
+            "--id", "galata_streets", "--aday-token", "0" * 64, "--if-match", d1["onceki_imza"], "--json",
         ],
         capture_output=True,
         text=True,
@@ -575,11 +803,11 @@ def test_sk7a_cli_sinema_sureklilik_duzelt_onizle_uygula_ve_if_match_hata(tmp_pa
     assert r_bad.returncode != 0
     assert cont_yol.read_bytes() == once_bytes
 
-    # 3) CLI gecerli --if-match ile uygulama -> yazar
+    # 4) CLI gecerli --aday-token + --if-match ile uygulama -> yazar; ayni tokenla 2. uygulama -> hata
     r2 = subprocess.run(
         [
             sys.executable, str(sinema_py), "sureklilik", "duzelt", str(film),
-            "--id", "galata_streets", "--if-match", d1["onceki_imza"], "--json",
+            "--id", "galata_streets", "--aday-token", d1["aday_token"], "--if-match", d1["onceki_imza"], "--json",
         ],
         capture_output=True,
         text=True,
@@ -591,6 +819,16 @@ def test_sk7a_cli_sinema_sureklilik_duzelt_onizle_uygula_ve_if_match_hata(tmp_pa
     assert d2["onizleme"] is False
     assert d2["yedek"] and Path(d2["yedek"]).is_file()
     assert "golden horn" in json.loads(cont_yol.read_text(encoding="utf-8"))["locations"]["galata_streets"]["description"].lower()
+    r3 = subprocess.run(
+        [
+            sys.executable, str(sinema_py), "sureklilik", "duzelt", str(film),
+            "--id", "galata_streets", "--aday-token", d1["aday_token"], "--json",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r3.returncode != 0
 
 
 # =============================================================================

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Sureklilik kimlik tarifi duzeltme araci (SK-7a).
 
-  sinema.py sureklilik duzelt <film> --id <kimlik> [--grup characters|locations|objects|time_of_day] [--onizle] [--if-match <imza>] [--json]
+  sinema.py sureklilik duzelt <film> --id <kimlik> [--grup characters|locations|objects|time_of_day] [--onizle] [--aday-token <token>] [--if-match <imza>] [--json]
 
---onizle verildiginde salt-okunur calisir; hicbir dosya yazmaz ve onceki_imza (sha256) ile
-etkilenen kilit/kare ozetini dondurur. Uygulamada ortak continuity kilidi altinda yedek alarak
-yalniz tarif alanlarini gunceller ve kilitli kimlik/kareleri bayat isaretler.
+--onizle verildiginde continuity.json/shotlist.json/onaylar.json/yedeklere dokunmaz; adayi
+`01_bible/.duzeltme_adaylari/` altinda saklayip 64-hex `aday_token` + `onceki_imza` dondurur.
+Uygulamada `--aday-token` zorunludur, ikinci dil modeli cagrisi yapilmaz ve ortak continuity
+kilidi altinda saklanan aday birebir diske yazilip tuketilir.
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ def k_duzelt(a: argparse.Namespace) -> None:
             grup=a.grup,
             onizle=bool(a.onizle),
             if_match=a.if_match,
+            aday_token=a.aday_token,
         )
     except _sureklilik.OneriHatasi as exc:
         kod = 3 if exc.kod == 409 else (2 if exc.kod == 422 else 1)
@@ -38,6 +40,8 @@ def k_duzelt(a: argparse.Namespace) -> None:
         return
     durum = "ONIZLEME" if sonuc["onizleme"] else ("UYGULANDI" if sonuc["yazildi"] else "DEGISIKLIK YOK")
     print(f"[{durum}] {sonuc['grup']}/{sonuc['kimlik']} (imza={sonuc['onceki_imza'][:12]})")
+    if sonuc.get("aday_token"):
+        print(f"  Aday token: {sonuc['aday_token']}")
     if sonuc["degisti"]:
         print(f"  Eski: {sonuc['eski']['description']}")
         print(f"  Yeni: {sonuc['yeni']['description']}")
@@ -56,7 +60,8 @@ def main() -> None:
     d.add_argument("film", help="Film klasoru veya kisa adi")
     d.add_argument("--id", required=True, help="Duzeltilecek kimlik ID'si")
     d.add_argument("--grup", choices=list(_sureklilik.GRUPLAR), default=None, help="Sureklilik grubu (istege bagli)")
-    d.add_argument("--onizle", action="store_true", help="Salt-okunur onizleme; diske yazmaz")
+    d.add_argument("--onizle", action="store_true", help="Onizleme adayi olusturur; continuity/shotlist yazmaz")
+    d.add_argument("--aday-token", dest="aday_token", default=None, help="Onizlemeden gelen aday_token (uygulama icin zorunlu)")
     d.add_argument("--if-match", dest="if_match", default=None, help="Onizlemeden gelen onceki_imza (sha256)")
     d.add_argument("--json", action="store_true", help="JSON cikti")
     d.set_defaults(fn=k_duzelt)

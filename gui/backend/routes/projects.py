@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..approvals import skill_error
 from ..brief_draft import draft_brief, suggest_from_script, unload_model
@@ -303,6 +303,9 @@ async def post_continuity_draft(slug: str) -> dict[str, Any]:
             await asyncio.to_thread(unload_model)
 
 
+_ADAY_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$")
+
+
 class ContinuityFixRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -310,27 +313,57 @@ class ContinuityFixRequest(BaseModel):
     grup: Literal["characters", "locations", "objects", "time_of_day"] | None = None
     onizle: bool = True
     if_match: str | None = Field(default=None, max_length=128)
+    aday_token: str | None = Field(default=None, max_length=128)
+
+    @model_validator(mode="after")
+    def _validate_aday_token(self) -> ContinuityFixRequest:
+        if not self.onizle:
+            tok = (self.aday_token or "").strip()
+            if not tok:
+                raise ValueError("Uygulama icin onizlemeden gelen aday_token zorunludur.")
+            if not _ADAY_TOKEN_RE.fullmatch(tok):
+                raise ValueError("Gecersiz aday_token bicimi.")
+            self.aday_token = tok
+        elif self.aday_token is not None:
+            tok = self.aday_token.strip()
+            if tok and not _ADAY_TOKEN_RE.fullmatch(tok):
+                raise ValueError("Gecersiz aday_token bicimi.")
+            self.aday_token = tok or None
+        return self
 
 
 @router.post("/projects/{slug}/continuity/fix")
 async def post_continuity_fix(slug: str, body: ContinuityFixRequest) -> dict[str, Any]:
-    """SK-7a: Fixes an existing continuity identity (preview by default; conditional locked write when onizle=False)."""
+    """SK-7a: Fixes an existing continuity identity (preview caches candidate under MLX lease; apply writes cached candidate without LLM)."""
     validate_slug(slug)
     film_dir = get_project_dir(slug)
-    llm_used = False
-    try:
-        payload, llm_used = await asyncio.to_thread(
+    if not body.onizle:
+        payload, _ = await asyncio.to_thread(
             fix_continuity,
             film_dir,
             body.kimlik,
             grup=body.grup,
-            onizle=body.onizle,
+            onizle=False,
             if_match=body.if_match,
+            aday_token=body.aday_token,
         )
         return payload
-    finally:
-        if llm_used:
-            await asyncio.to_thread(unload_model)
+    llm_used = False
+    async with gpu_coordinator.lease(f"Sureklilik tarif duzeltme: {slug}", kind="mlx", wait_timeout_s=15.0):
+        try:
+            payload, llm_used = await asyncio.to_thread(
+                fix_continuity,
+                film_dir,
+                body.kimlik,
+                grup=body.grup,
+                onizle=True,
+                if_match=body.if_match,
+                aday_token=body.aday_token,
+            )
+            return payload
+        finally:
+            if llm_used:
+                await asyncio.to_thread(unload_model)
 
 
 class ShotLinksRequest(BaseModel):

@@ -82,9 +82,10 @@ def fix_continuity(
     grup: str | None = None,
     onizle: bool = True,
     if_match: str | None = None,
+    aday_token: str | None = None,
     gonder: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], bool]:
-    """SK-7a: Fixes an existing continuity identity description (preview or conditional locked apply).
+    """SK-7a: Fixes an existing continuity identity description (preview caches candidate; apply requires aday_token).
     Returns (payload, llm_used); maps skill errors to HTTPException (404/409/422/502/503)."""
     try:
         res = _sureklilik.kimlik_tarif_duzelt(
@@ -93,6 +94,7 @@ def fix_continuity(
             grup=grup,
             onizle=onizle,
             if_match=if_match,
+            aday_token=aday_token,
             gonder=gonder,
         )
     except _sureklilik.OneriHatasi as exc:

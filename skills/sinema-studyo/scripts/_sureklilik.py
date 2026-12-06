@@ -6,6 +6,7 @@ Tarifler goruntu ve video istemlerine gider: Ingilizce olmayan tarif alinmaz ve 
 Hatalar `OneriHatasi(kod, mesaj)` ile doner; kod HTTP benzeridir (422 girdi, 502 yanit, 503 model kapali).
 """
 import hashlib
+import hmac
 import json
 import re
 import urllib.error
@@ -1678,6 +1679,10 @@ def _donem_tarif_llm_yeniden_yaz(
     Donus: (sonuc_dict | None, llm_cagrildi, hata_neden_tr)."""
     import _kart_profil
     cagir = gonder or _yorumcu.hikaye_sohbet
+    try:
+        byok_mi = _yorumcu.hikaye_uc() is not None
+    except _prompt_saglayici.SaglayiciHatasi:
+        byok_mi = True
     kiyafet_kural = td.donem_kiyafet_yonergesi(donem)
     alan_anahtarlari = list(eski_alanlar.keys()) if eski_alanlar else ["yas", "yapi", "kiyafet", "ayakkabi", "ayirt"]
     sema = _duzelt_llm_sema(alan_anahtarlari)
@@ -1697,7 +1702,7 @@ def _donem_tarif_llm_yeniden_yaz(
         {"role": "system", "content": _DUZELT_LLM_SISTEM},
         {"role": "user", "content": "\n\n".join(s for s in kullanici_satirlari if s)},
     ]
-    llm_cagrildi = False
+    yerel_mlx_yuklendi = False
     for _deneme in range(2):
         govde = {
             "model": _yorumcu.hikaye_modeli(),
@@ -1709,18 +1714,19 @@ def _donem_tarif_llm_yeniden_yaz(
                 "json_schema": {"name": "sureklilik_tarif_duzelt", "strict": True, "schema": sema},
             },
         }
-        llm_cagrildi = True
         try:
             yanit = cagir(govde)
+            if not byok_mi:
+                yerel_mlx_yuklendi = True
             ham_icerik = yanit["choices"][0]["message"]["content"]
             ham = json.loads(ham_icerik)
         except (_prompt_saglayici.SaglayiciHatasi, _mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi, urllib.error.URLError, OSError):
-            return None, llm_cagrildi, "Dil modeli çevrimdışı"
+            return None, yerel_mlx_yuklendi, "Dil modeli çevrimdışı"
         except (KeyError, IndexError, TypeError, ValueError, RuntimeError):
-            return None, llm_cagrildi, "Dil modeli yanıtı okunamadı"
+            return None, yerel_mlx_yuklendi, "Dil modeli yanıtı okunamadı"
 
         if not isinstance(ham, dict):
-            return None, llm_cagrildi, "Dil modeli yanıtı geçersiz"
+            return None, yerel_mlx_yuklendi, "Dil modeli yanıtı geçersiz"
 
         aday_desc = str(ham.get("description") or "").strip()
         aday_tr = str(ham.get("tr") or "").strip() or eski_tr
@@ -1773,12 +1779,12 @@ def _donem_tarif_llm_yeniden_yaz(
                 "description": aday_desc,
                 "tr": aday_tr,
                 "alanlar": aday_alanlar if eski_alanlar else ({k: v for k, v in aday_alanlar.items() if v} if aday_alanlar else {}),
-            }, llm_cagrildi, ""
+            }, yerel_mlx_yuklendi, ""
         geri_en = "Self-check failed. Fix every issue below and return JSON again:\n" + "\n".join(
             f"- {s.get('mesaj_en', s.get('kural', ''))}" for s in kalan_sorun
         )
         mesajlar = [*mesajlar, {"role": "assistant", "content": ham_icerik}, {"role": "user", "content": geri_en}]
-    return None, llm_cagrildi, "Dil modeli yanıtı öz-denetimden geçemedi"
+    return None, yerel_mlx_yuklendi, "Dil modeli yanıtı öz-denetimden geçemedi"
 
 
 def _planda_kare_var(film, shot):
@@ -2056,6 +2062,89 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
     return eski, yeni_gorunum, duzeltmeler, llm_cagrildi
 
 
+_ADAY_DIZIN = ("01_bible", ".duzeltme_adaylari")
+_ADAY_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$")
+
+
+def _aday_yolu(film, grup, kimlik):
+    return Path(film) / _ADAY_DIZIN[0] / _ADAY_DIZIN[1] / f"{grup}__{kimlik}.json"
+
+
+def _aday_token_hesapla(grup, kimlik, onceki_imza, yeni_gorunum):
+    """Onizlenen adayi (grup + kimlik + onceki_imza + aday_icerik) 64-hex SHA-256 tokena baglar."""
+    aday_icerik = json.dumps(
+        {
+            "grup": str(grup),
+            "kimlik": str(kimlik),
+            "onceki_imza": str(onceki_imza),
+            "yeni": yeni_gorunum,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    ham = f"{grup}:{kimlik}:{onceki_imza}:{aday_icerik}"
+    return hashlib.sha256(ham.encode("utf-8")).hexdigest()
+
+
+def _aday_kaydet(film, grup, kimlik, *, onceki_imza, aday_token, degisti, eski, yeni_gorunum, duzeltmeler):
+    aday_yol = _aday_yolu(film, grup, kimlik)
+    _ortak.json_yaz(
+        aday_yol,
+        {
+            "surum": 1,
+            "aday_token": aday_token,
+            "kimlik": kimlik,
+            "grup": grup,
+            "onceki_imza": onceki_imza,
+            "degisti": bool(degisti),
+            "eski": eski,
+            "yeni": yeni_gorunum,
+            "duzeltmeler": list(duzeltmeler or []),
+        },
+    )
+    return aday_yol
+
+
+def _aday_dogrula_ve_oku(film, grup, kimlik, *, aday_token, disk_imza, if_match):
+    """Uygulama asamasinda saklanan onizleme adayini token ve mevcut disk imzasiyla dogrular."""
+    aday_yol = _aday_yolu(film, grup, kimlik)
+    if not aday_yol.is_file():
+        raise OneriHatasi(409, "Önizleme adayı bulunamadı veya zaten uygulandı; önce yeniden önizleyin.")
+    try:
+        aday = json.loads(aday_yol.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise OneriHatasi(409, "Önizleme adayı okunamadı; önce yeniden önizleyin.") from exc
+    if not isinstance(aday, dict):
+        raise OneriHatasi(409, "Önizleme adayı geçersiz; önce yeniden önizleyin.")
+    if aday.get("kimlik") != kimlik or aday.get("grup") != grup:
+        raise OneriHatasi(409, "Önizleme adayı başka bir kimliğe ait; önce yeniden önizleyin.")
+    aday_onceki_imza = str(aday.get("onceki_imza") or "").strip()
+    yeni_gorunum = aday.get("yeni")
+    if (
+        not aday_onceki_imza
+        or not isinstance(yeni_gorunum, dict)
+        or not isinstance(yeni_gorunum.get("description"), str)
+        or not isinstance(yeni_gorunum.get("tr"), str)
+        or not isinstance(yeni_gorunum.get("alanlar"), dict)
+        or ("alanlar_tr" in yeni_gorunum and not isinstance(yeni_gorunum.get("alanlar_tr"), dict))
+    ):
+        raise OneriHatasi(409, "Önizleme adayı bozulmuş; önce yeniden önizleyin.")
+
+    beklenen_token = _aday_token_hesapla(grup, kimlik, aday_onceki_imza, yeni_gorunum)
+    kayitli_token = str(aday.get("aday_token") or "").strip()
+    if kayitli_token != beklenen_token:
+        raise OneriHatasi(409, "Önizleme adayı değişmiş veya bütünlüğü bozulmuş; önce yeniden önizleyin.")
+    if not hmac.compare_digest(aday_token, beklenen_token):
+        raise OneriHatasi(409, "Önizleme tokeni bu kimlik veya güncel önizleme ile uyuşmuyor; önce yeniden önizleyin.")
+    if disk_imza != aday_onceki_imza:
+        raise OneriHatasi(409, "Kimlik araya giren bir değişiklikle güncellendi; önce yeniden önizleyin.")
+    if if_match is not None and str(if_match).strip() != disk_imza:
+        raise OneriHatasi(409, "Kimlik araya giren bir değişiklikle güncellendi; önce yeniden önizleyin.")
+    duzeltmeler = [str(x) for x in (aday.get("duzeltmeler") or []) if str(x or "").strip()]
+    return yeni_gorunum, duzeltmeler, aday_yol
+
+
 def kimlik_tarif_duzelt(
     film,
     kimlik,
@@ -2063,13 +2152,16 @@ def kimlik_tarif_duzelt(
     grup=None,
     onizle=True,
     if_match=None,
+    aday_token=None,
     gonder=None,
 ):
     """SK-7a: Mevcut bir continuity.json kimliginin tarifini duzeltir.
-    - onizle=True: salt-okunur; hicbir dosya yazmaz ve onceki_imza (sha256) + bayatlik ozetini doner.
-    - onizle=False: ortak continuity kilidi altinda if_match denetler (uyusmazsa 409), yalniz tarif
-      alanlarini gunceller (ID/ref/.glb/onay korunur), no-op'ta yazmaz/yedek almaz, kilitli kimlikte
-      ref_bayat ve bagli karelerde keyframe_bayat isaretler."""
+    - onizle=True: continuity.json/shotlist.json/onaylar.json/yedeklere HIC dokunmaz; adayi
+      `01_bible/.duzeltme_adaylari/<grup>__<kimlik>.json` altinda saklar ve 64-hex `aday_token` +
+      `onceki_imza` doner.
+    - onizle=False: `aday_token` zorunludur (eksik -> 422); ikinci dil modeli cagrisi YAPILMAZ.
+      Ortak continuity kilidi altinda aday tokeni + mevcut disk imzasi (+ varsa `if_match`)
+      denetlenir (uyusmazsa 409), saklanan aday birebir yazilir ve tuketilen aday silinir."""
     import _adim_durumu
     import _senaryo
     import _tarif_denetim
@@ -2077,51 +2169,61 @@ def kimlik_tarif_duzelt(
     film = Path(film)
     cont_yol = film / "continuity.json"
     sl_yol = film / "03_previz" / "shotlist.json"
-    cont = _ortak.json_oku(cont_yol, {}) or {}
-    hedef_grup, kimlik_s, kayit = _kimlik_bul(cont, kimlik, grup=grup)
-    baslangic_imza = kimlik_imzasi(hedef_grup, kimlik_s, kayit)
-
-    if not onizle and if_match is not None and str(if_match).strip() != baslangic_imza:
-        raise OneriHatasi(409, "Kimlik araya giren bir değişiklikle güncellendi; önce yeniden önizle.")
-
-    brief_p = film / "00_brief" / "brief.md"
-    anlatim_p = film / "00_brief" / "anlatim.md"
-    brief_md = brief_p.read_text(encoding="utf-8", errors="replace") if brief_p.is_file() else ""
-    anlatim = anlatim_p.read_text(encoding="utf-8", errors="replace") if anlatim_p.is_file() else ""
-    senaryo = _ortak.json_oku(film / "02_senaryo" / "senaryo.json", {}) or {}
-    shotlist = _ortak.json_oku(sl_yol, {}) or {}
-    shots = shotlist.get("shots") if isinstance(shotlist.get("shots"), list) else []
-
-    eski, yeni_gorunum, duzeltmeler, llm_cagrildi = _tarif_hesapla(
-        film, cont, hedef_grup, kimlik_s, kayit,
-        brief_md=brief_md, anlatim=anlatim, senaryo=senaryo, shots=shots, gonder=gonder,
-    )
-    degisti = (
-        yeni_gorunum["description"] != eski["description"]
-        or yeni_gorunum["tr"] != eski["tr"]
-        or yeni_gorunum["alanlar"] != eski["alanlar"]
-        or yeni_gorunum.get("alanlar_tr", {}) != eski.get("alanlar_tr", {})
-    )
-    kilitli = _kimlik_kilitli_mi(film, kayit)
-
-    # Aday continuity uzerinden mevcut bayatlik hesabi (_plan_bagla.keyframe_girdi_imzasi + _adim_durumu.karar_a_ozeti)
-    aday_kayit = _ortak.sureklilik_sozluk(kayit)
-    aday_kayit["description"] = yeni_gorunum["description"]
-    if yeni_gorunum["tr"] or "tr" in aday_kayit:
-        aday_kayit["tr"] = yeni_gorunum["tr"]
-    if yeni_gorunum["alanlar"]:
-        aday_kayit["alanlar"] = yeni_gorunum["alanlar"]
-    cont_aday = {**cont, hedef_grup: {**(cont.get(hedef_grup) or {}), kimlik_s: aday_kayit}}
-
-    etkilenen = _etkilenen_kareler(film, shots, cont, cont_aday) if degisti else []
-    karar_a_onceki = _adim_durumu.karar_durumu(film)["karar_a"]["durum"]
-    karar_a_bayat = bool(
-        degisti
-        and karar_a_onceki == "ok"
-        and (yeni_gorunum["description"] != eski["description"] or yeni_gorunum["tr"] != eski["tr"])
-    )
 
     if onizle:
+        cont = _ortak.json_oku(cont_yol, {}) or {}
+        hedef_grup, kimlik_s, kayit = _kimlik_bul(cont, kimlik, grup=grup)
+        baslangic_imza = kimlik_imzasi(hedef_grup, kimlik_s, kayit)
+
+        brief_p = film / "00_brief" / "brief.md"
+        anlatim_p = film / "00_brief" / "anlatim.md"
+        brief_md = brief_p.read_text(encoding="utf-8", errors="replace") if brief_p.is_file() else ""
+        anlatim = anlatim_p.read_text(encoding="utf-8", errors="replace") if anlatim_p.is_file() else ""
+        senaryo = _ortak.json_oku(film / "02_senaryo" / "senaryo.json", {}) or {}
+        shotlist = _ortak.json_oku(sl_yol, {}) or {}
+        shots = shotlist.get("shots") if isinstance(shotlist.get("shots"), list) else []
+
+        eski, yeni_gorunum, duzeltmeler, yerel_mlx_yuklendi = _tarif_hesapla(
+            film, cont, hedef_grup, kimlik_s, kayit,
+            brief_md=brief_md, anlatim=anlatim, senaryo=senaryo, shots=shots, gonder=gonder,
+        )
+        degisti = (
+            yeni_gorunum["description"] != eski["description"]
+            or yeni_gorunum["tr"] != eski["tr"]
+            or yeni_gorunum["alanlar"] != eski["alanlar"]
+            or yeni_gorunum.get("alanlar_tr", {}) != eski.get("alanlar_tr", {})
+        )
+        kilitli = _kimlik_kilitli_mi(film, kayit)
+
+        aday_kayit = _ortak.sureklilik_sozluk(kayit)
+        aday_kayit["description"] = yeni_gorunum["description"]
+        if yeni_gorunum["tr"] or "tr" in aday_kayit:
+            aday_kayit["tr"] = yeni_gorunum["tr"]
+        if yeni_gorunum["alanlar"]:
+            aday_kayit["alanlar"] = yeni_gorunum["alanlar"]
+        elif "alanlar" in aday_kayit:
+            aday_kayit["alanlar"] = {}
+        cont_aday = {**cont, hedef_grup: {**(cont.get(hedef_grup) or {}), kimlik_s: aday_kayit}}
+
+        etkilenen = _etkilenen_kareler(film, shots, cont, cont_aday) if degisti else []
+        karar_a_onceki = _adim_durumu.karar_durumu(film)["karar_a"]["durum"]
+        karar_a_bayat = bool(
+            degisti
+            and karar_a_onceki == "ok"
+            and (yeni_gorunum["description"] != eski["description"] or yeni_gorunum["tr"] != eski["tr"])
+        )
+        token = _aday_token_hesapla(hedef_grup, kimlik_s, baslangic_imza, yeni_gorunum)
+        _aday_kaydet(
+            film,
+            hedef_grup,
+            kimlik_s,
+            onceki_imza=baslangic_imza,
+            aday_token=token,
+            degisti=degisti,
+            eski=eski,
+            yeni_gorunum=yeni_gorunum,
+            duzeltmeler=duzeltmeler,
+        )
         return {
             "kimlik": kimlik_s,
             "grup": hedef_grup,
@@ -2129,6 +2231,7 @@ def kimlik_tarif_duzelt(
             "onizleme": True,
             "degisti": degisti,
             "onceki_imza": baslangic_imza,
+            "aday_token": token,
             "eski": eski,
             "yeni": yeni_gorunum,
             "duzeltmeler": duzeltmeler,
@@ -2139,18 +2242,31 @@ def kimlik_tarif_duzelt(
             "uyari": _bayatlik_uyari_metni(degisti=degisti, onizleme=True, kilitli=kilitli, kare_sayisi=len(etkilenen)),
             "yedek": "",
             "donem_uyarilari": _tarif_denetim.donem_uyarilari_hesapla(film),
-            "_llm_kullanildi": llm_cagrildi,
+            "_llm_kullanildi": yerel_mlx_yuklendi,
         }
 
-    # Uygulama: ortak continuity kilidi altinda if_match + no-op + atomik yazim
+    # Uygulama: aday_token ZORUNLU, ikinci dil modeli cagrisi YOK!
+    token_s = str(aday_token or "").strip() if aday_token is not None else ""
+    if not token_s:
+        raise OneriHatasi(422, "Uygulama için önizlemeden gelen aday_token zorunludur.")
+    if not _ADAY_TOKEN_RE.fullmatch(token_s):
+        raise OneriHatasi(422, "Geçersiz aday_token biçimi.")
+
     yedek_str = ""
     yazildi = False
+    etkilenen = []
     with _ortak.dosya_kilidi(cont_yol):
         cont_disk = _ortak.json_oku(cont_yol, {}) or {}
-        _, _, disk_kayit = _kimlik_bul(cont_disk, kimlik_s, grup=hedef_grup)
+        hedef_grup, kimlik_s, disk_kayit = _kimlik_bul(cont_disk, kimlik, grup=grup)
         disk_imza = kimlik_imzasi(hedef_grup, kimlik_s, disk_kayit)
-        if if_match is not None and str(if_match).strip() != disk_imza:
-            raise OneriHatasi(409, "Kimlik araya giren bir değişiklikle güncellendi; önce yeniden önizle.")
+        yeni_gorunum, duzeltmeler, aday_yol = _aday_dogrula_ve_oku(
+            film,
+            hedef_grup,
+            kimlik_s,
+            aday_token=token_s,
+            disk_imza=disk_imza,
+            if_match=if_match,
+        )
         disk_eski = _kayit_gorunumu(disk_kayit)
         disk_degisti = (
             yeni_gorunum["description"] != disk_eski["description"]
@@ -2160,6 +2276,7 @@ def kimlik_tarif_duzelt(
         )
         disk_kilitli = _kimlik_kilitli_mi(film, disk_kayit)
         if not disk_degisti:
+            aday_yol.unlink(missing_ok=True)
             return {
                 "kimlik": kimlik_s,
                 "grup": hedef_grup,
@@ -2167,6 +2284,7 @@ def kimlik_tarif_duzelt(
                 "onizleme": False,
                 "degisti": False,
                 "onceki_imza": disk_imza,
+                "aday_token": "",
                 "eski": disk_eski,
                 "yeni": disk_eski,
                 "duzeltmeler": [],
@@ -2177,8 +2295,11 @@ def kimlik_tarif_duzelt(
                 "uyari": "",
                 "yedek": "",
                 "donem_uyarilari": _tarif_denetim.donem_uyarilari_hesapla(film),
-                "_llm_kullanildi": llm_cagrildi,
+                "_llm_kullanildi": False,
             }
+
+        shotlist = _ortak.json_oku(sl_yol, {}) or {}
+        shots = shotlist.get("shots") if isinstance(shotlist.get("shots"), list) else []
 
         # Yalniz tarif alanlari guncellenir; ID, ref, stres, glb, tur, onay, kritik vb. korunur.
         yazilacak = _ortak.sureklilik_sozluk(disk_kayit)
@@ -2188,6 +2309,8 @@ def kimlik_tarif_duzelt(
             yazilacak["tr"] = yeni_gorunum["tr"]
         if yeni_gorunum["alanlar"]:
             yazilacak["alanlar"] = yeni_gorunum["alanlar"]
+        elif "alanlar" in yazilacak:
+            yazilacak["alanlar"] = {}
         if yeni_gorunum.get("alanlar_tr"):
             yazilacak["alanlar_tr"] = yeni_gorunum["alanlar_tr"]
         yazilacak["tarif_kaynak"] = "duzeltme"
@@ -2205,6 +2328,7 @@ def kimlik_tarif_duzelt(
             yedek_yol = _senaryo.yedekle_v1(cont_yol)
             yedek_str = str(yedek_yol) if yedek_yol else ""
         _ortak.json_yaz(cont_yol, yeni_cont)
+        aday_yol.unlink(missing_ok=True)
         yazildi = True
         kilitli = disk_kilitli
         eski = disk_eski
@@ -2237,6 +2361,7 @@ def kimlik_tarif_duzelt(
         "onizleme": False,
         "degisti": True,
         "onceki_imza": baslangic_imza,
+        "aday_token": "",
         "eski": eski,
         "yeni": yeni_gorunum,
         "duzeltmeler": duzeltmeler,
@@ -2247,5 +2372,5 @@ def kimlik_tarif_duzelt(
         "uyari": _bayatlik_uyari_metni(degisti=True, onizleme=False, kilitli=kilitli, kare_sayisi=len(etkilenen)),
         "yedek": yedek_str,
         "donem_uyarilari": _tarif_denetim.donem_uyarilari_hesapla(film),
-        "_llm_kullanildi": llm_cagrildi,
+        "_llm_kullanildi": False,
     }
