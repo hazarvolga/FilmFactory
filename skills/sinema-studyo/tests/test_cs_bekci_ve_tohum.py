@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import csv
 import json
-import os
 import stat
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -19,7 +19,6 @@ import _kapi  # noqa: E402
 import _ortak  # noqa: E402
 import _surec_agaci  # noqa: E402
 import cekim_kuyrugu as ck  # noqa: E402
-import kuyruk as ky  # noqa: E402
 
 
 def test_sd_cli_calistir_takilan_surec_grubunu_oldurur_ve_takildi_firlatir(tmp_path):
@@ -166,30 +165,46 @@ def _iki_planli_film(tmp_path: Path) -> Path:
 
 
 def _sahte_takilan_sd(tmp_path: Path, kayit_json: Path, *, ilk_seed_takilsin: int = 433297) -> Path:
-    betik = tmp_path / "sahte_sd_bekci.py"
-    betik.write_text(
-        f"""#!/usr/bin/env python3
-import json, sys, time
+    betik_py = tmp_path / "sahte_sd_bekci_impl.py"
+    betik_py.write_text(
+        f"""import json, sys, time
 from pathlib import Path
 
 args = sys.argv[1:]
+if "--warmup" in args:
+    sys.exit(0)
+
 seed = int(args[args.index("--seed") + 1])
 out_path = Path(args[args.index("-o") + 1])
 kayit = Path({str(kayit_json)!r})
+
+if seed != {ilk_seed_takilsin}:
+    print("[I] start", flush=True)
+
 mevcut = json.loads(kayit.read_text(encoding="utf-8")) if kayit.exists() else []
 mevcut.append({{"seed": seed, "out": out_path.name}})
-kayit.write_text(json.dumps(mevcut), encoding="utf-8")
+gecici = kayit.with_suffix(".tmp")
+gecici.write_text(json.dumps(mevcut), encoding="utf-8")
+gecici.replace(kayit)
 
 if seed == {ilk_seed_takilsin}:
     print("[I] stuck on seed", flush=True)
-    time.sleep(30)
+    time.sleep(60)
 out_path.parent.mkdir(parents=True, exist_ok=True)
 out_path.write_bytes(b"RIFF" + b"0" * 64)
 print("[I] done", flush=True)
 """,
         encoding="utf-8",
     )
+    betik = tmp_path / "sahte_sd_bekci.py"
+    betik.write_text(
+        f'#!/bin/sh\nexec "{sys.executable}" "{betik_py}" "$@"\n',
+        encoding="utf-8",
+    )
     betik.chmod(betik.stat().st_mode | stat.S_IXUSR)
+    # macOS ilk-execve dyld/provenance bekletmesi test zaman asimiyla yarismasin:
+    # yeni olusturulan calistirilabilir betigi cekim oncesi bir kez --warmup ile isitir.
+    subprocess.run([str(betik), "--warmup"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
     return betik
 
 
@@ -215,7 +230,7 @@ def test_takilan_plan_loga_yazilir_ve_hata_durdur_secimine_uyulur(tmp_path, monk
     model_dir = tmp_path / "model"
     model_dir.mkdir()
 
-    monkeypatch.setenv("SINEMA_H3_TAKILMA_SN", "0.4")
+    monkeypatch.setenv("SINEMA_H3_TAKILMA_SN", "3")
     monkeypatch.setattr(ck, "SD_CLI", sd_cli)
     monkeypatch.setattr(ck, "MODEL", model_dir)
     monkeypatch.setattr(ck, "gpu_mesgul", lambda: False)
@@ -257,7 +272,7 @@ def test_takilan_plan_yeniden_denemede_ayni_tohumu_tekrar_etmez(tmp_path, monkey
     model_dir = tmp_path / "model"
     model_dir.mkdir()
 
-    monkeypatch.setenv("SINEMA_H3_TAKILMA_SN", "0.4")
+    monkeypatch.setenv("SINEMA_H3_TAKILMA_SN", "3")
     monkeypatch.setattr(ck, "SD_CLI", sd_cli)
     monkeypatch.setattr(ck, "MODEL", model_dir)
     monkeypatch.setattr(ck, "gpu_mesgul", lambda: False)
