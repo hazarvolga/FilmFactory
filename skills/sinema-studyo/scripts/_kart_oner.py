@@ -221,6 +221,10 @@ def kullanici_mesaji(group: str, item_id: str, b: dict[str, Any], uyari: str = "
         satirlar.append(f"SAVED CARD (facts the director already approved; keep every one and never contradict them): {b['kayitli']}")
     if b["donem"]:
         satirlar.append(f"FILM ERA (clothing, architecture and objects must belong to this era): {b['donem']}")
+        if group == "characters":
+            kiyafet_kural = _tarif_denetim.donem_kiyafet_yonergesi(b["donem"])
+            if kiyafet_kural:
+                satirlar.append(f"PERIOD COSTUME LAYER (MANDATORY): {kiyafet_kural}")
     if group == "characters" and b.get("yasakli_terimler"):
         satirlar.append("FORBIDDEN TERMS (never use in any field): " + ", ".join(b["yasakli_terimler"]))
     for baslik, anahtar in (("SCREENPLAY SCENES LINKED TO THIS ITEM", "sahneler"), ("PLANS WHERE THIS ITEM APPEARS", "planlar"),
@@ -241,7 +245,8 @@ def kullanici_mesaji(group: str, item_id: str, b: dict[str, Any], uyari: str = "
             )
         satirlar.append(
             "LOCATION FIDELITY: Keep exact proper place names from the source (e.g. Halic = Golden Horn, NEVER replace with "
-            "Sea of Marmara or another city/sea) and preserve the exact physical setting (wet waterfront quay/pier vs dry-dock)."
+            "Bosphorus or Sea of Marmara; keep Kasimpasa exact) and preserve historic Ottoman domes and minarets whenever "
+            "the source/era names Ottoman Istanbul or Galata skyline, plus the exact physical setting (wet waterfront quay vs dry-dock)."
         )
     satirlar.append(f"Write the 3 alternative designs for {item_id} ONLY. Fill every field.")
     return "\n\n".join(satirlar + ([uyari] if uyari else []))
@@ -395,6 +400,7 @@ def _tasarla(film: Path, cont: dict[str, Any], group: str, item_id: str, llm: Ll
                     derlenen, tur=etkin_tur, donem=b["donem"],
                     yasakli_terimler=b["yasakli_terimler"], mekan_kartlari=b["mekan_kartlari"],
                     kardes_kartlar=b["kardes_kartlar"], kaynak_tarif=b["mevcut_en"],
+                    kaynak_baglam=" ".join(b.get("hikaye") or []),
                     item_id=item_id, etiket_tr=b["etiket_tr"], desc_tr=desc_tr,
                 )
                 if not denetim["gecti"]:
@@ -422,21 +428,23 @@ def _tasarla(film: Path, cont: dict[str, Any], group: str, item_id: str, llm: Ll
                 continue
 
             if group == "locations" and isinstance(ham, dict):
-                kaynak_mekan = " ".join(
+                kimlik_mekan = " ".join(
                     p for p in (
-                        item_id.replace("_", " "),
                         b["etiket_tr"],
                         b.get("etiket_tam") or "",
-                        b["mevcut_en"],
-                        b["kayitli"],
-                        b.get("atmosfer_baglam") or "",
                         current_text,
-                        *b["sahneler"],
-                        *b["planlar"],
-                        *b["hikaye"],
                     ) if p
                 )
-                ham, _ = _mekan_denetim.ham_mekan_duzelt(ham, kaynak_metin=kaynak_mekan)
+                bagli_mekan = " ".join(p for p in (*b["sahneler"], *b["planlar"]) if p)
+                film_mekan = " ".join(p for p in (b.get("atmosfer_baglam") or "", *b["hikaye"]) if p)
+                ham, _ = _mekan_denetim.ham_mekan_duzelt(
+                    ham,
+                    kimlik_metni=kimlik_mekan,
+                    bagli_metin=bagli_mekan,
+                    film_metni=film_mekan,
+                    donem=b.get("donem") or "",
+                    loc_id=item_id,
+                )
             derlenen = profil.derle(group, ham, atla)
             if group == "locations" and isinstance(ham, dict) and not _plaka_temiz(ham, yasak_en, yasak_tr):
                 continue

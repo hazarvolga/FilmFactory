@@ -72,10 +72,13 @@ KARAKTER_YAPILANDIR_SISTEM = (
     "4. For 'insan': fill every visual field (only `tasinan` may be 'none' if carrying nothing). "
     "Never leave `kiyafet` or `ayakkabi` empty for a human: if the note omits clothing, propose era-appropriate clothing and list the key in onerilen_alanlar; "
     "if the character is barefoot, write 'barefoot, ' plus the visible state of the feet in `ayakkabi` and NEVER invent shoes or boots. "
-    "PRESERVE every concrete visual detail stated in the director's note (barefoot, tattered black cloak/aba, scars, beard, mustache, garment colours and fabrics) and NEVER invent unmentioned age/build stock labels like 'lean, middle-aged'. "
+    "PRESERVE every concrete visual detail stated in the director's note (barefoot, tattered black cloak/aba, scars, beard, mustache, garment colours and fabrics). "
+    "NEVER invent unmentioned age/build stock labels like 'lean, middle-aged', 'in his middle years', 'lean frame' or role-based fake ages like 'captain's age' (if age is unmentioned, write neutral 'adult man' / 'adult woman'). "
     "For 'hayvan': natural animal anatomy and coat only, set `kiyafet`, `ayakkabi`, `eller`, `tasinan` to 'none'. "
     "For 'yaratik': `kiyafet`, `ayakkabi`, `eller`, `tasinan` may be 'none' when not worn, while `yas`, `yapi`, `yuz`, `goz`, `sac`, `ten`, `palet`, `ayirt` MUST NEVER be empty or 'none' (describe hair, fur, mossy scalp or bare head surface in `sac`).\n"
-    "5. Match the film era strictly (never modern items such as jeans, zipper, sneakers, plastic, nylon, sunglasses in historical eras). "
+    "5. Match the film era and region strictly: in historical Ottoman/Eastern eras, EVERY human MUST wear authentic period garments "
+    "(kaftan, entari, loose shalwar/salvar, woven waist sash/kusak, wool aba cloak, turban/kavuk/sarik or felt cap, yemeni shoes or curved-toe leather boots); "
+    "NEVER leak Western European or modern garments (heavy dark wool coat, buttoned coat, fitted breeches, breeches, ornate brass buttons, tailored suit, modern shirt, suit, jacket, trousers, jeans, zipper, sneakers, plastic, nylon, sunglasses). "
     "Never use forbidden Look DNA terms. Never name or copy sibling characters. Preserve exact item counts from the director's note.\n"
     "Return only JSON matching the schema."
 )
@@ -178,6 +181,9 @@ def yapilandir_kullanici_mesaji(text: str, item_id: str, b: dict[str, Any]) -> s
         satirlar.append(f"CURRENT ENGLISH DESCRIPTION (context only): {b['mevcut_en']}")
     if b.get("donem"):
         satirlar.append(f"FILM ERA (all clothing and props must fit this era): {b['donem']}")
+        kiyafet_kural = _tarif_denetim.donem_kiyafet_yonergesi(b["donem"])
+        if kiyafet_kural:
+            satirlar.append(f"PERIOD COSTUME LAYER (MANDATORY): {kiyafet_kural}")
     if b.get("yasakli_terimler"):
         satirlar.append("FORBIDDEN LOOK DNA TERMS (never use): " + ", ".join(b["yasakli_terimler"]))
     if b.get("mekan_kartlari"):
@@ -218,6 +224,7 @@ def ayristir_ve_denetle(
             "neden_tr": "Karakter alanları boş",
         }
 
+    kaynak_baglam_metin = " ".join(p for p in (*(b.get("hikaye") or []), *(b.get("sahneler") or [])) if p)
     denetim = _tarif_denetim.denetle(
         der,
         tur=der["tur"],
@@ -226,7 +233,7 @@ def ayristir_ve_denetle(
         mekan_kartlari=b["mekan_kartlari"],
         kardes_kartlar=b["kardes_kartlar"],
         kaynak_tarif=text,
-        kaynak_baglam=b.get("mevcut_en") or "",
+        kaynak_baglam=kaynak_baglam_metin,
         item_id=item_id,
         etiket_tr=b.get("etiket_tr") or "",
         desc_tr=der["desc_tr"],
