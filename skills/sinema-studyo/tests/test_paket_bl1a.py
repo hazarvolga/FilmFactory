@@ -389,3 +389,53 @@ def test_istekte_kullanilan_anahtar_yanitta_yansirsa_anahtar_sonradan_degisse_de
     monkeypatch.setattr(_prompt_saglayici, "_gonder", gonder)
     yanit = _yorumcu._post("/v1/chat/completions", {"model": PRO, "messages": []})
     assert eski not in json.dumps(yanit)
+
+
+# ------------------------------------------------------------------ Codex [69]
+
+
+def test_zorunlu_kipte_ortak_mlx_bosaltici_hicbir_istek_gondermez(ortam, monkeypatch):
+    import _mlx_istemci
+
+    ortam.ayar_yaz(bulut_kip="zorunlu")
+    istekler = []
+    fn = lambda *a, **k: istekler.append(a) or (_ for _ in ()).throw(AssertionError("istek gitti"))  # noqa: E731
+    assert _mlx_istemci.model_bosalt("m/x", urlopen_fn=fn) is False
+    assert _mlx_istemci.baska_modelleri_bosalt(urlopen_fn=fn) == []
+    assert _yorumcu._post("/v1/unload-model", {"model": "m/x"}) == {}
+    assert istekler == []
+
+
+def test_zorunlu_kipte_gui_bosaltici_hicbir_istek_gondermez(ortam, monkeypatch):
+    from gui.backend import guards
+
+    ortam.ayar_yaz(bulut_kip="zorunlu")
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: (_ for _ in ()).throw(AssertionError("istek gitti")))
+    assert guards.unload_mlx_and_wait() == {"unloaded": [], "count": 0}
+
+
+def test_kapaliyken_ortak_bosaltici_eskisi_gibi_istek_gonderir(ortam):
+    import _mlx_istemci
+
+    gorulen = []
+
+    class R:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    assert _mlx_istemci.model_bosalt("m/x", urlopen_fn=lambda req, timeout: gorulen.append(req.full_url) or R()) is True
+    assert gorulen and gorulen[0].endswith("/v1/unload-model")
+
+
+def test_json_kacisli_yansima_ve_ic_ice_json_maskelenir(ortam, monkeypatch):
+    ortam.anahtar_yaz()
+    kacisli = "\\u0041" + SAHTE_ANAHTAR[1:]  # ilk karakter unicode kacisli
+    ic = '{"subject_action": "x ' + kacisli + '"}'
+    ham = ('{"choices":[{"message":{"content":' + json.dumps(ic) + ', "n": "' + kacisli + '"}}]}').encode()
+    monkeypatch.setattr(_prompt_saglayici, "_gonder", lambda a, v: ham)
+    yanit = _yorumcu._post("/v1/chat/completions", {"model": PRO, "messages": []})
+    assert SAHTE_ANAHTAR not in json.dumps(yanit, ensure_ascii=False)
+    assert "AIza" not in json.dumps(yanit, ensure_ascii=False)

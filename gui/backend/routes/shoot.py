@@ -304,6 +304,7 @@ def _preview_blockers(slug: str, body: ShootRequest, h3_gate_error: str) -> list
 @router.post("/projects/{slug}/shoot/dry-run")
 async def shoot_dry_run(slug: str, body: ShootRequest) -> dict[str, Any]:
     validate_slug(slug)
+    _yalniz_bulut_kapisi()  # baslayamayacak is icin onay belirteci uretme
     state = read_project_state(slug)
     etkin_guvenli = _etkin_guvenli_mod(slug, body)
     argv = _build_shoot_argv(slug, body)

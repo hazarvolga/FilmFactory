@@ -235,8 +235,8 @@ def modeller_listele(taban=None, timeout=5.0, urlopen_fn=None):
 
 
 def model_bosalt(model, taban=None, timeout=5.0, urlopen_fn=None):
-    """Tek bir modeli best-effort bosaltir (POST /v1/unload-model, kilit almaz)."""
-    if not model:
+    """Tek bir modeli best-effort bosaltir (POST /v1/unload-model, kilit almaz). `bulut_kip=zorunlu`: yerel durum degistirilmez."""
+    if not model or _bulut_kip.zorunlu_mu():
         return False
     url_taban = (taban or _ortak.mlx_url()).rstrip("/")
     fn = urlopen_fn or _varsayilan_urlopen
@@ -263,6 +263,8 @@ def baska_modelleri_bosalt(
     bekle_fn=time.sleep,
 ):
     """hedef_model disindaki yuklu/bosta modelleri best-effort bosaltir; bosaltilan kimlikleri doner."""
+    if _bulut_kip.zorunlu_mu():
+        return []
     url_taban = (taban or _ortak.mlx_url()).rstrip("/")
     fn = urlopen_fn or _varsayilan_urlopen
     bosaltilan = []

@@ -220,6 +220,27 @@ def _token_degeri(sozluk: dict[str, Any], *anahtarlar: str) -> tuple[int | None,
     return None, False
 
 
+def _yanit_maskele(deger: Any, anahtar: str) -> Any:
+    """Ayristirilmis yanitta (ic ice JSON metinleri dahil) kullanilan anahtari `***` yapar; degismeyen deger aynen doner."""
+    if not anahtar:
+        return deger
+    if isinstance(deger, str):
+        s = _maskele(deger, anahtar)
+        if s[:1] in ("{", "["):
+            try:
+                ic = json.loads(s)
+            except ValueError:
+                return s
+            maskeli = _yanit_maskele(ic, anahtar)
+            return s if maskeli == ic else json.dumps(maskeli, ensure_ascii=False)
+        return s
+    if isinstance(deger, dict):
+        return {k: _yanit_maskele(v, anahtar) for k, v in deger.items()}
+    if isinstance(deger, list):
+        return [_yanit_maskele(v, anahtar) for v in deger]
+    return deger
+
+
 def _usage_cikart(yanit: dict[str, Any], girdi_bayt: int, cikti_bayt: int) -> tuple[dict[str, int | float], str]:
     gecersiz = False
     usage = yanit.get("usage") if isinstance(yanit, dict) else None
@@ -350,6 +371,7 @@ def sohbet(
             hata=err.mesaj,
         )
         raise err from None
+    yanit = _yanit_maskele(yanit, ayar_.anahtar)
     try:
         birim, kaynak = _usage_cikart(yanit, len(veri), len(ham))
         _kullanim_kaydet(

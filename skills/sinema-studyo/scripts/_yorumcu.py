@@ -13,6 +13,7 @@ import sys
 import urllib.error
 import urllib.request
 
+import _bulut_kip
 import _bulut_kullanim
 import _google_bulut
 import _mlx_istemci
@@ -175,6 +176,8 @@ def _gecici_ag_hatasi_mi(exc):
 def _post(yol, govde, timeout=None):
     zaman_asimi = ZAMAN_ASIMI_SN if timeout is None else timeout
     hedef = govde.get("model") if isinstance(govde, dict) else None
+    if yol == "/v1/unload-model" and _bulut_kip.zorunlu_mu():
+        return {}  # yalniz-bulut kipinde yerel bellek durumu degistirilmez
     if _google_bulut.secim_mi(hedef) and yol == "/v1/chat/completions":
         return _google_bulut.sohbet(govde, hedef)  # google: modeli yerel MLX-Serve'e hic gitmez
     gercek_ag = urllib.request.urlopen is _mlx_istemci._ORIJINAL_URLOPEN

@@ -371,9 +371,24 @@ def _current_mlx_rss_gb() -> float:
         return 0.0
 
 
+def _yalniz_bulut() -> bool:
+    import sys
+
+    from .config import SINEMA_PY
+
+    if str(SINEMA_PY.parent) not in sys.path:
+        sys.path.insert(0, str(SINEMA_PY.parent))
+    import _bulut_kip
+
+    return _bulut_kip.zorunlu_mu()
+
+
 def unload_mlx_and_wait(max_wait_s: float = 5.0) -> dict[str, Any]:
-    """Unloads every loaded/resident MLX-Serve model and waits up to max_wait_s for RSS to drop."""
+    """Unloads every loaded/resident MLX-Serve model and waits up to max_wait_s for RSS to drop.
+    `bulut_kip=zorunlu`: yerel durum degistirilmez (bos sonuc)."""
     unloaded: list[str] = []
+    if _yalniz_bulut():
+        return {"unloaded": unloaded, "count": 0}
     try:
         with urllib.request.urlopen(f"{MLX_SERVE_URL}/v1/models", timeout=2.5) as resp:
             payload = json.loads(resp.read().decode("utf-8", errors="replace"))

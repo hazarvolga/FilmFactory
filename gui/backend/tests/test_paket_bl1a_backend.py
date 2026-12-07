@@ -56,3 +56,9 @@ def test_zorunlu_kipte_shoot_start_mlx_ve_hazirliga_dokunmadan_409(monkeypatch):
     monkeypatch.setattr(shoot, "_unload_loaded_mlx_models", yasak)
     r = client.post("/api/projects/deneme-film/shoot/start", json={})
     assert r.status_code == 409 and "bulut_kip" in r.json()["detail"]
+
+
+def test_zorunlu_kipte_shoot_dry_run_belirtec_uretmez_409():
+    client.put("/api/settings/cloud-mode", json={"kip": "zorunlu"})
+    r = client.post("/api/projects/deneme-film/shoot/dry-run", json={})
+    assert r.status_code == 409 and "bulut_kip" in r.json()["detail"]
