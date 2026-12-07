@@ -33,6 +33,7 @@ import _ortak
 import _prompt_saglayici
 import _prompt_denetim
 import _senaryo
+import _teknik_kart
 import _yorumcu
 
 MAKS_KARAKTER = 7000
@@ -230,11 +231,13 @@ def girdi_kur(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = No
     import cekim_kuyrugu   # gec ice aktarma: cekim_kuyrugu bu modulu ice aktarir
     dna = _look_dna.yukle(film) or {}
     yasakli = dna.get("yasakli_terimler") if isinstance(dna.get("yasakli_terimler"), list) else []
-    return {
-        "plan": {k: shot[k] for k in PLAN_ALANLARI if shot.get(k) not in (None, "", [])},
+    plan_alanlari = {k: shot[k] for k in PLAN_ALANLARI if shot.get(k) not in (None, "", [])}
+    kilitli_lens = lens_kilidi(shot, dna)
+    girdi = {
+        "plan": plan_alanlari,
         "sure_s": shot.get("duration_s"),
         "aspect": en_boy(shot, sl, dna),
-        "kilitli_lens_mm": lens_kilidi(shot, dna),
+        "kilitli_lens_mm": kilitli_lens,
         "sahne": _sahne_metni(film, shot),
         "look_dna": _look_dna.dna_prompt_parca(film, shot) if _look_dna.yukle(film) else "",
         "donem": _ortak.donem(cont),
@@ -248,6 +251,12 @@ def girdi_kur(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = No
         "kilit_kuyrugu": cekim_kuyrugu.zengin_kilit_kuyrugu(shot, cont, film),
         "referanslar": [r["ref_mod"] for r in cekim_kuyrugu.ref_mod_ozeti(shot, cont)],
     }
+    # Teknik kart notlari (FF_TEKNIK_KART): kapaliyken anahtar hic eklenmez, boylece mevcut girdi imzalari degismez.
+    notlar = _teknik_kart.ayar_notlari(plan_alanlari, kilitli_lens)
+    girdi = {**girdi, "teknik_notlari": notlar} if notlar else girdi
+    # Kodla denetlenen/eklenen kartlar (FF_TEKNIK_KART_KOD): kapaliyken anahtar yoktur, imza degismez.
+    kod_kartlari = _teknik_kart.kod_kimlikleri(plan_alanlari, kilitli_lens)
+    return {**girdi, "teknik_kod": kod_kartlari} if kod_kartlari else girdi
 
 
 _MM_RE = re.compile(r"\b(\d{2,3})\s?mm\b", re.IGNORECASE)
@@ -438,12 +447,21 @@ def _istem(girdi: dict[str, Any]) -> str:
              "VISUAL_RULES": girdi["gorsel_kurallar"], "FILM_AVOID": girdi["kacinilacaklar"]}
     if kilitler:
         govde["PROPER_NAME_LOCK"] = kilitler
+    if girdi.get("teknik_notlari"):
+        govde["TECHNIQUE_NOTES"] = girdi["teknik_notlari"]
     return json.dumps(govde, ensure_ascii=False, indent=1)
 
 
+TEKNIK_KURALI = """TECHNIQUE_NOTES (final input only) are reference notes for the techniques this shot's PLAN already names.
+Use a note's fragment as wording inspiration written in your own sentences, never as a copied block, and guard against
+its pitfall in the matching section. A note never overrides PLAN, REGISTERED, LOCKED_LENS_MM or ASPECT_RATIO and never
+adds a technique, move, light, lens or colour the PLAN does not contain. Notes carry no focal length or aspect ratio."""
+
+
 def _govde(model: str, girdi: dict[str, Any], ek_mesajlar: list[dict[str, str]] = ()) -> dict[str, Any]:
+    sistem = sistem_metni() + (f"\n\n{TEKNIK_KURALI}" if girdi.get("teknik_notlari") else "")
     govde = {"model": model, "temperature": SICAKLIK, "max_tokens": MAX_TOKEN,
-             "messages": [{"role": "system", "content": sistem_metni()}, *ornek_mesajlari(),
+             "messages": [{"role": "system", "content": sistem}, *ornek_mesajlari(),
                           {"role": "user", "content": _istem(girdi)}, *ek_mesajlar],
              "response_format": {"type": "json_schema", "json_schema": {"name": "h3_prompt_zengin", "strict": True, "schema": SEMA}}}
     return {**govde, "frequency_penalty": TEKRAR_CEZASI} if ek_mesajlar else govde
@@ -581,7 +599,8 @@ def model_bolumleri(model: str, girdi: dict[str, Any], gonder=None) -> tuple[dic
                 raise ZenginPromptHatasi(502, f"Dil modelinin yaniti iki denemede de semaya uymadi: {exc}") from exc
             sema_hakki -= 1
             continue
-        hatalar = _prompt_denetim.oz_denetim({k: _tire(v) for k, v in bolumler.items()})
+        temiz = {k: _tire(v) for k, v in bolumler.items()}
+        hatalar = [*_prompt_denetim.oz_denetim(temiz), *_teknik_kart.eksik_kontroller(temiz, girdi.get("teknik_kod") or [])]
         if not hatalar:
             return bolumler, ilk_hatalar, kurtarma
         if ilk_deneme is not None:
@@ -969,6 +988,12 @@ def birlestir(ham: dict[str, str], girdi: dict[str, Any], insanli: bool) -> tupl
 
 # ---------------------------------------------------------------- uretim ve kayit
 
+def _kart_denetle(bolumler: dict[str, str]) -> set[str]:
+    """Kod eklemesinin yeni bir kural dusurup dusurmedigini anlamak icin: dusen kural adlari (kart_eksik haric)."""
+    hatalar = _prompt_denetim.oz_denetim({k: _tire(v) for k, v in bolumler.items()})
+    return {h["kural"] for h in hatalar} - {"kart_eksik"}
+
+
 def uret(film: Path, shot_id: str, gonder=None, model: str | None = None) -> dict[str, Any]:
     """Kaydi uretir, YAZMAZ."""
     film = Path(film)
@@ -978,8 +1003,11 @@ def uret(film: Path, shot_id: str, gonder=None, model: str | None = None) -> dic
     girdi = girdi_kur(film, shot)
     secili = model or model_sec()
     ham, ilk_hatalar, ek_uyarilar = model_bolumleri(secili, girdi, gonder)
+    ham, eklenen_kartlar = _teknik_kart.tamamla(ham, girdi.get("teknik_kod") or [], _kart_denetle)
     metin, bolumler, uyarilar = birlestir(ham, girdi, _plan_insanli(film, shot))
     uyarilar[:0] = ek_uyarilar
+    if eklenen_kartlar:
+        uyarilar.append(f"Teknik kart kavramı modelde eksik kaldı; kart parçası koda eklendi: {', '.join(eklenen_kartlar)}.")
     if ilk_hatalar:
         uyarilar.insert(0, f"Öz-denetim ilk turda düştü ({_prompt_denetim.tr_ozet(ilk_hatalar)}); model geri bildirimle yeniden yazdı.")
     if gonder is None and _prompt_saglayici.eksik_uyarisi():

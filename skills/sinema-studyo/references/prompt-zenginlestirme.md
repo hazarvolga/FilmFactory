@@ -78,6 +78,32 @@ Teşhis için modelin son bölümleri JSON sonucunda plan başına `son_deneme` 
 
 Ölçüt: Hazar'ın Gemini ile yazdığı AMAT promptu (`tests/fixtures/gemini_amat_prompt.md`) ayrıntı kuralları dahil öz-denetimden geçmelidir (`test_hazarin_gemini_promptu_oz_denetimden_gecer`, `test_gemini_olcut_promptu_ayrinti_kurallarini_da_gecer`). 2026-12-05 gerçek denemesinin zayıf çıktısı (`tests/fixtures/qwen_gercek_deneme_bolumler.json`) `ayrinti` ve `avoid_ozel` kurallarından düşmelidir.
 
+## Teknik kart notları (`FF_TEKNIK_KART`, varsayılan kapalı)
+
+`references/teknik-dosyalari.json` (kamera, ışık, lens, tür, kompozisyon, kurgu, zaman, atmosfer, renk) ve `references/plan-sozlugu.json` (ölçek, açı) kartlarından, planın kendi alanlarına uyan birkaçı modele kısa not olarak verilir. Seçimi model değil `_teknik_kart.sec` yapar: kamera hareketi, ölçek, açı, ışık, lens sırasıyla; aynı plan her zaman aynı kartları alır; iki kamera kartı birlikte girmez. Plan bir tekniği adlandırmıyorsa kart eklenmez.
+
+| Değer | Anlamı |
+|---|---|
+| boş ya da `0` | kapalı: girdiye hiçbir şey girmez, mevcut `girdi_imzasi` değerleri aynen kalır |
+| `2` | en fazla 2 kart |
+| `5` | en fazla 5 kart |
+| `5f` | 5 kart + her kartta "benzerlerinden fark" notu |
+
+Her not `technique`, `fragment` (hazır İngilizce istem parçası), `pitfall` ve `check` taşır (`5f`: `differs_from`). Notlar `TECHNIQUE_NOTES` anahtarıyla istemin sonuna girer; sistem kuralı notu ilham olarak kullanmayı, planı geçersiz kılmamayı ve kartta olmayan tekniği eklememeyi söyler. Kart parçalarında mm, en-boy oranı ve renk kelimesi yoktur (kilitler plandan, renk `07_renk/grade.json` katmanından gelir). Açıkken notlar `girdi_imzasi`'na girer; kapatıp açmak kayıtları bayatlatır.
+
+Ölçüm (2026-12-06, yerel Qwen3-Coder, 4 koşul): kartları not olarak vermek ölçülebilir fark yaratmadı (başarı oranı 61/50/67/61%, sözcük etkisi hepsinde ~0,15-0,18, kör karşılaştırma 2-2 berabere). Bu yüzden `FF_TEKNIK_KART` kapalı kalır; kart uygulaması aşağıdaki kod tarafı denetime taşındı.
+
+## Kartı kodla uygulama (`FF_TEKNIK_KART_KOD`, varsayılan kapalı)
+
+Modele güvenmek yerine kart kavramı kodla denetlenir. Değerler `FF_TEKNIK_KART` ile aynıdır (boş/`0` kapalı, `2`, `5`, `5f`). Seçim yine `_teknik_kart.sec` ile yapılır; seçilen kart kimlikleri girdiye `teknik_kod` olarak girer (kapalıyken anahtar hiç eklenmez, `girdi_imzasi` değişmez; açıkken imza değişir, kayıtlar bayatlar).
+
+1. `references/teknik-kontrol.json` kartın kavramını bölüm bazında bir desenle tanımlar (kamera 23, ışık 9, iki açı kartı). Kartın kendi `istem_parcasi` kendi kontrolünü geçmek zorundadır (testle denetlenir).
+2. Kavram eksikse `kart_eksik` yumuşak kuralı çalışır ve mevcut tek yeniden deneme turuna İngilizce geri bildirim olarak gider. Yumuşak olduğu için tek başına kaydı engellemez.
+3. İkinci turda da eksikse `_teknik_kart.tamamla` kartın `istem_parcasi`'nı eksik kontrolün bölümüne ekler. Eklenen metin yeni bir sert kural doğuruyorsa (`kamera_celiski` vb.) ekleme geri alınır. Girdi bölümleri değiştirilmez, yeni kopya döner.
+4. Koda eklenen kartlar kayıt `uyarilar` alanına yazılır ("Teknik kart kavramı modelde eksik kaldı; kart parçası koda eklendi: ...").
+
+Kontrolü olmayan kartlar (tür, kompozisyon, kurgu, renk) sessiz geçilir; `prompt_override` hiçbir zaman dokunulmaz.
+
 ## Kayıt ve öncelik
 
 - Plan alanı `prompt_zengin`: `metin`, `bolumler`, `girdi_imzasi` (sha256), `model`, `tarih`, `uyarilar`, `kaynak` (`model` | `elle`), `oz_denetim`.

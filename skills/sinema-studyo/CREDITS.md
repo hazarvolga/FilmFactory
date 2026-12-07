@@ -62,3 +62,16 @@ metin kopyalanmadı.
 Bu projelerden kod kopyalanmadı; kökteki `node_modules/` üzerinden yüklenir. PRNG (mulberry32), simplex gürültüsü,
 parça kütüphanesi, stil paketleri ve örnek sahneler kendi kodumuzdur. Ayrıntı ve lisans metinleri:
 `kod_runtime/ATIF.md`, `kod_runtime/LICENSES/`. Stil paketi klasör düzeni papercraft'tan (MIT) esinlenir.
+
+## Teknik dosyaları (`references/teknik-dosyalari.json`, `references/plan-sozlugu.json`)
+
+Sinema tekniklerinin derin kartları iki kamuya açık katalogdaki **olgulardan** (teknik adı, ne işe yaradığı, yaygın
+hata) yararlanılarak, tamamen kendi cümlelerimizle yeniden yazıldı:
+
+- **Melies** (melies.co, sinematik teknikler kataloğu)
+- **VVSVS** (vvsvs.pro, cinematique kataloğu)
+
+Kaynakların ham metni, görseli ve videosu bu depoda tutulmaz. Melies kullanım şartları kazımayı yasakladığı için kart
+metinleri kaynaktan kopyalanmaz; yedi kelimelik ortak diziler `tests/test_teknik_dosyalari.py` ile denetlenir.
+`istem_parcasi` alanları kendi İngilizce cümlelerimizdir. Renk ve mercek/oran bilgisi istem parçalarına girmez
+(`LOOK=0`, renk ayrı katmanda).

@@ -1,0 +1,452 @@
+{
+ "aciklama": "Plan sozlugu: _kamera.OLCEKLER ve ACILAR ogelerinin derinlestirilmis kartlari (ek:true olanlar sozlukte yeni ogelerdir).",
+ "olcekler": [
+  {
+   "en": "Extreme wide shot",
+   "ad_tr": "Çok geniş plan",
+   "ne_zaman": "Coğrafya, ölçek ve yalnızlık öne çıksın istendiğinde: kişi mekânın içinde bir nokta kalır.",
+   "nasil_calisir": "Mekân ayrıntıdan baskındır; insan yalnız ölçeği gösteren küçük bir işarettir. Hareket yönü ve zemin çizgileri kişiyi yine de bulunabilir kılar.",
+   "benzerlerden_fark": "Geniş plan mekânı konuşturur ama bedenler hâlâ okunur. Tanıtım planı (establishing) yer ve zamanı söyler, ölçek fikri şart değildir.",
+   "tuzaklar": "Model kişiyi hâlâ net bir tam boy figür bırakır ya da ölçeksiz bir manzara kartpostalı üretir. Kişinin çok küçük ama seçilebilir olduğu yazılmalı.",
+   "istem_parcasi": "Extreme wide view, the landscape dominates the frame and a single figure is tiny but still findable, a clear sense of scale and isolation.",
+   "kontrol": [
+    "Kişi kadrajın çok küçük bir parçası mı",
+    "Ölçek farkı bir bakışta anlaşılıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Wide shot",
+   "ad_tr": "Geniş plan",
+   "ne_zaman": "Sahnenin açılışı: kim nerede, mekân nasıl. Henüz izole etmeden ilişkiyi göstermek.",
+   "nasil_calisir": "Kişi tam mekânın içindedir; bedenler yeterince küçüktür ki yer konuşsun. Çekim yolları, kapılar ve nesneler sonraki planlar için okunur olmalıdır.",
+   "benzerlerden_fark": "Boy planında kişi tüm yüksekliği doldurur ve mekân çerçevedir. Çok geniş planda kişi bir noktadır.",
+   "tuzaklar": "Model kostüm portresi ya da boş bir manzara üretir. Kişilerin ve sahne yollarının görünür kaldığı yazılmalı.",
+   "istem_parcasi": "Wide view of the whole scene, people small enough that the place speaks, entrances and furniture clearly readable.",
+   "kontrol": [
+    "Kişiler mekân içinde konumlanmış mı",
+    "Kapılar ve yollar okunuyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Full shot",
+   "ad_tr": "Boy planı",
+   "ne_zaman": "Yürüyüş, duruş ve beden dili önemli olduğunda: giriş, kostüm, tehdit ya da çekingenlik.",
+   "nasil_calisir": "Kişi baştan ayağa görünür; ayaklar ve baş kadrajın içindedir. Çevre figürün etrafında dar bir şerit olarak okunur.",
+   "benzerlerden_fark": "Cowboy planı uyluk ortasında biter ve ayaklar kadraj dışındadır. Geniş planda kişi dünyanın içinde küçülür.",
+   "tuzaklar": "Model dizden keser ya da kişiyi çok küçük bırakır. Ayakların ve başın içeride kalacağı yazılmalı.",
+   "istem_parcasi": "Full-body view, the figure complete from head to toe with a readable strip of floor and surroundings around the silhouette.",
+   "kontrol": [
+    "Ayaklar ve baş kadrajda mı",
+    "Kişi hâlâ kadrajın baskın öğesi mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Medium wide shot",
+   "ad_tr": "Orta-geniş plan",
+   "ne_zaman": "Hem hareket hem yüz okunsun istendiğinde: yürürken konuşma, iki kişilik küçük sahneler.",
+   "nasil_calisir": "Kadraj dizden yukarıyı alır; bedenin hareketi ve yüz ifadesi aynı anda okunur. Mekân ikinci plandadır.",
+   "benzerlerden_fark": "Cowboy planı uyluk hizasında keser. Orta plan belden keser. Boy planı ayakları da içine alır.",
+   "tuzaklar": "Model genellikle bunu orta plana ya da boy planına çevirir. Kadraj sınırının diz hizasında olduğu yazılmalı.",
+   "istem_parcasi": "Medium wide framing from the knees up, body movement and facial expression both readable, the setting softly present behind.",
+   "kontrol": [
+    "Kadraj diz civarında mı bitiyor",
+    "Yüz ifadesi okunabiliyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Medium shot",
+   "ad_tr": "Orta plan",
+   "ne_zaman": "Diyalog ve el hareketlerinin temel planı. Yüz ve jest dengesi.",
+   "nasil_calisir": "Kişi yaklaşık belden yukarı görünür; yüz ve eller aynı kadrajı paylaşır. Çoğu sahnenin ekmeği bu plandır. Diyalogda uzak ya da yakın hiçbir şeyi öne çıkarmaz, bu yüzden dengeli bir başlangıç olarak kullanılır.",
+   "benzerlerden_fark": "Orta-yakın plan göğüsten başlar ve belden yukarısını atar. Cowboy planı uyluğa iner ve eller kemer hizasında kalır.",
+   "tuzaklar": "Model bel yerine göğüs ya da diz seviyesinden keser. Kadrajın belde bittiği yazılmalı.",
+   "istem_parcasi": "Medium framing from the waist up at conversational distance, face and hand gestures in balance.",
+   "kontrol": [
+    "Kesim bel civarında mı",
+    "Eller kadrajda görünür mü"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Medium close-up",
+   "ad_tr": "Orta-yakın plan",
+   "ne_zaman": "Duygu öne çıksın ama ortam tamamen kaybolmasın: yoğun diyalog, bekleme, itiraf.",
+   "nasil_calisir": "Göğüsten ya da omuzdan yukarı; yüz, omuzlar ve göğüs hizasındaki bir el okunur. Konuşma mesafesi korunur.",
+   "benzerlerden_fark": "Yakın plan baş ve omuz üstüdür, daha sıkıdır. Orta plan belden başlar. MCU bu ikisi arasındaki banttır.",
+   "tuzaklar": "Model ya kafayı havada bırakır ya da kemeri gösterir. Kesimin göğüste olduğu ve bir elin girebileceği yazılmalı.",
+   "istem_parcasi": "Medium close framing from the chest up, shoulders and a raised hand still readable, face carrying the emotion.",
+   "kontrol": [
+    "Kesim göğüste mi",
+    "Omuzlar ve yüz birlikte okunuyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Close-up",
+   "ad_tr": "Yakın plan",
+   "ne_zaman": "Tepki, karar, duygu anı. Yüzün hikâyeyi taşıdığı yerler.",
+   "nasil_calisir": "Kadraj baş ve üst omuzlardır; ortam ikinci plana düşer. Gözün yönü ve küçük kas hareketleri okunur olur.",
+   "benzerlerden_fark": "Choker omuzları atar, saç çizgisi ile çene arasını doldurur. Orta-yakın plan göğüsten başlar. Çok yakın plan tek bir ayrıntıdır.",
+   "tuzaklar": "Model fazla göğüs ve oda gösterir ya da boynu kesen çok sıkı bir kadraj üretir. Baş ve üst omuz yazılmalı.",
+   "istem_parcasi": "Tight framing on the head and upper shoulders, the room reduced to soft shapes, the eyes and small facial movements carrying the moment.",
+   "kontrol": [
+    "Kadraj baş ve üst omuz mu",
+    "Gözler ve ifade net okunuyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Extreme close-up",
+   "ad_tr": "Çok yakın plan",
+   "ne_zaman": "Tek bir ayrıntı gerilimi yükseltmeli: göz, dudak, parmak, tetik, saat mekanizması.",
+   "nasil_calisir": "Kadraj tek bir küçük özelliği doldurur; yüzün tamamı artık okunmaz. Odak ince ve doku ayrıntılıdır; ışık ve yüzey önem kazanır.",
+   "benzerlerden_fark": "Choker hâlâ saç çizgisinden çeneye bütün yüzü tutar. Yakın plan baş ve omuzları. Çok yakın plan bir parçadır, portre değil.",
+   "tuzaklar": "Model tüm yüzü bırakır ya da çok yakın bir geniş açı ile bozar. Tek bir uzvun kadrajı doldurduğu yazılmalı.",
+   "istem_parcasi": "Extreme close-up filling the frame with a single small feature, an eye or a fingertip, skin texture sharp, everything else gone.",
+   "kontrol": [
+    "Kadrajı tek bir uzuv ya da nesne dolduruyor mu",
+    "Doku ve ayrıntı net mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Insert detail shot",
+   "ad_tr": "Detay planı",
+   "ne_zaman": "Hikâyeye bilgi taşıyan bir nesneye kesmek: ekran, anahtar, mektup, ürün.",
+   "nasil_calisir": "Aynı sahne, aynı ışık, nesne gerçek ölçekte yakından gösterilir. Bu bir boyut değil bir iştir: izleyiciye neyin önemli olacağını söyler.",
+   "benzerlerden_fark": "Cutaway asıl aksiyondan ayrılır; insert aksiyonun içindedir. Çok yakın plan bir boyuttur, detay bir görevdir.",
+   "tuzaklar": "Model nesneyi katalog ışığı ile ürün fotoğrafına çevirir ya da başka bir odadan bir şey gösterir. Aynı sahnenin ışığı ve ortamı yazılmalı.",
+   "istem_parcasi": "Close detail of a story object in the same scene and light, hands entering the frame naturally, real scale, no catalogue polish.",
+   "kontrol": [
+    "Nesne aynı sahnenin ışığında mı",
+    "Katalog gibi parlatılmamış mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Cowboy shot",
+   "ad_tr": "Amerikan plan (cowboy)",
+   "ek": true,
+   "ne_zaman": "Silah kılıfı, kemer ya da el hareketi önemli olduğunda: western, düello, otoriter duruş.",
+   "nasil_calisir": "Kadraj uyluk ortasından yukarıyı alır; eller kemer hizasında kalır, ayaklar dışarıdadır. Kişi güç ve rahatlık verir.",
+   "benzerlerden_fark": "Orta plan belde keser ve kılıf dışarıda kalır. Boy planı ayakları da alır. Kamera yüksekliği ayrı bir seçimdir.",
+   "tuzaklar": "Model bel ya da diz hizasından keser. Alt kenarın uylukta olduğu ve ellerin görünür kaldığı yazılmalı.",
+   "istem_parcasi": "Framed from mid-thigh upward so the hands at belt height stay in, feet out of frame, relaxed authority in the stance.",
+   "kontrol": [
+    "Alt kenar uylukta mı",
+    "Eller ve kemer kadrajda mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Choker shot",
+   "ad_tr": "Yüz kadrajı (choker)",
+   "ek": true,
+   "ne_zaman": "Bunaltıcı yakınlık: sorgu, itiraf, korku, ölüm anı. Yüz kadrajı tamamen doldurur.",
+   "nasil_calisir": "Kadraj saç çizgisinden çeneye kadardır, omuzlar dışarıdadır ve arka plan neredeyse yoktur. Yüz bir manzara gibi okunur.",
+   "benzerlerden_fark": "Çok yakın plan yüzden daha küçük bir parçadır. Yakın plan üst omuzları ve biraz havayı tutar.",
+   "tuzaklar": "Model ya yalnızca bir göz üretir ya da omuz ve yaka bırakır. Saç çizgisi ve çenenin kadraj sınırı olduğu yazılmalı.",
+   "istem_parcasi": "Tight face framing from hairline to chin, no shoulders, almost no background, a claustrophobic closeness to the eyes.",
+   "kontrol": [
+    "Alın ve çene kadraj sınırında mı",
+    "Omuz ya da yaka görünmüyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Two-shot",
+   "ad_tr": "İkili plan",
+   "ek": true,
+   "ne_zaman": "İki kişinin ilişkisini birlikte göstermek: mesafe, duruş, güç dengesi. Diyaloğu kesmeden okumak.",
+   "nasil_calisir": "İki asıl kişi aynı kadrajda ve ikisinin yüzü de okunur. Aralarındaki mesafe ve yönelim anlam taşır. Profilden, yürüyerek ya da katmanlı konumlandırılabilir.",
+   "benzerlerden_fark": "Omuz üstü planda biri omuz olarak girer. Tek plan ortağı çıkarır. Üçlü plan üçüncü kişiyle dilbilgisini değiştirir.",
+   "tuzaklar": "Model birini net, diğerini bulanık bırakır ya da iki kişiyi çok küçük yapar. İkisinin de yüzünün okunacağı yazılmalı.",
+   "istem_parcasi": "Two characters share one frame, both faces readable, the distance and posture between them telling the relationship.",
+   "kontrol": [
+    "İki yüz de net mi",
+    "Aralarındaki mesafe okunuyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Three-shot",
+   "ad_tr": "Üçlü plan",
+   "ek": true,
+   "ne_zaman": "Üç kişi arasındaki ittifak ve dışlanan kişi: toplantı, aile masası, üçgen ilişki.",
+   "nasil_calisir": "Üç asıl kişi aynı kadrajda üçgen düzende durur; kimin yakın, kimin ayrı olduğu konumdan okunur. Üç tekli planın kesilmiş hâli değildir.",
+   "benzerlerden_fark": "İkili plan çifttir. Grup planı üçten fazla kişiyi bir bütün olarak alır. Master plan da üçlü olabilir.",
+   "tuzaklar": "Model üçüncü kişiyi kırpar ya da figüranlarla kalabalık yapar. Üç ana kişi ve üçgen düzen yazılmalı.",
+   "istem_parcasi": "Three characters in one frame arranged as a triangle, who stands close to whom and who is left outside readable from their positions.",
+   "kontrol": [
+    "Üç kişi de kadrajda mı",
+    "Konumdan ilişki okunuyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Master shot",
+   "ad_tr": "Ana plan (master)",
+   "ek": true,
+   "ne_zaman": "Sahnenin tüm aksiyonunu ve mekân düzenini tek kurulumda tutmak: sonradan içine kesilebilecek iskelet.",
+   "nasil_calisir": "Tüm oyuncuların konumu, girişler ve çıkışlar görünür. Sahne bu planla baştan sona oynanabilir; yakın planlar bunun içine kesilir.",
+   "benzerlerden_fark": "Tanıtım planı yer ve zamanı söyler, master aksiyonu oynatır. Geniş plan bir boyuttur, master bir görevdir.",
+   "tuzaklar": "Model güzel bir dış mekân ya da gereksiz boş bir geniş plan üretir. Tüm blokajın görüneceği yazılmalı.",
+   "istem_parcasi": "Wide master view holding the whole scene, every character position and doorway visible, the full action could play out inside this frame.",
+   "kontrol": [
+    "Tüm oyuncular ve kapılar görünüyor mu",
+    "Sahne bu kadrajda oynanabilir mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Establishing shot",
+   "ad_tr": "Tanıtım planı (establishing)",
+   "ek": true,
+   "ne_zaman": "Yeri, zamanı ve havayı tanıtmak: yeni mekâna geçiş, sahne açılışı, yeniden konumlandırma.",
+   "nasil_calisir": "Mekânı, günün saatini ve atmosferi söyler; içinde tartışma ya da aksiyon olması gerekmez. Boş bir mekân da olabilir.",
+   "benzerlerden_fark": "Master plan aksiyonu oynatır. Çok geniş plan ölçek fikridir. Establishing yalnızca yer ve zamanı adlandırır.",
+   "tuzaklar": "Model kartpostal gibi bir manzara ya da sahneyle bağı olmayan bir bina üretir. Sonraki sahne ile bağlanan yer ve zamanın yazılması gerekir.",
+   "istem_parcasi": "Opening view that names the place, the building and street in clear light, the time of day obvious, nobody needed in frame.",
+   "kontrol": [
+    "Yer ve gün saati bir bakışta okunuyor mu",
+    "Sonraki sahnenin mekânı ile aynı mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Reaction shot",
+   "ad_tr": "Tepki planı",
+   "ek": true,
+   "ne_zaman": "Olayın sonucunu bir yüzde göstermek: bir söz, bir keşif, bir tehdit duyulduktan sonra.",
+   "nasil_calisir": "Asıl olay izlemektir; kadraj dinleyenin yüzüne ya da bedenine kesilir. Küçük ve kısa bir ifade değişimi yeter.",
+   "benzerlerden_fark": "Yakın plan bir boyuttur, tepki onun neden orada olduğudur. Cutaway asıl aksiyondan uzaklaşır; tepki planı aksiyonu karşılar.",
+   "tuzaklar": "Model konuşan kişiyi gösterir ya da abartılı bir yüz buruşturma üretir. Kişinin alıcı olduğu ve ifadenin küçük kaldığı yazılmalı.",
+   "istem_parcasi": "Close view of a listener receiving bad news, mouth still, eyes shifting slightly, a small restrained change in the face.",
+   "kontrol": [
+    "Kişi konuşmuyor, dinliyor mu",
+    "İfade küçük ve inandırıcı mı"
+   ],
+   "h3_uyum": "denenmedi"
+  }
+ ],
+ "acilar": [
+  {
+   "en": "Eye level",
+   "ad_tr": "Göz hizası",
+   "ne_zaman": "Tarafsız bakış: seyirci kişiyle eşit konumdadır. Varsayılan insani açı.",
+   "nasil_calisir": "Kamera özneyin göz yüksekliğinde, bakış çizgisi yatay ve ufuk düzdür. Yükseklik ve eğim güç ilişkisi kurmaz.",
+   "benzerlerden_fark": "Üstten açı kişiyi küçültür, alttan açı büyütür. Omuz hizası gözün birkaç parmak altındadır. POV kişinin kendi gözüdür.",
+   "tuzaklar": "Üreticiler portreyi afiş sanıp hafifçe alttan çeker; tavan görünür ve dikey çizgiler birleşir. Kameranın göz hizasında, ufkun düz olduğu yazılmalı.",
+   "istem_parcasi": "Camera exactly at the subject's eye height, level horizon, straight sightline, an equal and neutral relationship with no tilt.",
+   "kontrol": [
+    "Ufuk düz mü",
+    "Tavan ya da çene altı görünmüyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "High angle",
+   "ad_tr": "Üstten",
+   "ne_zaman": "Kişiyi küçük, yalnız ya da savunmasız göstermek: bekleyiş, yenilgi, gözetim.",
+   "nasil_calisir": "Kamera göz hizasının üstünden aşağı eğik bakar; zemin daha çok girer ve kişi küçülür. Yüz hâlâ okunur, açı yaklaşık 30 derece civarıdır.",
+   "benzerlerden_fark": "Kuşbakışı çok yüksekten dik ya da dike yakın bakar ve insanlar haritaya döner. Tepeden çekimde (top-down) tam 90 derece vardır.",
+   "tuzaklar": "Model dron planına kayar; yalnız kafa tepeleri ve mükemmel dikdörtgen masa görünür. Yüzün ve ağzın okunduğu eğik bir bakış yazılmalı.",
+   "istem_parcasi": "Camera looking down at an oblique angle above eye level, the figure smaller against the floor, the face and eyes still readable.",
+   "kontrol": [
+    "Yüz ve göz hâlâ okunuyor mu",
+    "Tam tepeden bir plan haline gelmemiş mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Low angle",
+   "ad_tr": "Alttan",
+   "ne_zaman": "Güç, tehdit ve anıtsallık: lider, kötü adam, mimari. Kişinin ya da yapının büyük görünmesi.",
+   "nasil_calisir": "Kamera göz hizasının altından yukarı bakar; dikey çizgiler birleşir, tavan ya da gökyüzü ağırlık kazanır. Yüz ve ağız yine de okunabilir kalmalıdır.",
+   "benzerlerden_fark": "Solucan bakışı zeminden dik yukarı bakar ve dikeyler çöker. Zemin hizası lensin yere yakın olduğunu söyler. Göz hizası yatay kalır.",
+   "tuzaklar": "Model yalnızca burun deliklerini ve gökyüzünü ya da sadece ayakkabıları verir. Göz hizasının altında, yukarı eğik ama yüzün okunur olduğu yazılmalı.",
+   "istem_parcasi": "Camera below eye height tilted upward, verticals converging slightly, the subject looming and powerful, eyes and mouth still readable.",
+   "kontrol": [
+    "Dikey çizgiler hafifçe birleşiyor mu",
+    "Yüz ve ağız okunuyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Bird's-eye view",
+   "ad_tr": "Kuşbakışı",
+   "ne_zaman": "Düzeni, deseni ya da yerleşimi göstermek: kaçış planı, kalabalık, kader ve çaresizlik hissi.",
+   "nasil_calisir": "Büyük bir yükseklikten dik ya da dike yakın bakılır; insanlar ve mobilyalar harita olur. Yükseklik, yalnız mesafe değil, bakış noktasıdır.",
+   "benzerlerden_fark": "Üstten açı eğik ve yüzü korur. Tepeden çekim (top-down) tam 90 derecedir ve genellikle yakın, düz bir yerleşimdir.",
+   "tuzaklar": "Model basamak yüksekliğinde bir portre üretir ya da masa üstünü yamuk bırakır. Çok yüksek bir bakış ve yerin harita gibi okunduğu yazılmalı.",
+   "istem_parcasi": "View from very high up looking straight down, the floor reads like a map, people and furniture as small shapes in a pattern.",
+   "kontrol": [
+    "Yer harita gibi mi okunuyor",
+    "Kişiler küçük şekiller mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Worm's-eye view",
+   "ad_tr": "Solucan bakışı",
+   "ne_zaman": "Yükseklik, ezici ölçek, ürkütücü ya da kutsal anıtsallık. Kişi bir kule gibi görünür.",
+   "nasil_calisir": "Kamera yerdedir ve dik yukarı bakar; dikey çizgiler içeri çöker, ufuk kaybolur. Alttan açıdan daha uç bir eğimdir.",
+   "benzerlerden_fark": "Alttan açı göz hizasının altından bakar ve yüz portre kalır. Zemin hizası yalnız lens yüksekliğini adlandırır; yatay da bakabilir.",
+   "tuzaklar": "Model kemer yüksekliğinden bir portre bırakır ve çökme olmaz. Kameranın yerde, dik yukarı baktığı ve dikeylerin içe aktığı yazılmalı.",
+   "istem_parcasi": "Lens placed on the floor and aimed vertically upward, verticals rushing inward, the subject towering over the lens against the sky or ceiling.",
+   "kontrol": [
+    "Dikey çizgiler belirgin biçimde içe çöküyor mu",
+    "Kamera yerde mi, kemer hizası değil mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Dutch angle",
+   "ad_tr": "Yatık kadraj",
+   "ne_zaman": "Dengesizlik, tedirginlik, bozulan düzen: gerilim, sarhoşluk, ahlaki çürüme. Az kullanılmalı.",
+   "nasil_calisir": "Kamera kendi ekseni etrafında yatırılır; dikey çizgiler ve ufuk eğik görünür. Genellikle sabit bir yatırmadır. Güçlü dikey ve yatay referanslar olursa okunur.",
+   "benzerlerden_fark": "Düz ufuk kontrol durumudur. Hafif eğim (incline) birkaç derecedir. Dutch roll ve camera roll hareketlerdir, sabit eğim değildir.",
+   "tuzaklar": "Model eğimi kamera dönmesi olarak üretir ya da bunu alttan açıyla karıştırır; ufuk kayar. Eğimin sabit olduğu ve derecesinin yazıldığı bir istem gerekir.",
+   "istem_parcasi": "Static camera rolled to a clear tilt, fifteen to twenty-five degrees, strong diagonal lines from stairs and walls, rigid walls and natural anatomy.",
+   "kontrol": [
+    "Eğim sabit mi, çekim boyunca dönmüyor mu",
+    "Dikey ve yatay referans çizgileri okunuyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Over-the-shoulder",
+   "ad_tr": "Omuz üstü",
+   "ne_zaman": "Diyaloğun standart planı: karşıdaki kişiyi dinleyenin omzunun üzerinden göstermek.",
+   "nasil_calisir": "Yakın bir omuz ya da baş ön planda yumuşak kalır, uzak yüz net okunur. Karşılıklı çiftlerle (karşı açı) ilişkisel mekân korunur.",
+   "benzerlerden_fark": "İkili planda iki yüz de net olur. Tek planda omuz yoktur. POV omuzu hiç göstermez; izleyici bakanla birlikte durur.",
+   "tuzaklar": "Model iki kişiyi eşit net verir ya da omuzsuz bir portre bırakır. Bir de 180 derece kuralı bozulabilir ve uzaktaki kişi lense bakar. Ön omuzun bulanık, uzak yüzün net olduğu yazılmalı.",
+   "istem_parcasi": "Over the shoulder of one character, their shoulder soft and dark in the foreground, the other person's face sharp, looking past the lens.",
+   "kontrol": [
+    "Ön plandaki omuz bulanık, uzak yüz net mi",
+    "Uzaktaki kişi lense bakmıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Point of view",
+   "ad_tr": "Öznel (POV)",
+   "ne_zaman": "İzleyici kişinin gözünden görsün: keşif, korku, sarhoşluk, kimlik karışması.",
+   "nasil_calisir": "Kamera karakterin göz hizasında ve bakan kişinin gözü gibi davranır; bakanın kendisi kadrajda yoktur. Bakış hattı sahneye doğrudur.",
+   "benzerlerden_fark": "Omuz üstü omuzu gösterir. Birinci şahıs (first-person) elleri ve nefesi de ekler. POV yalnız ne görüldüğüdür.",
+   "tuzaklar": "Model omuz ya da kafa arkası gösterir ya da bakan kişiyi lense bakar halde verir. Bakanın kadrajda olmadığı yazılmalı.",
+   "istem_parcasi": "The camera is the character's eyes, looking straight into the scene at eye height, the owner of the view never visible.",
+   "kontrol": [
+    "Bakan kişinin başı ya da omuzu kadrajda yok mu",
+    "Bakış sahneye doğru mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Three-quarter side view",
+   "ad_tr": "Üç çeyrek yan",
+   "ne_zaman": "Yüz ve derinlik birlikte okunsun: portre için doğal açı, yan çeşitleme.",
+   "nasil_calisir": "Yüz kameraya yaklaşık 45 derece döner; iki göz hâlâ görünür ve uzak yanak geriye çekilir. Boyut ve duygu birlikte gelir.",
+   "benzerlerden_fark": "Profil 90 derecedir, bir kulak ve bir göz görünür. Arkadan üç çeyrek kişiyle birlikte bakılan şeyi gösterir. Göz hizası yüksekliktir, dönüş değildir.",
+   "tuzaklar": "Model ya tam cepheden ya tam profilden verir. Yaklaşık 45 derece, iki göz ve tek bir kulağın baskın olduğu yazılmalı.",
+   "istem_parcasi": "Face turned about forty-five degrees from the camera, both eyes visible, the far cheek receding, natural portrait dimensionality.",
+   "kontrol": [
+    "İki göz de görünüyor mu",
+    "Yüz yaklaşık yarı dönmüş mü"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Rear three-quarter view",
+   "ad_tr": "Arkadan üç çeyrek",
+   "ne_zaman": "Kişinin baktığı şeyi onunla birlikte görmek: keşfe girmek, bir yere yaklaşmak, tereddüt.",
+   "nasil_calisir": "Kamera kişinin arka tarafında ve hafif yandadır; bir kulak ve yanağın bir parçası görünür. Bakış yönü sahneye açılır.",
+   "benzerlerden_fark": "Omuz üstü planda karşıdaki yüz de görünür. POV bakanı hiç göstermez. Üç çeyrek yan yüzü açık gösterir.",
+   "tuzaklar": "Model kişiyi dönüp lense bakar yapar ya da bakış yönü belirsiz kalır. Kişinin sahneye baktığı ve yüzünün çoğunun görünmediği yazılmalı.",
+   "istem_parcasi": "Seen from slightly behind and to the side, one ear and a sliver of cheek visible, the character looking into the scene ahead of them.",
+   "kontrol": [
+    "Kişi lense bakmıyor, sahneye mi bakıyor",
+    "Yüz kısmen görünüyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Profile view",
+   "ad_tr": "Profil",
+   "ne_zaman": "Yüz hattı, yürüyüş ya da iki kişinin karşılaşması: dramatik netlik, anıt gibi yan duruş.",
+   "nasil_calisir": "Kamera başa 90 derece yandan bakar; bir kulak, çene ve burun mimari gibi okunur ve bakış kadraj dışındadır. Tam yan görünüş, üç çeyrek değildir.",
+   "benzerlerden_fark": "Üç çeyrek yan iki gözü gösterir. Göz hizası yüksekliktir, profil bir yöneliştir ve çoğunlukla göz hizasındadır.",
+   "tuzaklar": "Model uzak gözü tekrar ekler ve yanak kameraya dönük kalır. Uzak gözün kaybolduğu ve burnun yanak çizgisini kırdığı yazılmalı.",
+   "istem_parcasi": "True side view of the head, one ear and the jaw clear, the far eye hidden, the nose breaking the cheek line, gaze directed offscreen.",
+   "kontrol": [
+    "Uzaktaki göz görünmüyor mu",
+    "Bir kulak ve çene hattı net mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Overhead top-down",
+   "ad_tr": "Tam tepeden (top-down)",
+   "ek": true,
+   "ne_zaman": "Masa kurulumu, el hareketleri, mutfak, yemek, grafik düzen: yüzden çok desen ve ellerin dili.",
+   "nasil_calisir": "Kamera 90 dereceye yakın dik aşağı bakar; bedenler ve mekân grafik bir düzene yassılır. Yüz azdır, siluet ve nesneler öne çıkar.",
+   "benzerlerden_fark": "Kuşbakışı çok yüksek ve dikliğe yakın bakar; tepeden çekim 90 derecedir ve çoğunlukla yakındır. Üstten açı eğiktir ve yüz okunur.",
+   "tuzaklar": "Model masayı yamuk (trapezoid) verir ve kişiler lense bakar. Tam dik bakış, düz bir masa ve plan geometrisi yazılmalı.",
+   "istem_parcasi": "Camera straight above looking down, the table a clean flat rectangle, hands and objects arranged in a graphic pattern.",
+   "kontrol": [
+    "Masa ya da zemin düz bir dikdörtgen mi",
+    "Kişiler lense bakmıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Hip level",
+   "ad_tr": "Bel hizası",
+   "ek": true,
+   "ne_zaman": "Eller, silah, yürüyüş ve el aletinin odakta olduğu sahneler: düello, usta işçi, silahlı duruş.",
+   "nasil_calisir": "Kamera kemer yüksekliğindedir; eller ve yürüyüş aynı odak düzlemini paylaşır. Ufuk düz kalır.",
+   "benzerlerden_fark": "Cowboy planı bir kadraj boyutudur, bel hizası lensin durduğu yüksekliktir. Zemin hizası botları öne çıkarır. Alttan açı güç eğimidir.",
+   "tuzaklar": "Model burun delikleri ve tavanı gösterir ya da göğüs hizasından uyluğu keser. Kameranın kemer hizasında olduğu yazılmalı.",
+   "istem_parcasi": "Camera held at belt height looking straight ahead, hands and hips in the plane of focus, level horizon.",
+   "kontrol": [
+    "Kamera yüksekliği kemer hizasında mı",
+    "Eller odak düzleminde mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Ground level",
+   "ad_tr": "Zemin hizası",
+   "ek": true,
+   "ne_zaman": "Botlar, etek ucu, tekerlek ve toprağın aktör olduğu sahneler: kovalamaca, yürüyüş, yıkım.",
+   "nasil_calisir": "Lens neredeyse yerdedir; bakış zemin boyunca ya da yukarı doğru olabilir. Yükseklik gerçektir; kamera yer düzleminden başlar.",
+   "benzerlerden_fark": "Solucan bakışı bu yükseklikten dik yukarı bakar ve dikeyleri çökertir. Alttan açı göz hizasının altından yukarı eğimdir ve lens zemine inmeyebilir.",
+   "tuzaklar": "Model diz hizasından temiz bir zemin ve tam yüz verir. Lensin zemine yakın olduğu ve yakın toprak dokusunun görüneceği yazılmalı.",
+   "istem_parcasi": "Lens almost touching the ground, boots and the hem of a coat in the foreground, gritty pavement texture close to the camera.",
+   "kontrol": [
+    "Ön planda zemin dokusu ve botlar var mı",
+    "Kamera gerçekten yerde mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "en": "Reverse angle",
+   "ad_tr": "Karşı açı",
+   "ek": true,
+   "ne_zaman": "Bir bakışın, diyaloğun ya da kapışmanın karşı tarafını göstermek; mekânı çevirmek.",
+   "nasil_calisir": "Aynı ilişki karşıdan görülür; bakış hatları zıt yöne bakar, boyut ve yükseklik eşleşir. 180 derece kuralı korunur.",
+   "benzerlerden_fark": "Omuz üstü sıklıkla karşı açı olarak kullanılan bir kompozisyondur. POV bakılan şeyi gösterir. Karşı açı aynı ilişkiyi tamamlar.",
+   "tuzaklar": "Model çizgiyi geçer ya da boyutu sebepsiz değiştirir: iki yüz de aynı yöne bakar. Zıt bakış yönü ve eşit boyut yazılmalı.",
+   "istem_parcasi": "The same two characters from the opposite side, eyelines now pointing the other way, the same height and framing size as the first shot.",
+   "kontrol": [
+    "Bakış yönleri ilk plana göre zıt mı",
+    "Boyut ve yükseklik ilk planla eşleşiyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  }
+ ]
+}

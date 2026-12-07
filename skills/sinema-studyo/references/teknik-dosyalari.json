@@ -1,0 +1,2221 @@
+{
+ "aciklama": "Teknik dosyalari: sinema tekniklerinin kendi sozlerimizle ozetlenmis derin kartlari. Kaynaklarin ham metni, gorseli ya da videosu bu depoda tutulmaz; yalniz teknik adlari ve ne is yaptiklari gibi olgular yeniden yazilmistir.",
+ "surum": 1,
+ "kaynaklar": [
+  "Melies cinematic techniques (olgu kaynagi, yeniden yazildi)",
+  "VVSVS cinematique (olgu kaynagi, yeniden yazildi)"
+ ],
+ "teknikler": [
+  {
+   "id": "kamera-sabit-plan",
+   "kategori": "kamera",
+   "kamera_id": "static-shot",
+   "ad_tr": "Sabit plan",
+   "ad_en": "Static shot",
+   "ne_zaman": "Performansın ve kadrajın konuşmasını istemek: diyalog, gerilim, komik dururluk, mekân tanıtımı.",
+   "nasil_calisir": "Kamera kilitli durur; hareket yalnız kadrajın içinde gerçekleşir. Sabitlik sahneye ağırlık verir ve ritmi oyuncunun ve kurgunun belirlemesine izin verir.",
+   "benzerlerden_fark": "El kamerası hafif titrer. Yavaş yaklaşma (push in) kamerayı hareket ettirir. Sabit planda kamera bilerek hiç kıpırdamaz.",
+   "tuzaklar": "Model sabit kamera isterken hafif bir kayma ya da nefes alan bir yakınlaşma ekler. Kamera kilitli ve kadraj değişmez yazılmalı; hareket yalnız özneden gelmeli.",
+   "istem_parcasi": "Locked-off static camera on a tripod, the frame never moves, all motion coming only from the subject inside it.",
+   "kontrol": [
+    "Kadraj hiç kayıyor mu",
+    "Hareket yalnız özneden mi geliyor"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-hizli-pan",
+   "kategori": "kamera",
+   "kamera_id": "whip-pan-right",
+   "ad_tr": "Hızlı pan (whip pan)",
+   "ad_en": "Whip pan right",
+   "ne_zaman": "Bir yerden diğerine sert geçiş, şaşkınlık, tempo artışı, kesmenin gizlenmesi.",
+   "nasil_calisir": "Kamera sağa çok hızlı döner; ara görüntü yatay bir bulanıklığa dönüşür ve yeni kadraj netleşir. Başlangıç ve varış kadrajı net, geçiş bulanıktır.",
+   "benzerlerden_fark": "Normal pan yumuşak ve okunur ilerler. Whip tilt dikeydir. Crash zoom mesafeyi değil bakış açısını sıkıştırır.",
+   "tuzaklar": "Model bulanıklığı tüm klibe yayar ya da yeni kadrajı netleştirmez. İki net uç ve aradaki yatay bulanıklık yazılmalı.",
+   "istem_parcasi": "A very fast whip pan to the right, the frame smearing into horizontal streaks, then snapping to a sharp new composition on the other side.",
+   "kontrol": [
+    "Başlangıç ve varış kadrajı net mi",
+    "Geçiş yatay bulanıklık mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-yatay-egim",
+   "kategori": "kamera",
+   "kamera_id": "dutch-roll",
+   "ad_tr": "Eğik kadraj (Dutch roll)",
+   "ad_en": "Dutch roll",
+   "ne_zaman": "Dengesizlik, sarhoşluk, delilik, yaklaşan tehlike, karakterin dünyayla uyumsuzluğu.",
+   "nasil_calisir": "Kamera optik eksen etrafında döner ve ufuk çizgisi eğilir. Yönlerin eğrildiği bir dünya kurulur. Dönüş yavaşça başlayıp bir açıda durabilir.",
+   "benzerlerden_fark": "Kamera dönüşü (camera roll) tam çevrim yapabilir. Tilt kamerayı yukarı ya da aşağı çevirir. Dutch roll ufku eğer.",
+   "tuzaklar": "Model ufku düz bırakıp özneyi yatırır ya da kadraj bozulur. Ufkun eğildiği ve yönlerin değiştiği yazılmalı.",
+   "istem_parcasi": "The camera rolls slowly around its viewing axis, the horizon tilting into a steep diagonal, the whole room leaning off balance.",
+   "kontrol": [
+    "Ufuk çizgisi eğik mi",
+    "Özne değil kadraj mı eğiliyor"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-yukari-tilt",
+   "kategori": "kamera",
+   "kamera_id": "tilt-up",
+   "ad_tr": "Yukarı tilt",
+   "ad_en": "Tilt up",
+   "ne_zaman": "Ölçek ve ihtişam gösterimi: bina, devasa yaratık, kahramanın yüzü, gökyüzü.",
+   "nasil_calisir": "Kamera sabit bir noktadan dikey olarak yukarı döner. Yakından başlayıp yukarı açılan bir ifşa üretir; boyut, tehdit ya da hayranlık vurgulanır.",
+   "benzerlerden_fark": "Pedestal up kamerayı bütün olarak yükseltir. Crane up de konum değiştirir. Tilt up yalnız döner.",
+   "tuzaklar": "Model kamerayı yükseltip çekimi yer değiştirmeli hâle getirir. Konumun sabit, yalnız dönüşün olduğu ve başlangıç ile bitişin yazılması gerekir.",
+   "istem_parcasi": "The camera tilts upward from a fixed position, starting on the base of a tall structure and rising slowly to reveal its full height against the sky.",
+   "kontrol": [
+    "Kamera konumu sabit mi",
+    "Başlangıç ve bitiş net tanımlı mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-yavas-zoom",
+   "kategori": "kamera",
+   "kamera_id": "slow-zoom-in",
+   "ad_tr": "Yavaş yaklaşma (zoom)",
+   "ad_en": "Slow zoom in",
+   "ne_zaman": "Dikkati yavaşça bir noktaya toplamak: itiraf, farkındalık, gerilimin yükselmesi.",
+   "nasil_calisir": "Kamera yerinde durur; kadraj yavaşça daralır ve özne büyür. Perspektif aynı kalır, arka plan özneyle birlikte büyür.",
+   "benzerlerden_fark": "Dolly in kamerayı fiziksel olarak yaklaştırır ve perspektif değişir. Crash zoom aynı şeyi çok hızlı yapar.",
+   "tuzaklar": "Model yavaş yaklaşmayı kamera ilerlemesine çevirir ya da hızı değiştirir. Yerinde kalan kamera ve sabit, yavaş bir hız yazılmalı.",
+   "istem_parcasi": "A slow, steady zoom in from a fixed camera position, the frame gradually tightening on the subject's face while the background stays in the same perspective.",
+   "kontrol": [
+    "Kamera konumu sabit mi",
+    "Hız yavaş ve sabit mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-ani-zoom",
+   "kategori": "kamera",
+   "kamera_id": "crash-zoom-in",
+   "ad_tr": "Ani yaklaşma (crash zoom)",
+   "ad_en": "Crash zoom in",
+   "ne_zaman": "Şok, fark ediş, komik vurgu, korku vuruşu, aksiyon noktası.",
+   "nasil_calisir": "Kadraj çok kısa sürede özneye doğru daralır. Hareket bir sıçrama gibi hissedilir ve bitiş kadrajı sıkıdır. Genellikle bir ses vuruşuyla eşleşir.",
+   "benzerlerden_fark": "Yavaş zoom gerilim biriktirir. Dolly zoom arka planı gerer. Crash zoom hızdır ve vurgudur.",
+   "tuzaklar": "Model hareketi yumuşatır ve süresini uzatır. Çok kısa süre, sert varış ve sıkı bir bitiş kadrajı yazılmalı.",
+   "istem_parcasi": "A sudden crash zoom in, the frame snapping tight onto the subject's eyes in a fraction of a second and holding on the tight framing.",
+   "kontrol": [
+    "Hareket çok kısa mı",
+    "Bitiş kadrajı sıkı mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-dolly-zoom",
+   "kategori": "kamera",
+   "kamera_id": "dolly-zoom",
+   "ad_tr": "Dolly zoom (Vertigo etkisi)",
+   "ad_en": "Dolly zoom",
+   "ne_zaman": "Baş dönmesi, sarsıcı fark ediş, gerçeklik duygusunun kayması, panik.",
+   "nasil_calisir": "Kamera özneden uzaklaşırken zoom yakınlaşır ya da tersi. Özne aynı boyutta kalır, arka plan gerilir ya da sıkışır. Mekân ve özne ilişkisi bozulur.",
+   "benzerlerden_fark": "Normal dolly perspektifi değiştirirken özne büyür. Zoom yalnız kadrajı daraltır. Dolly zoom ikisini zıt yönde birleştirir.",
+   "tuzaklar": "Model yalnız zoom ya da yalnız dolly üretir ve gerilen arka planı atlar. Öznenin sabit boyutta kaldığı ve arka planın değiştiği yazılmalı.",
+   "istem_parcasi": "A dolly zoom: the subject stays the same size in frame while the background stretches and swells behind them, the space warping around the figure.",
+   "kontrol": [
+    "Özne boyutu sabit mi",
+    "Arka plan geriliyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-dolly-yaklasma",
+   "kategori": "kamera",
+   "kamera_id": "dolly-in",
+   "ad_tr": "Dolly yaklaşma",
+   "ad_en": "Dolly in",
+   "ne_zaman": "İzleyiciyi karakterin duygusuna çekmek: karar anı, yüzleşme, yakınlaşma.",
+   "nasil_calisir": "Kamera raylar ya da araba üzerinde özneye yaklaşır. Perspektif ve paralaks değişir; özne ve arka plan farklı hızda büyür. Yumuşak ve fiziksel bir yakınlık hissi verir.",
+   "benzerlerden_fark": "Zoom aynı yerden kadrajı daraltır. Push in daha sıkı ve niyetli bir yaklaşmadır. Dolly in süreklidir ve kamera gerçekten ilerler.",
+   "tuzaklar": "Model kamerayı sabit tutup görüntüyü büyütür. Kamera hareketi ve paralaks yazılmalı.",
+   "istem_parcasi": "The camera glides forward on a dolly toward the subject, foreground and background sliding at different speeds with clear parallax.",
+   "kontrol": [
+    "Paralaks var mı",
+    "Kamera gerçekten ilerliyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-takip-plani",
+   "kategori": "kamera",
+   "kamera_id": "tracking-shot",
+   "ad_tr": "Takip planı",
+   "ad_en": "Tracking shot",
+   "ne_zaman": "Bir karakteri ya da eylemi kesintisiz izlemek: yürüyüş, dolaşma, keşif, aksiyon.",
+   "nasil_calisir": "Kamera özneyle aynı hızda, genellikle yan ya da arkadan hareket eder. Özne kadrajda dengeli kalır ve çevre onun yanından akar. Hız ve mesafe sabit tutulur.",
+   "benzerlerden_fark": "Dolly in özneye yaklaşır. Steadicam daha serbest ve akışkandır. Takip planında kamera özneyle birlikte ilerler.",
+   "tuzaklar": "Model özneyi dururken çevreyi kaydırır ya da kamera özneyi geçer. Özneyle aynı hız ve sabit mesafe yazılmalı.",
+   "istem_parcasi": "The camera tracks alongside a walking character at the same pace, the subject steady in frame while the surroundings stream past behind them.",
+   "kontrol": [
+    "Özne kadrajda sabit mi",
+    "Çevre geriye mi akıyor"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-ters-takip",
+   "kategori": "kamera",
+   "kamera_id": "reverse-tracking-walk-and-talk",
+   "ad_tr": "Ters takip (yürürken konuşma)",
+   "ad_en": "Reverse tracking walk-and-talk",
+   "ne_zaman": "Diyalog sahnelerini hareketli tutmak: koridor, ofis, hastane, politik gerilim.",
+   "nasil_calisir": "Kamera geri geri giderken özneyi önden çeker; özne kameraya doğru yürür ve konuşur. Arka planda mekân özneyle birlikte açılır. Hız eşleşir ve tempo yüksek kalır.",
+   "benzerlerden_fark": "Normal takip özneyi arkadan ya da yandan izler. Ters takip yüzü gösterir ve konuşmayı taşır.",
+   "tuzaklar": "Model kamerayı sabitleyip özneyi yürütür ya da yönü karıştırır. Kameranın geri hareket ettiği ve özne ile aynı hızda olduğu yazılmalı.",
+   "istem_parcasi": "The camera moves backward in front of two people walking and talking toward it, keeping both faces in frame while the corridor behind them recedes.",
+   "kontrol": [
+    "Kamera geri gidiyor mu",
+    "Yüzler kadrajda mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-steadicam",
+   "kategori": "kamera",
+   "kamera_id": "steadicam",
+   "ad_tr": "Steadicam",
+   "ad_en": "Steadicam",
+   "ne_zaman": "Mekânda akıcı, süzülen ve insani bir dolaşma: koridor, balo, set, uzun plan.",
+   "nasil_calisir": "Kamera operatörün gövdesine bağlı dengeleme sistemiyle taşınır. Hareket akıcıdır ama hafif bir insani salınım taşır; dönüşler ve yön değişimleri yumuşaktır.",
+   "benzerlerden_fark": "El kamerası titrek ve ham duruşludur. Gimbal daha mekanik ve düz süzülür. Steadicam ikisinin arasında yaşayan bir akıştır.",
+   "tuzaklar": "Model ya düzgün bir kayma ya da sarsıntı verir. Süzülen, hafif salınan, kesintisiz bir yol yazılmalı.",
+   "istem_parcasi": "A smooth Steadicam move gliding through a busy room, a slight human sway in the motion, passing behind people and turning corners without cuts.",
+   "kontrol": [
+    "Hareket akıcı ama canlı mı",
+    "Sarsıntı ya da mekanik kayma yok mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-el-kamerasi",
+   "kategori": "kamera",
+   "kamera_id": "handheld-shot",
+   "ad_tr": "El kamerası",
+   "ad_en": "Handheld shot",
+   "ne_zaman": "Gerçeklik, panik, belgesel dokusu, kavga, kaçış, yakın duygusal sahne.",
+   "nasil_calisir": "Kamera elde taşınır; küçük titreme, ani düzeltme ve hafif odak arayışı doğal olarak görülür. Özneyi izleyen, tepki veren bir göz hissi taşır.",
+   "benzerlerden_fark": "Steadicam akıcı ve dengelidir. Gimbal düz süzülür. El kamerası kasıtlı olarak kusurlu ve canlıdır.",
+   "tuzaklar": "Model aşırı sarsıntı ya da yapay bir titreme verir ve özneyi kadraj dışında bırakır. Hafif, motive titreme ve özneyi kadrajda tutma yazılmalı.",
+   "istem_parcasi": "Handheld camera with small natural shakes and quick reframing, following the character closely as if reacting to events in real time.",
+   "kontrol": [
+    "Titreme hafif ve motive mi",
+    "Özne kadrajda mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-snorricam",
+   "kategori": "kamera",
+   "kamera_id": "body-mounted-snorricam",
+   "ad_tr": "Gövdeye bağlı kamera (Snorricam)",
+   "ad_en": "Body-mounted Snorricam",
+   "ne_zaman": "Bir karakterin çöküşünü, sarhoşluğunu ya da dünyadan kopuşunu yaşatmak.",
+   "nasil_calisir": "Kamera karakterin gövdesine sabitlenir ve yüzünü gösterir. Karakter kadrajda sabit kalır, dünya onun arkasında sallanır. Yüz ve çevre arasındaki fark gerilim yaratır.",
+   "benzerlerden_fark": "Takip planı özneyle aynı hızda gider ama sabitlenmemiştir. Özneli bakış (POV) karakterin gözünden gösterir. Snorricam karakteri kendi yüzüyle gösterir.",
+   "tuzaklar": "Model yüzü kadrajda sallar ya da arka planı donuk bırakır. Yüzün sabit, arka planın sallandığı yazılmalı.",
+   "istem_parcasi": "A body-mounted camera locked to the character's chest pointing at their face, the face staying fixed in frame while the street behind them lurches and sways.",
+   "kontrol": [
+    "Yüz kadrajda sabit mi",
+    "Arka plan sallanıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-orbit",
+   "kategori": "kamera",
+   "kamera_id": "orbit-clockwise",
+   "ad_tr": "Yörünge (orbit)",
+   "ad_en": "Orbit clockwise",
+   "ne_zaman": "Bir öznenin önemini vurgulamak: kahraman tanıtımı, dönüşüm, dans, romantik an.",
+   "nasil_calisir": "Kamera özne etrafında saat yönünde bir çember çizer. Özne kadrajda kalır, arka plan değişir ve güçlü paralaks oluşur. Yarıçap sabit tutulur.",
+   "benzerlerden_fark": "Arc kısmi bir yaydır. Lazy Susan özneyi döner platformla çevirir. Orbit tam çember hissi verir.",
+   "tuzaklar": "Model özneyi döndürüp kamerayı sabit bırakır ya da yarıçapı değiştirir. Kameranın yörüngesi ve sabit yarıçap yazılmalı.",
+   "istem_parcasi": "The camera orbits clockwise around the standing subject at a steady distance, the background sweeping behind them with strong parallax.",
+   "kontrol": [
+    "Kamera mı dönüyor, özne mi",
+    "Yarıçap sabit mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-vinc-yukari",
+   "kategori": "kamera",
+   "kamera_id": "crane-up",
+   "ad_tr": "Vinç yukarı",
+   "ad_en": "Crane up",
+   "ne_zaman": "Kapanış ve ifşa: sahneyi geniş bir bakışa açmak, sonlandırma, kahramanın küçülmesi.",
+   "nasil_calisir": "Kamera bir vinç kolunda yükselir ve konum değiştirir. Özneyi ya da mekânı yukarıdan göstererek ölçek ve bağlam kazandırır. Hareket yavaş ve süreklidir.",
+   "benzerlerden_fark": "Tilt up yalnız döner. Pedestal up daha küçük bir yükselmedir. Drone itişi uçarak ilerler.",
+   "tuzaklar": "Model kamerayı yükseltmeden kadrajı değiştirir. Dikey konum değişimi ve ölçek ifşası yazılmalı.",
+   "istem_parcasi": "The camera rises on a crane arm from head height to a high overhead view, pulling away from the character to reveal the whole square around them.",
+   "kontrol": [
+    "Kamera gerçekten yükseliyor mu",
+    "Ölçek ifşası var mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-drone-yaklasma",
+   "kategori": "kamera",
+   "kamera_id": "drone-push-in",
+   "ad_tr": "Drone yaklaşma",
+   "ad_en": "Drone push in",
+   "ne_zaman": "Büyük mekânı özneye bağlamak: yalnız figür, kasaba, yol, manzara giriş planı.",
+   "nasil_calisir": "Drone havada ileri uçar ve geniş bir kadrajdan öznesine yaklaşır. Hareket süzülen ve sabit hızlıdır; altında yer akar.",
+   "benzerlerden_fark": "Dolly in yer seviyesindedir. Vinç sınırlı bir yay çizer. FPV drone çok daha hızlı ve dönemeçlidir.",
+   "tuzaklar": "Model dronu sabit bırakıp zoom yapar ya da irtifayı kaybettirir. İleri uçuş, irtifa ve altından akan zemin yazılmalı.",
+   "istem_parcasi": "An aerial drone move flying forward from a wide high view toward a lone figure on a road, steady and gliding, the ground streaming beneath.",
+   "kontrol": [
+    "Kamera ileri uçuyor mu",
+    "İrtifa ve zemin akışı tutarlı mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-fpv-drone",
+   "kategori": "kamera",
+   "kamera_id": "fpv-drone",
+   "ad_tr": "FPV drone",
+   "ad_en": "FPV drone",
+   "ne_zaman": "Bina içinden geçiş, hızlı ve imkânsız uçuş, aksiyon ve ölçek şovu.",
+   "nasil_calisir": "Küçük bir drone dar yerlerden, açıklıklardan ve nesnelerin arasından hızlı uçar. Dönüşler, dalışlar ve yakın geçişler akışkan bir yol çizer.",
+   "benzerlerden_fark": "Standart drone yumuşak ve yavaştır. Helikopter çekimi büyük ve ağırdır. FPV hızlı, dar ve çevik ilerler.",
+   "tuzaklar": "Model engelleri kesip yolu düzleştirir ya da hızı kaybettirir. Açıklıklardan geçen kesintisiz bir yol ve hız yazılmalı.",
+   "istem_parcasi": "A fast FPV drone flight diving through a narrow doorway, banking between pillars and swooping low across the room in one continuous line.",
+   "kontrol": [
+    "Açıklıklardan geçiş var mı",
+    "Yol kesintisiz mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-onden-gecis",
+   "kategori": "kamera",
+   "kamera_id": "push-past",
+   "ad_tr": "Önden geçiş (push past)",
+   "ad_en": "Push past",
+   "ne_zaman": "Bir nesne ya da kişinin yanından kayarak yeni bir bakış açısı açmak.",
+   "nasil_calisir": "Kamera öne doğru ilerlerken ön plandaki bir nesneyi ya da kişiyi yan tarafından geçer. Geçiş sırasında ön plan kadrajdan kayar ve arkadaki özne ortaya çıkar.",
+   "benzerlerden_fark": "Dolly in tek özneye gider. Pass-through bir açıklığın içinden geçer. Push past bir nesnenin yanından süzülür.",
+   "tuzaklar": "Model ön planı unutur ya da kamerayı özneden geçirir. Ön plan nesnesinin adı ve geçiş yönü yazılmalı.",
+   "istem_parcasi": "The camera pushes forward past a person in the foreground, sliding by their shoulder as they exit the frame and revealing the figure standing behind them.",
+   "kontrol": [
+    "Ön plan nesnesi belirtilmiş mi",
+    "Geçiş sonunda özne ortaya çıkıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-paralaks",
+   "kategori": "kamera",
+   "kamera_id": "parallax",
+   "ad_tr": "Paralaks",
+   "ad_en": "Parallax",
+   "ne_zaman": "Derinlik hissi vermek: katmanlı mekân, ön ve arka plan farkı, yavaş yan kayma.",
+   "nasil_calisir": "Kamera yana ya da küçük bir yay boyunca kayar; yakın nesneler hızlı, uzak nesneler yavaş hareket eder. Bu fark mekânı üç boyutlu gösterir.",
+   "benzerlerden_fark": "Slider yalnız kaydırır; paralaks, katmanlardaki hız farkının sonucudur. Zoom paralaks üretmez.",
+   "tuzaklar": "Model katmanları aynı hızda kaydırır ve derinlik kaybolur. Ön, orta ve arka katmanların farklı hızda hareket ettiği yazılmalı.",
+   "istem_parcasi": "A gentle sideways camera slide with strong parallax, foreground branches passing quickly, midground figures slower, distant hills barely moving.",
+   "kontrol": [
+    "Katmanlar farklı hızda mı",
+    "Derinlik hissi var mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-alcak-takip",
+   "kategori": "kamera",
+   "kamera_id": "low-tracking",
+   "ad_tr": "Alçak takip",
+   "ad_en": "Low tracking",
+   "ne_zaman": "Adımlara ve zemine odaklanmak: kaçış, gerilimli yürüyüş, bacak ve ayakkabı vurgusu.",
+   "nasil_calisir": "Kamera yere yakın bir yükseklikte özneyi izler. Zemin hızla akar, adımlar ve ayaklar ön plana çıkar. Hız hissi güçlenir.",
+   "benzerlerden_fark": "Normal takip göz seviyesindedir. Aşağı açı kamerayı yukarı doğru eğer ama yer değiştirmez. Alçak takip hem alçak hem hareketlidir.",
+   "tuzaklar": "Model kamerayı göz hizasına kaldırır ya da yere bakmayı unutur. Yere yakın yükseklik ve akan zemin yazılmalı.",
+   "istem_parcasi": "A low tracking camera skimming just above the ground beside a running character, feet pounding in the foreground and the floor streaming past quickly.",
+   "kontrol": [
+    "Kamera yere yakın mı",
+    "Ayaklar ve zemin akışı net mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-ark",
+   "kategori": "kamera",
+   "kamera_id": "arc-right",
+   "ad_tr": "Yay (arc)",
+   "ad_en": "Arc right",
+   "ne_zaman": "Kısmi dönüşle özneye yeni bir yön kazandırmak: ifşa, diyalog, bir karakterin tanıtımı.",
+   "nasil_calisir": "Kamera özne etrafında kısa bir yay çizerek sağa kayar. Arka plan yer değiştirir ve özne farklı bir yönden görülür. Tam çember değildir.",
+   "benzerlerden_fark": "Orbit tam çember hissi verir. Truck right düz yana gider. Arc right yay çizer.",
+   "tuzaklar": "Model düz yana kayar ve özneyi kadrajdan kaçırır. Yay yönü ve özneye sabit mesafe yazılmalı.",
+   "istem_parcasi": "The camera arcs to the right around a seated character in a short curved move, the background shifting behind them as their face turns into view.",
+   "kontrol": [
+    "Hareket bir yay mı",
+    "Özne kadrajda kalıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-ozne-bakis",
+   "kategori": "kamera",
+   "kamera_id": "first-person-view",
+   "ad_tr": "Özneli bakış (POV)",
+   "ad_en": "First-person view",
+   "ne_zaman": "Karakterin gözünden yaşatmak: korku, oyun hissi, keşif, kendi eli ve adımları.",
+   "nasil_calisir": "Kamera karakterin göz hizasındadır; elleri ve ayakları kadraja girer. Başın dönüşü, nefes ve yürüyüşün ritmi hareketi belirler. Karakter kendisi görünmez.",
+   "benzerlerden_fark": "Snorricam karakterin yüzünü gösterir. El kamerası dışarıdan bir göz olabilir. POV karakterin gözü olur.",
+   "tuzaklar": "Model karakterin yüzünü kadraja yerleştirir ya da yüksekliği karıştırır. Göz hizası, görünen eller ve karakterin görünmez olduğu yazılmalı.",
+   "istem_parcasi": "First-person view at eye level, the character's own hands entering the frame to push a door open, the camera turning with their head as they step inside.",
+   "kontrol": [
+    "Karakterin yüzü görünmüyor mu",
+    "Eller kadraja giriyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kamera-icinden-gecis",
+   "kategori": "kamera",
+   "kamera_id": "pass-through",
+   "ad_tr": "İçinden geçiş (pass-through)",
+   "ad_en": "Pass-through",
+   "ne_zaman": "Mekânlar arası geçiş, açıklıktan sızarak yeni bir sahneye varmak, sihirli ya da akışkan kurgu.",
+   "nasil_calisir": "Kamera bir açıklığın, pencerenin, deliğin ya da dar bir aralığın içinden geçerek öbür tarafa varır. Geçiş anında kadraj kısa bir an kararır ya da örtülür.",
+   "benzerlerden_fark": "Push past bir kişi ya da nesnenin yanından geçer. Through object in nesnenin içine girer. Pass-through bir açıklık ve öbür tarafa varıştır.",
+   "tuzaklar": "Model açıklığı atlayıp doğrudan kesme yapar. Açıklığın adı ve öbür tarafta görünen yeni mekân yazılmalı.",
+   "istem_parcasi": "The camera glides through a narrow open window, emerging on the other side into a bright courtyard, continuing forward in one uninterrupted motion.",
+   "kontrol": [
+    "Açıklık görünüyor mu",
+    "Öbür taraf yeni bir mekân mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "lens-ultra-genis",
+   "kategori": "lens",
+   "ad_tr": "Ultra geniş lens (14 mm sınıfı)",
+   "ad_en": "Ultra-wide lens",
+   "ne_zaman": "Küçük bir mekânda kişiyi ve çevresini birlikte vermek, yakın nesneyi büyütüp odanın üstüne yürüttüğü hissi kurmak için.",
+   "nasil_calisir": "Etki lensten çok kameranın kişiye yakınlığından gelir. Kamera bir kol boyu uzaktayken tavan, koridor ve arka plan aynı kadraja girer; yakındaki yüz ya da el şişer, uzaktaki duvarlar küçülür. Doğrusal (rectilinear) ultra geniş çizgileri nispeten düz tutar.",
+   "benzerlerden_fark": "24 mm sınıfı kişiyi ve mekânı şişirmeden dengeler. Balıkgözü çizgileri bilerek bükerken ultra geniş çizgileri düz bırakır, yalnız perspektifi sert verir. Aynı yakınlıktan normal lens odayı kadraj dışında bırakır.",
+   "tuzaklar": "Model genellikle bunu balıkgözüne çevirir ve duvarlar yay gibi bükülür, ya da uzak bir geniş planı ultra geniş diye üretir ve şişen ön plan hiç oluşmaz. Yakın konum ve düz duvar çizgisi birlikte yazılmalı.",
+   "istem_parcasi": "Very close wide-angle view, the near hand and face swell toward the lens while the room stretches away behind, walls stay straight and rigid.",
+   "kontrol": [
+    "Ön plandaki yüz ya da nesne arka plana göre belirgin büyük mü",
+    "Duvar ve kapı çizgileri düz mü, bükülme yok mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "lens-genis-24",
+   "kategori": "lens",
+   "ad_tr": "Geniş lens (24 mm sınıfı)",
+   "ad_en": "Wide lens",
+   "ne_zaman": "Kişiyi mekânı içinde göstermek: sokak, ofis, yürüyen ana plan. Mekân sahnenin ortağı olsun ama baskın çıkmasın istendiğinde.",
+   "nasil_calisir": "Kamera birkaç adım geride durur; beden, eller ve zemin görünür, yüz hâlâ insan oranındadır. Göz hizasında tutulursa gerilme ılımlı kalır; kamera alçalırsa kişi hemen kahramanlaşır.",
+   "benzerlerden_fark": "14 mm sınıfı yakından ön planı şişirir ve oda saldırgan görünür. 35 mm sınıfı daha az mekân, daha az gerilme verir. 50 mm aynı yerden bakınca mekânı kırpar.",
+   "tuzaklar": "Model ya çok şişmiş bir ultra geniş ya da mekânı kaybolmuş bir orta plan üretir. Boy planı ve zemin görünürlüğünü açıkça yazmak gerekir.",
+   "istem_parcasi": "Moderately wide environmental portrait, the whole body readable inside the room, gentle perspective stretch, floor and doorway visible.",
+   "kontrol": [
+    "Kişi baştan ayağa ve çevresiyle birlikte görünüyor mu",
+    "Yüz oranı doğal, kenarlarda aşırı gerilme yok mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "lens-orta-genis-35",
+   "kategori": "lens",
+   "ad_tr": "Orta geniş lens (35 mm sınıfı)",
+   "ad_en": "Moderate wide lens",
+   "ne_zaman": "Konuşma sahnelerinin varsayılanı: yüz ve oda birlikte okunsun, kimse gerilmesin.",
+   "nasil_calisir": "Konuşma mesafesinden bakar; karşıdakinin omzu, bir lamba, duvardan bir dilim ve oranı bozulmamış bir yüz görünür. Süper 35 formatta neredeyse normaldir, tam kadrajda hafif geniştir.",
+   "benzerlerden_fark": "24 mm sınıfı daha çok mimari ve daha çok gerilme getirir. 50 mm odayı kısıp yüze yaklaşır. 85 mm uzaktan izole eder ve arka planı yığar.",
+   "tuzaklar": "Model çoğu zaman 50 mm gibi sıkı bir kırpma ya da 24 mm gibi eğik bir oda üretir. Konuşma mesafesi ve gerilmesiz yüz ifadesi yazılmalı.",
+   "istem_parcasi": "Natural storyteller perspective at conversational distance, a little more of the room than a normal lens, faces in true proportion.",
+   "kontrol": [
+    "Yüz oranı bozulmamış mı",
+    "Arka planda oda okunuyor ama baskın değil mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "lens-normal-50",
+   "kategori": "lens",
+   "ad_tr": "Normal lens (50 mm sınıfı)",
+   "ad_en": "Normal lens",
+   "ne_zaman": "Cümlenin lens gibi değil, bakmak gibi duyulması gerektiğinde: sade diyalog, omuz üstü, düz tekli planlar.",
+   "nasil_calisir": "Perspektif kamera konumundan gelir, lens abartı eklemez. İnsan konuşma mesafesinde durulur; yüzler orantılı, oda ne üstüne gelir ne arkaya yığılır.",
+   "benzerlerden_fark": "35 mm sınıfı aynı yerden biraz daha mekân verir. 85 mm daha uzak durmayı gerektirir ve arka planı sıkıştırmaya başlar. Küresel (spherical) lens yapısını anlatır, odak uzaklığını değil.",
+   "tuzaklar": "Üreticiler her yüzü portre uzunluğu sanıp arka planı bulanık yığar ya da gerekenden fazla oda gösterir. İnsan gözü perspektifi ve konuşma mesafesi ifadesi gerekir.",
+   "istem_parcasi": "Plain human-eye perspective at talking distance, neither compressed nor stretched, honest proportions, the lens draws no attention.",
+   "kontrol": [
+    "Arka plan ne yığılmış ne de gerilmiş mi",
+    "Yüz ve oda oranı doğal mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "lens-portre-85",
+   "kategori": "lens",
+   "ad_tr": "Portre lensi (85 mm sınıfı)",
+   "ad_en": "Portrait lens",
+   "ne_zaman": "Kişiyi tek başına bırakmak: iç ses, karar, yalnızlık anı. Dünya arkada renk ve şekle dönüşsün istendiğinde.",
+   "nasil_calisir": "Kamera konuşma mesafesinden daha geride durur, lens yüzü yine kadraja doldurur. Uzak bakış yüz hatlarını orantıda tutar ve arka plan nesnelerini büyütüp yumuşatır. Odak düşüşü açıklıktan gelir, lensin kendisinden değil.",
+   "benzerlerden_fark": "50 mm odayı dürüst tutar. 135 mm daha sert yığar ve gözetleme hissi verir. Sığ netlik başka uzunluklarda da olur; 85 mm bir mesafe ve kırpma seçimidir, bulanıklığın eşanlamlısı değil.",
+   "tuzaklar": "Model yakın bir geniş açıyla burnu büyütür ya da arka planı hâlâ okunur bırakır. Geri çekil, yüzü doldur, arka planı yumuşat diye yazmak gerekir.",
+   "istem_parcasi": "Compressed portrait framing from a step back, the face fills the frame, the background melts into soft stacked shapes, the subject isolated.",
+   "kontrol": [
+    "Burun ve alın oranı doğal mı",
+    "Arka plan okunmayacak kadar yumuşak ve yığılmış mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "lens-tele-135",
+   "kategori": "lens",
+   "ad_tr": "Tele lens (135 mm sınıfı)",
+   "ad_en": "Telephoto lens",
+   "ne_zaman": "Gözetleme, uzaktan izleme, kalabalıkta tek kişi. Arka planın figürün üstüne yığılması istendiğinde.",
+   "nasil_calisir": "Kamera uzakta durur, lens oradan dar bir dilim alır. Araçlar, kalabalık ve binalar bir duvar gibi dizilir; yaklaşma çok uzun sürer. Netlik bandı incedir, uzaktan gelen hava (sis, ısı) görüntüye girer.",
+   "benzerlerden_fark": "85 mm yakındaki yumuşak izolasyondur, gözetleme değil. 200 mm sınıfı daha uzak, titreşimli ve derinliksizdir. Tele sıkışma ise perspektif etkisinin kendisidir.",
+   "tuzaklar": "Model çoğunlukla fazla yakın ve fazla nazik bir portre üretir ya da okunur bir geri çekilen sokak bırakır. Uzak konum ve istiflenmiş planlar açıkça yazılmalı.",
+   "istem_parcasi": "Long lens from far away, planes stacked flat behind the figure, a sense of watching from a distance, shallow slice of focus.",
+   "kontrol": [
+    "Arka plan figürün hemen arkasında düz bir duvar gibi mi",
+    "Derinlik hissi gerçekten daralmış mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "lens-uzun-tele-200",
+   "kategori": "lens",
+   "ad_tr": "Uzun tele lens (200 mm sınıfı)",
+   "ad_en": "Long telephoto lens",
+   "ne_zaman": "Keskin nişancı ve belgesel gözetleme hissi, çöl ve şantiye gibi ısı titreşimi olan açık havalar.",
+   "nasil_calisir": "Çok uzak mesafeden çekilir; planlar neredeyse tek yüzeye yapışır. Hava katmanları (ısı, toz, sis) görüntünün parçası olur, yürüyen kişi yaklaşmıyormuş gibi durur. Küçük sarsıntı büyür, netlik ince bir bantta kalır.",
+   "benzerlerden_fark": "135 mm daha yakın ve daha az sıkışıktır. 85 mm portre mesafesinden izolasyondur, bu uzaklıktan değil. Makro ise tam tersi: santimetrelerle yaklaşır.",
+   "tuzaklar": "Model kırpılmış bir normal lens görüntüsü üretir; yeterli sıkışma ve hava katmanı olmaz. Gerçek uzaklık ve ısı titreşimi yazılmalı.",
+   "istem_parcasi": "Extreme long lens from very far, almost no depth between planes, faint heat shimmer in the air, the subject pressed against the background.",
+   "kontrol": [
+    "Planlar arasındaki derinlik hissi neredeyse düz mü",
+    "Hava katmanı ya da titreşim izi var mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "lens-anamorfik",
+   "kategori": "lens",
+   "ad_tr": "Anamorfik lens",
+   "ad_en": "Anamorphic lens",
+   "ne_zaman": "Yatay, sinematik bir görüntü imzası istendiğinde: gece ışıkları, geniş manzara içinde yüz, gerilimli açık sahneler.",
+   "nasil_calisir": "Lens görüntüyü yatayda sıkıştırır, gösterimde açılır. Odak dışı ışıklar oval olur, parlak noktalar yatay çizgi bırakabilir, kenar davranışı farklılaşır. Geniş oran tek başına anamorfik demek değildir; imza optikten gelir.",
+   "benzerlerden_fark": "Küresel lens yuvarlak bokeh ve sıkıştırmasız görüntü verir. Anamorfik parlama onun yalnızca bir kalemidir. Eski sinema camı küresel de anamorfik de olabilir.",
+   "tuzaklar": "Model üstte altta siyah bant bırakıp yuvarlak ışıklarla üretir ya da parlamayı üstüne bindirir. Oval odak dışı ışık ve yatay çizgi açıkça yazılmalı. En-boy oranı sayısı plandan gelir, istemde yazılmaz.",
+   "istem_parcasi": "Widescreen anamorphic-style optics, oval out-of-focus highlights, a faint horizontal streak off a single lamp in frame, faces keep their natural width.",
+   "kontrol": [
+    "Odak dışı ışıklar oval mi",
+    "Yüz genişliği doğal, görüntü ezilmemiş mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "lens-kuresel",
+   "kategori": "lens",
+   "ad_tr": "Küresel (spherical) lens",
+   "ad_en": "Spherical lens",
+   "ne_zaman": "Yuvarlak bokeh, düz kenar ve doğrudan, imzasız bir görüntü istendiğinde. Anamorfik karşıtı varsayılan.",
+   "nasil_calisir": "Lens görüntüyü sıkıştırmaz. Odak dışı ışıklar daire, kenarlar doğrusal, dikey netlik alanı anamorfiğe göre daha geniştir. Çoğu film ve reklam bununla çekilir.",
+   "benzerlerden_fark": "Anamorfik oval bokeh ve yatay çizgi imzası ekler. Normal lens ise odak uzaklığını anlatır; küresel yapıyı değil. İkisi aynı anda doğru olabilir.",
+   "tuzaklar": "Model bunu ayrıca istemeye gerek duymaz ve anamorfik izler karıştırır. Yuvarlak odak dışı ışık ve düz kenar yazmak yeterli.",
+   "istem_parcasi": "Clean spherical glass look, perfectly round out-of-focus highlights, straight edges, no stretched or oval artifacts.",
+   "kontrol": [
+    "Odak dışı ışıklar daire mi",
+    "Kenarlarda sıkışma ya da yatay çizgi yok mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "lens-balikgozu",
+   "kategori": "lens",
+   "ad_tr": "Balıkgözü lens",
+   "ad_en": "Fisheye lens",
+   "ne_zaman": "Dünyanın etrafında dönmesi, sarmalanması: kaygı, kutlama, skeyt ve müzik klibi dili, tavan ve küre mekân.",
+   "nasil_calisir": "Eğrisel (curvilinear) çok geniş projeksiyon: düz çizgiler merkezden uzaklaştıkça bükülür. Yüz merkezde kalırsa korunur, kenara kayarsa uzar. Görüntü yuvarlak ya da dikdörtgeni dolduran çapraz olabilir.",
+   "benzerlerden_fark": "Ultra geniş lens çizgileri düz tutar, büyük alan ve şişen ön plan verir. Balıkgözü bükülmeyi bilerek yapar. 24 mm sınıfı nazik ve dengelidir.",
+   "tuzaklar": "Model dalgalı, kararsız bir bükülme ürettiği için çizgiler titrer. Sabit bir merkez etrafında düzgün bir fıçı bükülmesi yazılmalı.",
+   "istem_parcasi": "Fisheye projection, walls and horizon bow smoothly around a stable center, the subject centered, curved room wrapping the frame.",
+   "kontrol": [
+    "Çizgiler tek bir merkez etrafında düzenli bükülüyor mu",
+    "Yüz merkezde ve korunmuş mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "lens-makro",
+   "kategori": "lens",
+   "ad_tr": "Makro lens",
+   "ad_en": "Macro lens",
+   "ne_zaman": "Küçük bir ayrıntının tüm kadrajı doldurması: göz, mekanizma, doku, böcek. Dikkat ve ölçek şaşırtması için.",
+   "nasil_calisir": "Çok yakın odaklanır; nesne yüksek büyütme oranıyla görüntüyü kaplar. Netlik bandı milimetrelere iner, arka plan hemen erir. Işık kontrolü ve sabit kamera şarttır.",
+   "benzerlerden_fark": "Detay planı (insert) kadraj kararıdır, makro optik kapasitedir. Tele lens uzaktan büyütür, makro yakından. Büyütme (magnification) yalnızca oranı anlatır.",
+   "tuzaklar": "Model ayrıntıyı net tutamaz ya da nesneyi fazla genel bırakır. Tek bir yüzey ve çok sığ netlik yazılmalı.",
+   "istem_parcasi": "Extreme close focus on a tiny detail filling the frame, razor-thin sharp plane, surface texture visible, background dissolving.",
+   "kontrol": [
+    "Nesne kadrajı dolduruyor mu",
+    "Netlik tek bir yüzeyde mi, kalan kısım erimiş mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "lens-egim-kaydirma",
+   "kategori": "lens",
+   "ad_tr": "Eğim-kaydırma (tilt-shift) lens",
+   "ad_en": "Tilt-shift lens",
+   "ne_zaman": "Gerçek bir sahneyi minyatür maket gibi göstermek ya da mimaride düşey çizgileri düzeltmek için.",
+   "nasil_calisir": "Odak düzlemi eğilir; kadrajın yalnız bir bandı net kalır, üst ve alt bulanıklaşır. Yukarıdan bakılan kalabalık, yol ve şantiye oyuncak gibi okunur.",
+   "benzerlerden_fark": "Sığ netlik her yeri yumuşatır, eğim-kaydırma bir bant bırakır. Normal derinlik bulanıklığı mesafeyle artar; burada düzleme göre artar.",
+   "tuzaklar": "Model bunu genel bir vinyet ya da bulanık kenar olarak üretir. Yüksek bakış açısı, net orta bant ve bulanık alt ile üst yazılmalı.",
+   "istem_parcasi": "Tilt-shift miniature effect, a sharp horizontal band across the middle, soft blur above and below, seen from a high vantage point.",
+   "kontrol": [
+    "Yalnız orta bant net mi",
+    "Sahne maket gibi mi okunuyor"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "lens-bolunmus-diyopter",
+   "kategori": "lens",
+   "ad_tr": "Bölünmüş diyopter",
+   "ad_en": "Split diopter",
+   "ne_zaman": "Yakın ve uzak iki oyuncunun aynı anda net olması: tehdit arkada, kayıtsızlık önde, ya da iki zihnin aynı kadrajda sıkışması.",
+   "nasil_calisir": "Lensin yarısına eklenen yakın mercek, kadrajın bir yarısını çok yakına odaklar, diğer yarısı uzak kalır. İki alan arasında bir bulanık ya da süreksiz bir çizgi oluşur.",
+   "benzerlerden_fark": "Derin netlik (deep focus) her şeyi küçük açıklıkla net tutar ve çizgisizdir. Split diopter bunu iki ayrı odak bölgesiyle yapar. Odak kaydırma ise zamanla netliği taşır.",
+   "tuzaklar": "Model tek bir odak seçip diğerini bulanıklaştırır ya da kadrajı ikiye böler. Önde ve arkada aynı anda net iki kişi ve aralarında yumuşak bir geçiş yazılmalı.",
+   "istem_parcasi": "Split focus frame, a hand in the foreground and a figure in the far background both sharp at once, a soft seam between the two zones.",
+   "kontrol": [
+    "Ön ve arka plan aynı anda net mi",
+    "Aradaki geçiş doğal, kopuk bir çizgi değil mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "lens-eski-sinema-cami",
+   "kategori": "lens",
+   "ad_tr": "Eski sinema camı",
+   "ad_en": "Older cinema glass",
+   "ne_zaman": "Dijital keskinliği kırmak: yumuşak kenar, düşük kontrast, ışık çevresinde hafif ışıma. Dönem filmi ve nostaljik tonda.",
+   "nasil_calisir": "Eski kaplamalar parlak ışığı yayar, kenarlar yumuşar, kontrast hafif düşer, bokeh düzensizleşebilir. Etki lenste yaşar; film greni ya da renk dokusu değildir.",
+   "benzerlerden_fark": "Anamorfik oranla ilgili, eski cam yaşla ilgilidir; ikisi birlikte olabilir. Renk grade'i ayrı katmandır ve buraya yazılmaz.",
+   "tuzaklar": "Model bunu sararmış, gren eklenmiş bir görüntüye çevirir. FilmFactory'de kaynak temiz kalır (LOOK=0); yalnız optik yumuşaklık ve ışık yayılımı yazılmalı, renk ve gren yazılmamalı.",
+   "istem_parcasi": "Older cinema lens character, gently diffused highlights, softer edges and lower micro-contrast, slightly irregular defocused highlights.",
+   "kontrol": [
+    "Kenarlar yumuşak, parlak noktalar hafifçe yayılmış mı",
+    "Renk ya da gren eklenmemiş, görüntü temiz mi"
+   ],
+   "renk_notu": "Sararma, gren ve solma bu dosyaya girmez. İstenirse 07_renk/grade.json katmanında ayrı bir ön ayar olarak verilir.",
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "lens-tele-sikisma",
+   "kategori": "lens",
+   "ad_tr": "Tele sıkışma (perspektif)",
+   "ad_en": "Telephoto compression",
+   "ne_zaman": "Uzak planların birbirine yaklaşmış gibi görünmesi istendiğinde: şehir silueti, sıkışık trafik, kaçış hissi olmayan koridor.",
+   "nasil_calisir": "Sıkışma lensten değil uzak kamera konumundan gelir; lens yalnız o uzak görüntünün ne kadarının tutulacağını seçer. Uzaktaki nesneler yakındakilere göre daha büyük görünür, derinlik düzleşir.",
+   "benzerlerden_fark": "135 mm ve 200 mm bu etkiyi taşıyan uzunluklardır. Geniş lens ise kameranın yakın konumuyla tam tersini yapar: derinliği ve ölçek farkını büyütür.",
+   "tuzaklar": "Model derinliği korur ve yola doğru uzayan perspektifi sürdürür. Uzak konum ve düz, istiflenmiş planlar yazılmadan etki çıkmaz.",
+   "istem_parcasi": "Strong telephoto compression, buildings and vehicles stacked into one flat wall of shapes, distance between them nearly erased.",
+   "kontrol": [
+    "Planlar arasındaki ölçek farkı küçülmüş mü",
+    "Yol ya da koridor uzayan bir kaçış çizgisi vermiyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-rembrandt",
+   "kategori": "isik",
+   "ad_tr": "Rembrandt ışığı",
+   "ad_en": "Rembrandt lighting",
+   "ne_zaman": "Portrede ciddiyet, derinlik ve klasik resim havası istendiğinde: karar anı, itiraf, yaşlı yüz.",
+   "nasil_calisir": "Ana ışık yüksekte ve yaklaşık 45 derece yandan gelir. Burun gölgesi yanak gölgesine birleşir ve gölgedeki yanağın üstünde küçük bir ışık üçgeni kalır. Dolgu ışığı zayıf tutulur.",
+   "benzerlerden_fark": "Loop ışığında burun gölgesi yanağa değmez. Split ışığı 90 derecede yüzü ikiye böler ve üçgen yoktur. Kelebek ışığı ekseni ortalar ve gölgeyi buruna düşürür.",
+   "tuzaklar": "Model burun altında yüzen bir gölge ya da ortadan ikiye bölünmüş bir yüz üretir. Işığı yükseltip yana çevirerek üçgenin yanakta oluşmasını açıkça yazmak gerekir.",
+   "istem_parcasi": "Single high key light about forty-five degrees to one side, the nose shadow meets the cheek shadow, leaving one small lit wedge on the shadowed cheek.",
+   "kontrol": [
+    "Gölgedeki yanakta küçük bir ışık üçgeni var mı",
+    "Yüz ortadan ikiye bölünmemiş mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-chiaroscuro",
+   "kategori": "isik",
+   "ad_tr": "Chiaroscuro (ışık-karanlık)",
+   "ad_en": "Chiaroscuro",
+   "ne_zaman": "Karanlığın bilgi sakladığı sahneler: ahlaki gerilim, sır, tek kişilik iç hesaplaşma.",
+   "nasil_calisir": "Güçlü ışık-gölge zıtlığı hacmi biçimler. Işıklı yüzey okunur, karanlık okunmaz ama boş değildir. Tek ve yönü belli bir kaynak, kontrollü sekme ışığı ve doğru pozlanmış aydınlık kısım gerekir.",
+   "benzerlerden_fark": "Düşük anahtar (low-key) daha geniş bir kontrast stratejisidir; chiaroscuro hacmi gösterme şartı koyar. Rembrandt ise belirli bir yanak üçgeni desenidir.",
+   "tuzaklar": "Model yönsüz bir karartma ve çökmüş siyah üretir; yüzde hacim kalmaz. Tek bir kaynak yönü ve okunur ışıklı yüzey yazılmalı.",
+   "istem_parcasi": "One directional light source models the face and hands, deep readable shadows around them, strong contrast that sculpts volume instead of hiding it.",
+   "kontrol": [
+    "Işığın geldiği yön belli mi",
+    "Gölgeler siyah bir boşluk mu, yoksa hâlâ biçim taşıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-dusuk-anahtar",
+   "kategori": "isik",
+   "ad_tr": "Düşük anahtar (low-key)",
+   "ad_en": "Low-key lighting",
+   "ne_zaman": "Karanlık ve gerilim ağırlıklı sahneler: noir, gece, korku. Kadrajın çoğu gölgede kalsın istendiğinde.",
+   "nasil_calisir": "Kadrajın büyük kısmı siyaha yakın kalır; çoğu zaman tek bir ışık havuzu yeter. Kontrast oranı yüksektir. Karanlık tasarımın parçasıdır, kayıp değildir.",
+   "benzerlerden_fark": "Chiaroscuro düşük anahtarın hacim biçimleyen biçimidir. Sert ışık sıkça kullanılır ama yumuşak ışıkla da düşük anahtar yapılabilir. Yüksek anahtar tam tersi orandır.",
+   "tuzaklar": "Model her şeyi eşit karartır; yön ve ışık havuzu kaybolur. Tek bir kaynak, ışığın düştüğü alan ve gölgede kalan geniş alan ayrı ayrı yazılmalı.",
+   "istem_parcasi": "Most of the frame sits in deep shadow, a single pool of light picks out the subject, high contrast between lit and dark areas.",
+   "kontrol": [
+    "Tek bir ışık havuzu belli mi",
+    "Her yer eşit karartılmamış mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-yuksek-anahtar",
+   "kategori": "isik",
+   "ad_tr": "Yüksek anahtar (high-key)",
+   "ad_en": "High-key lighting",
+   "ne_zaman": "Açık, ferah, güvenli ya da komik sahneler: reklam, komedi, rahatlama anları.",
+   "nasil_calisir": "Düşük kontrastlı, parlak ve gölgeleri sınırlı aydınlatma. Tüm set aydınlıktır; yüz ve arka plan birlikte açılır. Parlak noktalar yanmasın diye pozlama dikkatle tutulur.",
+   "benzerlerden_fark": "Düşük anahtar zıt orandır. Yumuşak ışık kalite ile, yüksek anahtar kontrast oranı ile ilgilidir; ikisi birlikte olabilir.",
+   "tuzaklar": "Model aşırı pozlanmış, beyazı yanmış bir görüntü ya da karanlık odada parlak bir yüz üretir. Tüm setin aydınlık olduğunu ve gölgenin yumuşak kaldığını yazmak gerekir.",
+   "istem_parcasi": "Bright, open and evenly lit set, low contrast, soft gentle shadows, every surface readable, nothing blown out.",
+   "kontrol": [
+    "Arka plan ve yüz birlikte aydınlık mı",
+    "Beyazlar yanmamış mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-arka-isik",
+   "kategori": "isik",
+   "ad_tr": "Arka ışık",
+   "ad_en": "Backlight",
+   "ne_zaman": "Figürü arka plandan ayırmak, toz ve duman içinde ışık huzmesi göstermek, kahramanı sahneye sokmak için.",
+   "nasil_calisir": "Işık özneyi arkadan kameraya doğru aydınlatır; kenarlar çizilir. Yüzün biraz önden açılması gerekir, yoksa figür siluete düşer. Işık kaynağı bir lamba ya da pencere olarak kadrajda ya da mantıkla bağlı olmalı.",
+   "benzerlerden_fark": "Kenar ışığı (rim) arka ışığın ince çizgi biçimidir. Kicker yandan arkaya gelir, çeneyi ya da omzu yalar. Siluette yüz hiç açılmaz.",
+   "tuzaklar": "Model ya tam siluet ya da bir kaynağa bağlı olmayan çizgi çizilmiş halka üretir. Yüzün hafif açık olduğu ve ışığın bir pencere ya da lambaya bağlandığı yazılmalı.",
+   "istem_parcasi": "Strong light placed behind the subject and aimed back at the lens, bright edges around hair and shoulders, the face kept slightly open, light tied to a visible window.",
+   "kontrol": [
+    "Kenarlarda parlak bir çizgi var mı",
+    "Yüz tamamen siyaha düşmemiş mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-kenar-isigi",
+   "kategori": "isik",
+   "ad_tr": "Kenar ışığı (rim)",
+   "ad_en": "Rim light",
+   "ne_zaman": "Yüzü açmadan figürü arka plandan ayırmak: şapka kenarı, saç, palto hattı.",
+   "nasil_calisir": "İnce bir arka ışık, bayrakla (flag) daraltılır ve yalnız saç, kumaş ve kenarda parlar. Cilt yüzeyi karanlık kalabilir. Kaynağı sahnede olabilecek bir lambaya bağlanmalıdır.",
+   "benzerlerden_fark": "Arka ışık genel yöndür, kenar ışığı onun ince sonucudur. Neon çizgi ya da kapalı bir parlak halka kenar ışığı değildir.",
+   "tuzaklar": "Model bedenin her yanından parlayan kapalı bir halka çizer; fotoğrafik görünmez. Yalnız saç ve kumaşta ince bir parlama yazmak gerekir.",
+   "istem_parcasi": "A thin natural highlight from behind on hair, hat brim and coat edge only, the face and skin staying in shadow, no glowing outline.",
+   "kontrol": [
+    "Parlama yalnız saç ve kumaş kenarında mı",
+    "Etrafı saran kapalı bir halka yok mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-siluet",
+   "kategori": "isik",
+   "ad_tr": "Siluet",
+   "ad_en": "Silhouette",
+   "ne_zaman": "Jest ve biçimin yüzden önemli olduğu anlar: gün batımı, geçit, anonim kalma, ikonik poz.",
+   "nasil_calisir": "Özne parlak bir zeminin önünde koyu bir şekil olarak kalır. Arka plan özneden belirgin parlaktır, özneye ışık düşmez. Kontur okunur olmalı: uzuvlar ve nesneler birbirine karışmamalı.",
+   "benzerlerden_fark": "Arka ışık pozlamaya göre siluet ya da kenar ışığı verir. Kenar ışığı cildin üzerinde ince bir parlama bırakır; siluet bırakmaz.",
+   "tuzaklar": "Model gözleri görünen bir portre ya da koyu zemine koyu bir şekil üretir. Parlak, açık bir zemin ve yüzü kapalı bir şekil yazılmalı.",
+   "istem_parcasi": "Figures reduced to clean dark shapes against a bright luminous background, readable outlines, no facial detail, limbs clearly separated.",
+   "kontrol": [
+    "Zemin özneden belirgin açık mı",
+    "Figürün konturu net ve okunur mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-sert",
+   "kategori": "isik",
+   "ad_tr": "Sert ışık",
+   "ad_en": "Hard light",
+   "ne_zaman": "Doku, gerilim ve grafik gölge istendiğinde: noir, çöl güneşi, sorgu sahnesi.",
+   "nasil_calisir": "Küçük görünür bir kaynaktan gelir ve keskin gölge kenarları ile parlak yansımalar üretir. Doku büyür; ışığın düşüşü yine de eğimli olabilir. Yaymayı kaldırıp kaynağı uzaklaştırarak elde edilir.",
+   "benzerlerden_fark": "Yumuşak ışık geniş kaynaktan gelir ve kenarları eritir. Gobo ışığı sert ışığa ihtiyaç duyar. Düşük anahtar sıklıkla sert kaynaklı olur ama bir oran terimidir.",
+   "tuzaklar": "Model bulanık kenarlı gölgeler üretir ve sert değil yüksek kontrastlı yumuşak ışık olur. Küçük uzak bir kaynak ve keskin gölge kenarı yazılmalı.",
+   "istem_parcasi": "Hard light from a small distant source, razor-sharp shadow edges across the face and wall, surface texture strongly emphasized.",
+   "kontrol": [
+    "Burun ve masa gölgelerinin kenarı keskin mi",
+    "Cilt ve yüzey dokusu belirgin mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-yumusak",
+   "kategori": "isik",
+   "ad_tr": "Yumuşak ışık",
+   "ad_en": "Soft light",
+   "ne_zaman": "Yüzü şefkatle göstermek: portre, sakin iç mekân, gündüz pencere ışığı, güzellik planı.",
+   "nasil_calisir": "Geniş bir görünür kaynaktan gelir; gölge geçişleri yavaştır ve ışık yüzü sarar. Yansımalar büyür ve sönükleşir, doku azalır. Yön kaybolmamalı, ışık bir yandan gelmeli.",
+   "benzerlerden_fark": "Sert ışık küçük kaynak ve keskin kenardır. Sekme (bounce) yumuşaklık elde etme yöntemidir. Pencere ışığı mimari gereği çoğunlukla yumuşaktır.",
+   "tuzaklar": "Model yönsüz bir düz aydınlatma ya da sert kenar üretir. Geniş bir kaynak ve tek bir yan yön yazmak gerekir.",
+   "istem_parcasi": "Soft wrapping light from one large source on one side, gradual shadow transitions, smooth luminous skin, no hard edges.",
+   "kontrol": [
+    "Gölge geçişleri yumuşak mı",
+    "Işığın bir yönü var mı, düz ve yönsüz değil mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-yan",
+   "kategori": "isik",
+   "ad_tr": "Yan ışık",
+   "ad_en": "Side lighting",
+   "ne_zaman": "İkilik ve yarım kalmışlık: yüzün yarısı bilgi, yarısı sır. Doku ve biçim vurgusu.",
+   "nasil_calisir": "Ana ışık kamera-özne çizgisine yaklaşık 90 derece yandan gelir. Biçimin yarısı ışığa, yarısı gölgeye döner. Karşı yandaki ışık söndürülür ki iki yan ışık çapraz ışığa dönmesin.",
+   "benzerlerden_fark": "Split ışığı bunun yüze uygulanan sert biçimidir. Çapraz ışık iki karşıt yan ana ışık kullanır. Rembrandt daha önden gelir ve yanak üçgeni verir.",
+   "tuzaklar": "Model fazla önden bir ışık verir ya da iki yandan kenar çizer. Tek bir yandan ışık ve karşı yanın karanlık kalması yazılmalı.",
+   "istem_parcasi": "Pure side light from ninety degrees, one half of the face bright, the other half falling into shadow, texture and contours emphasized.",
+   "kontrol": [
+    "Yüzün bir yarısı belirgin ışıklı, diğer yarısı gölgede mi",
+    "Karşı yanda ikinci bir kenar ışığı yok mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-ust",
+   "kategori": "isik",
+   "ad_tr": "Üst ışık",
+   "ad_en": "Top light",
+   "ne_zaman": "Sorgu, çaresizlik, ağırlık: tavandan ya da tek lambadan düşen doğrudan ışık.",
+   "nasil_calisir": "Kaynak özneyin tam üstündedir; alın, burun köprüsü ve omuzlar aydınlanır, göz çukurları ve çene altı gölgede kalır. Gözler karanlık, insana ait kalmalıdır.",
+   "benzerlerden_fark": "Alttan ışık tam tersi yönde gelir. Kelebek ışığı yüksek ama yüzün önündedir. Düşük anahtar çoğu zaman üst ışığı barındıran orandır.",
+   "tuzaklar": "Model göz bebeklerini LED gibi parlatır ya da burun altına kelebek gölgesi ekler. Kaynağın gerçekten tepede olduğu ve gözlerin karanlık kaldığı yazılmalı.",
+   "istem_parcasi": "A single lamp directly overhead, light landing on the brow and shoulders while the eye sockets stay dark, ordinary human eyes without any glow.",
+   "kontrol": [
+    "Göz çukurları gölgede mi",
+    "Göz bebeklerinde parlama ya da ışık yayılımı yok mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-alttan",
+   "kategori": "isik",
+   "ad_tr": "Alttan ışık",
+   "ad_en": "Underlighting",
+   "ne_zaman": "Korku, tehdit ve doğaüstü ipucu: gölgelerin yanaktan yukarı tırmandığı, doğal olmayan bir yüz.",
+   "nasil_calisir": "Kaynak çenenin altındadır ve yukarı bakar; gölgeler yanak kemiklerinde ve göz çukurlarının üstünde yükselir. Gün ışığının tersi bir modelleme verir; kaynak yüzün yanında değil altında olmalıdır.",
+   "benzerlerden_fark": "Üst ışık zıt yönde gelir. Alçak bir mum alttan ışık verebilir ama yüz hizasındaki şamdan yan ya da ön anahtardır. Pratik ışık yalnız bir kaynak türüdür.",
+   "tuzaklar": "Model gölgeleri sağ-sol bölünmüş verir, yukarı tırmanmaz. Kaynağın çene altında ve yukarı baktığı yazılmalı.",
+   "istem_parcasi": "A small lamp below the chin pointing upward, shadows rising across the cheekbones and above the eyes, the source clearly under the face.",
+   "kontrol": [
+    "Gölgeler yanaktan yukarı mı çıkıyor",
+    "Işık sağdan ya da soldan değil, aşağıdan mı geliyor"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-pratik",
+   "kategori": "isik",
+   "ad_tr": "Pratik ışık (practical)",
+   "ad_en": "Practical lighting",
+   "ne_zaman": "Işığın sahnede görünen bir kaynaktan geldiğinin hissedilmesi gerektiğinde: lamba, ekran, mum, tabela.",
+   "nasil_calisir": "Sahnedeki lamba ya da ekran gerçekten ışık verir; gerekirse içine eşleşen gizli bir ünite yerleştirilir. Yüzün parlaklığı kaynakla uyumlu olmalıdır. Karışık renk sıcaklıkları kabul edilir.",
+   "benzerlerden_fark": "Motive edilmiş ışık gizli üniteleri de kullanabilir; pratik ışık kadrajdaki kaynaktır. Mum ışığı küçük ve sıcak bir pratik türüdür. Neon pratik, renkli bir alt türdür.",
+   "tuzaklar": "Model lambayı sönük bırakıp yüzü kameradan aydınlatır. Lambanın parlak olduğu ve yüzün ondan aydınlandığı yazılmalı.",
+   "istem_parcasi": "Light that clearly comes from visible lamps and screens inside the scene, the face lit by those sources, no hidden studio lights.",
+   "kontrol": [
+    "Yüzdeki ışığın kaynağı kadrajda görünüyor mu",
+    "Lamba söner bir dekor gibi kalmamış mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-neon-pratik",
+   "kategori": "isik",
+   "ad_tr": "Neon pratik ışık",
+   "ad_en": "Neon practicals",
+   "ne_zaman": "Gece şehir, bar, siberpunk ve noir: renkli tabela özneyi gerçekten aydınlatmalı.",
+   "nasil_calisir": "Görünen neon tüp ana ışık ya da güçlü vurgudur; cilde magenta, camgöbeği gibi tüpün rengi düşer. En yakın tüp anahtar olur, ıslak zemin yansıma ekler, karışık renk yüzde kalabilir.",
+   "benzerlerden_fark": "Pratik ışık üst sınıftır. Motive edilmiş ışık gizli bir ünite ile aynı tonu verebilir. Mavi saat çoğunlukla neonla birlikte sıcak-soğuk karışımı yaratır.",
+   "tuzaklar": "Model beyaz bir ana ışık ve arkada renkli odak dışı daireler üretir; cilt nötr kalır. En yakın tüpün anahtar olduğu ve yüzde renk karışımı olduğu yazılmalı.",
+   "istem_parcasi": "Visible neon signs act as the real key light, colored light from the nearest tube falling on the face, wet pavement reflections, mixed light colors on skin.",
+   "kontrol": [
+    "Yüzdeki renk yakındaki tabeladan mı geliyor",
+    "Cilt nötr kalıp yalnız arka plan mı renkli"
+   ],
+   "renk_notu": "Burada renk sahnedeki ışık kaynağının rengidir, grade değildir. Görüntüye sonradan renk tonu basmak için 07_renk/grade.json kullanılır.",
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-pencere",
+   "kategori": "isik",
+   "ad_tr": "Pencere ışığı",
+   "ad_en": "Window light",
+   "ne_zaman": "İç mekânda doğal, resim gibi bir yan ışık: sabah odası, portre, sessiz diyalog.",
+   "nasil_calisir": "Geniş ve yönlü bir kaynak odaya düşerek zayıflar. Pencerenin bulunduğu duvar yönü parlak taraftır; ışık odaya doğru azalır. Mimari yumuşatıcıdır.",
+   "benzerlerden_fark": "Yumuşak ışık kalite terimidir, pencere ışığı bir kaynak ve yön tarifidir. Gobo/jaluzi ışığı pencerenin desenli sert hâlidir. Motive edilmiş ışık, pencere dışına gizli bir kaynak koymanın mantığıdır.",
+   "tuzaklar": "Model pencere duvarını görmeden yüzü ön yumuşak bir ışıkla aydınlatır ya da jaluzi deseni yazılmadan sert gobo üretir. Pencerenin konumu ve ışığın odada azalması yazılmalı.",
+   "istem_parcasi": "The window is the only key, large soft directional light entering from one side and falling off across the room, painterly interior daylight.",
+   "kontrol": [
+    "Parlak taraf pencere duvarında mı",
+    "Işık odanın içinde azalıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-altin-saat",
+   "kategori": "isik",
+   "ad_tr": "Altın saat",
+   "ad_en": "Golden hour",
+   "ne_zaman": "Sıcaklık, nostalji, sevgi ve ayrılık anları: gün doğumundan sonra ya da gün batımından önce.",
+   "nasil_calisir": "Güneş ufka yakındır, ışık alçak ve sıcaktır; gölgeler uzar, yüzeyler yandan aydınlanır. Gökyüzü yumuşak, anahtar yönlüdür. Güneşin konumu kadrajda belli olmalıdır.",
+   "benzerlerden_fark": "Mavi saatte güneş ufkun altındadır ve doğrudan güneş ışığı yoktur. Mevcut ışık bir yöntemdir, altın saat belirli bir mevcut ışık koşuludur.",
+   "tuzaklar": "Model yüksek güneş ya da turuncu bir filtre üretir; uzun gölge çıkmaz. Alçak güneş, sıcak anahtar ve uzun gölge birlikte yazılmalı. Turuncu renk tonu grade katmanında verilir.",
+   "istem_parcasi": "Low sun near the horizon, warm directional light from the side, long soft shadows stretching across the ground, glowing edges on figures.",
+   "kontrol": [
+    "Gölgeler uzun mu",
+    "Işık alçak ve yandan mı geliyor"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-mavi-saat",
+   "kategori": "isik",
+   "ad_tr": "Mavi saat",
+   "ad_en": "Blue hour",
+   "ne_zaman": "Gün batımı sonrası ya da şafak öncesi sakin ve hüzünlü anlar: bekleyiş, şehir ışıklarının yandığı sahneler.",
+   "nasil_calisir": "Güneş ufkun altındadır ama gökyüzü hâlâ parlar; geniş ve soğuk bir ışık kaynağı olarak sarar. Doğrudan güneş ve uzun gölge yoktur. Sokak ışıkları ve pencereler sıcak noktalar olarak yanmaya başlar.",
+   "benzerlerden_fark": "Altın saat alçak ve sıcak güneş ışığıdır. Gece çekimi gökyüzünün de siyah kaldığı durumdur. Neon pratikler mavi saatte sıkça sıcak-soğuk karışımı verir.",
+   "tuzaklar": "Model altın saatin uzun sıcak gölgelerini ya da tamamen siyah bir gökyüzü verir. Güneşin olmadığı, gökyüzünün hâlâ aydınlık olduğu yazılmalı.",
+   "istem_parcasi": "Twilight after sunset, the sky still glowing softly, cool wraparound ambient light, no direct sun, a few warm lamps beginning to glow in windows.",
+   "kontrol": [
+    "Doğrudan güneş gölgesi yok mu",
+    "Gökyüzü hâlâ aydınlık ve pratik ışıklar yanıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-hacimsel",
+   "kategori": "isik",
+   "ad_tr": "Hacimsel ışık (huzme)",
+   "ad_en": "Volumetric light",
+   "ne_zaman": "Işığın kendisini göstermek: katedral, orman, tozlu depo, duman. Mekâna ağırlık ve gizem verir.",
+   "nasil_calisir": "Işık sis, toz ya da dumandan geçerek görünür bir huzme oluşturur; hava da fotoğraflanır. Gerçek bir arka ya da yüksek kaynak ve saçıcı bir ortam gerekir. Huzmeler kaynağa ve gövdelere uyar.",
+   "benzerlerden_fark": "Arka ışık yönü verir, hacimsel ışık ise ortamı ortaya çıkarır. Atmosferik pus ortamdır. Benekli ışık yüzeye desen atar, hacimsel ışık havaya.",
+   "tuzaklar": "Model lambayı yok sayan çizgiler ya da hava olmadan yapıştırılmış huzme çizer. Bir kaynak ve ortamda toz ya da pus birlikte yazılmalı.",
+   "istem_parcasi": "Visible beams of light cutting through dusty haze from a high window, particles floating inside the shaft, the figure interrupting the beam.",
+   "kontrol": [
+    "Huzmeler bir kaynağa bağlı mı",
+    "Havada toz ya da pus var mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-motive",
+   "kategori": "isik",
+   "ad_tr": "Motive edilmiş ışık",
+   "ad_en": "Motivated lighting",
+   "ne_zaman": "Sahnede ışığın nereden geldiğinin kabul edilebilir olması gereken her yerde: varsayılan gerçekçi ışık mantığı.",
+   "nasil_calisir": "Işığın yönü ve karakteri hikâyedeki görünür ya da makul bir kaynağa (pencere, lamba, gökyüzü) bağlanır. Gizli üniteler olabilir ama gösterilen kaynakla uyumludur.",
+   "benzerlerden_fark": "Pratik ışık kadrajdaki görünür kaynaktır. Mevcut ışık hiçbir ünite eklemez. Doğalcı ortam ışığı işlenmemiş bir görüntüyü hedefler.",
+   "tuzaklar": "Model duvarda pencere olmayan bir yerden anahtar ışık verir. Işığın hikâyedeki kaynağını adıyla yazmak gerekir.",
+   "istem_parcasi": "The light on the face has a clear story source, the window or the lamp in the frame, and its direction and strength agree with it.",
+   "kontrol": [
+    "Yüzdeki ışığın kaynağı sahnede var mı",
+    "Yön ve parlaklık kaynakla çelişmiyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-mum",
+   "kategori": "isik",
+   "ad_tr": "Mum ışığı",
+   "ad_en": "Candlelight",
+   "ne_zaman": "Dönem iç mekânı, samimi ve gizli sahneler: akşam yemeği, itiraf, bulmaca, doğaüstü anlar.",
+   "nasil_calisir": "Küçük sıcak bir alev kaynağı; ışık çok hızlı zayıflar. Aleve yakın yüz parlar, bir iki metre uzağı karanlığa gider. Alev titreşir. Yüz yüksekliğindeki bir şamdan alttan değil yan ya da ön ışıktır.",
+   "benzerlerden_fark": "Pratik ışık üst sınıftır, mum onun küçük alev altkümesidir. Alttan ışık yön terimidir; mum alçaksa alttan ışık verebilir.",
+   "tuzaklar": "Model her yeri eşit parlatır ya da tek büyük turuncu bir yıkama verir. Hızlı zayıflama ve alevin çevresinde küçük bir ışık alanı yazılmalı.",
+   "istem_parcasi": "Lit only by a few candle flames on the table, faces glow near the flames and fall into darkness a short distance away, gently flickering light.",
+   "kontrol": [
+    "Alevden uzaklaştıkça ışık hızla azalıyor mu",
+    "Sahnenin her yeri eşit aydınlık değil mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-split",
+   "kategori": "isik",
+   "ad_tr": "Split ışığı (bölünmüş yüz)",
+   "ad_en": "Split lighting",
+   "ne_zaman": "İkili doğa, çelişki ve ahlaki bölünme: kötü adam, gizli kimlik, iç çatışma.",
+   "nasil_calisir": "Ana ışık burna yaklaşık 90 derecede durur ve yüzün tam ortasından dikey bir kesim oluşur. Rembrandt üçgeni ya da loop gölgesi yoktur. Dolgu ışığı söndürülür.",
+   "benzerlerden_fark": "Yan ışık daha geniş bir yöndür ve beden ya da oda için de geçerlidir. Rembrandt yanak üçgenini korur. Kelebek ışığı ortadadır.",
+   "tuzaklar": "Model gölgeli yanakta ışık cebi bırakır ya da burun üzerinden yumuşak bir geçiş yapar. Yarısı aydınlık yarısı karanlık ve ortada dikey sert bir çizgi yazılmalı.",
+   "istem_parcasi": "Light from exactly one side so the face divides cleanly in two, one half lit, the other half in darkness, a hard vertical line down the center.",
+   "kontrol": [
+    "Yüz ortadan net bir çizgiyle ikiye ayrılıyor mu",
+    "Karanlık yanakta ışık cebi yok mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "isik-gobo",
+   "kategori": "isik",
+   "ad_tr": "Gobo ışığı (desenli)",
+   "ad_en": "Gobo lighting",
+   "ne_zaman": "Odanın özneye bir şey yazması: jaluzi, parmaklık, dallar. Hapis, gözetim ya da kasvetli bir ortam.",
+   "nasil_calisir": "Işık ışınına bir desen ya da nesne (gobo, cucoloris) konur; yüz, beden ve duvar üzerinde grafik gölgeler oluşur. Sert bir kaynak gerekir, yoksa desen erir.",
+   "benzerlerden_fark": "Benekli ışık düzensiz ve doğaldır. Pencere ışığı jaluziden geçerse motive edilmiş bir gobo olur. Split ışığı desensiz yarım kesimdir.",
+   "tuzaklar": "Model bulanık lekeler ya da desensiz yumuşak sarma üretir. Sert kaynak ve gerçek jaluzi ya da parmaklık yazılmalı.",
+   "istem_parcasi": "Hard light through venetian blinds throwing sharp parallel bars of shadow across the face and the wall behind.",
+   "kontrol": [
+    "Gölge deseni net kenarlı mı",
+    "Desen duvar ve yüz üzerinde tutarlı sürüyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-film-noir",
+   "kategori": "tur",
+   "ad_tr": "Film noir",
+   "ad_en": "Film noir",
+   "ne_zaman": "Suçluluk, ihanet ve kader sahneleri: gece sokağı, sorgu odası, dedektif ve femme fatale gerilimi.",
+   "nasil_calisir": "Sert tek anahtar ışık, jaluzi ya da sokak lambası gobo'su, bir yanak gerçekten siyaha gider. Islak zemin ışığı gümüş gibi geri verir. Kamera çoğunlukla alçaktan bakar; kadrajlar kapı, parmaklık ve gölge ile bölünür.",
+   "benzerlerden_fark": "Neo-noir aynı sert ışığı renkli neon ve sodyum ışıklarıyla verir. Düşük anahtar yalnızca bir kontrast oranıdır; noir tek yönlü sert ışık, ıslak zemin ve suçluluk blokajı ister.",
+   "tuzaklar": "Model gölgeyi doldurur, yer kuru kalır, duvarda jaluzi izi olmaz. Siyah-beyaz görünüm renk katmanında (07_renk) verilir; istemde renk söylenmez, ışık yönü ve ıslak zemin yazılır.",
+   "istem_parcasi": "Hard single key light through venetian blinds, one cheek falling into true shadow, wet pavement reflecting streetlamps, low camera and doorframes cutting the composition.",
+   "kontrol": [
+    "Işık tek yönlü ve sert mi, gölge dolmamış mı",
+    "Zemin ıslak ve yansıtıcı mı"
+   ],
+   "renk_notu": "Siyah-beyaz ya da gümüş ton, grade katmanında ayrı bir ön ayar olarak verilir; kaynak kare renkli ve nötr kalır.",
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-neo-noir",
+   "kategori": "tur",
+   "ad_tr": "Neo-noir",
+   "ad_en": "Neo-noir",
+   "ne_zaman": "Noir blokajını modern, renkli bir şehir gecesine taşımak: suç, yalnızlık, ahlaki gri bölge.",
+   "nasil_calisir": "Sert anahtar ışık ve tek kalan karakter kalır; gümüş yerine sodyum buharı, neon tabela ve tungsten ışıklar ıslak zemini ve cildi boyar. Kamera yine kişiyi izler, mekân yine gölgeli bir labirenttir.",
+   "benzerlerden_fark": "Klasik noir ışığı ve ıslak zemini siyah-beyaz dönemin biçimiyle verir. Teknoloji noir (tech noir) ekranları ve şirket mimarisini ekler.",
+   "tuzaklar": "Model gece sahnesini eşit ve doldurulmuş verir ya da tek bir motive edilmiş kaynak olmadan renk uygular. Yüzü boyayan görünür bir neon ya da tabela yazılmalı.",
+   "istem_parcasi": "Night city street with hard key light from a visible neon sign tinting one side of the face, wet asphalt reflections, a lone figure in deep shadow.",
+   "kontrol": [
+    "Yüzdeki renk görünür bir kaynaktan mı geliyor",
+    "Gölge hâlâ sert ve doldurulmamış mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-giallo",
+   "kategori": "tur",
+   "ad_tr": "Giallo",
+   "ad_en": "Giallo",
+   "ne_zaman": "Şık ve tekinsiz İtalyan gerilimi: moda iç mekânları, stilize cinayet, yoğun renkli ışık.",
+   "nasil_calisir": "Renkli jelatinli pencere ve cam üzerinden gelen yoğun renkli ışık, pahalı dekorlu iç mekânlar ve tehdite doğru dolly yerine zoom kullanan kamera. Güzellik tehdidin parçasıdır; eldivenli bir el gibi sembolik ayrıntılar öne çıkar.",
+   "benzerlerden_fark": "Noir siyah-beyaz geleneğe ve suçluluğa bağlıdır. Yoğun renk doygunluğu (hyper-saturation) giallo'nun kendisi değil, onun ışık aracıdır.",
+   "tuzaklar": "Model yalnızca yüksek doygunluk ya da turkuaz-turuncu bir ton uygular; tehdit ekseni ve zoom olmaz. Jelatinli pencere ışığı ve yavaş zoom ile kamera tehdidi yazılmalı.",
+   "istem_parcasi": "Elegant stylized thriller interior, intensely colored light from gelled windows spilling across a fashionable room, a slow zoom toward a gloved hand.",
+   "kontrol": [
+    "Işık renkli jelatinli bir kaynaktan mı geliyor",
+    "Kamera tehdide zoom ile mi yaklaşıyor"
+   ],
+   "renk_notu": "Doygunluk ve ton yükseltme grade katmanında verilir; burada yalnız ışığın kaynağı (jelatinli pencere) tarif edilir.",
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-alman-ekspresyonizmi",
+   "kategori": "tur",
+   "ad_tr": "Alman ekspresyonizmi",
+   "ad_en": "German Expressionism",
+   "ne_zaman": "Zihnin ve çılgınlığın mekâna dönüşmesi: kâbus, canavar, çarpık şehir, psikolojik korku.",
+   "nasil_calisir": "Dekor bir zihin gibi kurulur: zorlama perspektifli koridorlar, boyalı gölgeler, sert ve çizgisel ışık. Kamera çoğunlukla sabit ve hafif eğik durur; doğal mimari yerine açılı, çarpık biçimler kullanılır.",
+   "benzerlerden_fark": "Noir ıslak şehir gecesidir, ekspresyonizm ise çarpıtılmış mimaridir. Tek başına yatık kadraj (Dutch angle) sıradan bir odayı ekspresyonist yapmaz.",
+   "tuzaklar": "Model dik kare mimari üzerine yalnız kontrast ekler. Duvarların, kapıların ve gölgenin eğik ve zorlanmış çizildiği açıkça yazılmalı.",
+   "istem_parcasi": "Distorted set with forced perspective, crooked doorways and sharply angled walls, painted-looking hard shadows, a locked slightly tilted camera.",
+   "kontrol": [
+    "Mimari gerçekten çarpık mı, yalnız kontrast mı artmış",
+    "Gölgeler sert ve çizgisel mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-fransiz-yeni-dalga",
+   "kategori": "tur",
+   "ad_tr": "Fransız Yeni Dalga",
+   "ad_en": "French New Wave",
+   "ne_zaman": "Özgür, canlı, sokakta çekilmiş hissi: kafe, kaldırım, konuşan genç karakterler, kurgu atlamaları.",
+   "nasil_calisir": "Gerçek mekânlarda doğal ve mevcut ışık, elde kamera ve yürüyen karakterler. Kurgu pürüzleri kapatmaz, atlamayı bilerek kullanır. Kamera gündelik hayatın içine girer.",
+   "benzerlerden_fark": "Sinema doğruluğu (cinéma vérité) belgesel iddiası taşır. Found footage bir kayıt nesnesidir. Yeni Dalga kurgu olarak kalır ve lokasyonda çekilir.",
+   "tuzaklar": "Model belgesel zaman damgası, korku sarsıntısı ya da parlak üç noktalı ışık üretir. Kurgu, gerçek mekân, elde ve doğal ışık yazılmalı.",
+   "istem_parcasi": "Fiction shot on a real street with available daylight, a handheld camera following two young people walking and talking, casual loose framing.",
+   "kontrol": [
+    "Mekân gerçek bir sokak ya da kafe mi",
+    "Işık doğal ve parlatılmamış mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-italyan-neorealizm",
+   "kategori": "tur",
+   "ad_tr": "İtalyan neorealizmi",
+   "ad_en": "Italian neorealism",
+   "ne_zaman": "Sıradan insanın gündelik mücadelesi: iş, sokak, aile, yoksulluk. Süssüz ve insancıl anlatı.",
+   "nasil_calisir": "Gerçek sokaklar ve işler, doğal ışık, profesyonel olmayan yüzler. Kamera karakteri uzaktan izler, kadraj gösterişsizdir. Duygu dekordan değil insandan gelir.",
+   "benzerlerden_fark": "Yeni Dalga stilize bir özgürlüktür; neorealizm gerçekçi toplumsal gözlemdir. Belgesel bakış iddiasız bir sadelik taşır.",
+   "tuzaklar": "Model ışıklı ve cilalı stüdyo yüzleri üretir. Gerçek sokak, çalışan insan, doğal ışık ve süssüz kadraj yazılmalı.",
+   "istem_parcasi": "Ordinary people at work on a real street in plain daylight, unglamorous natural faces, a modest observing camera at a respectful distance.",
+   "kontrol": [
+    "Işık doğal ve parlatılmamış mı",
+    "Yüzler ve mekân gündelik mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-spagetti-western",
+   "kategori": "tur",
+   "ad_tr": "Spagetti western",
+   "ad_en": "Spaghetti western",
+   "ne_zaman": "Düello, kısa ve gergin bekleyiş, tozlu sınır kasabası, mitolojik silahşorlar.",
+   "nasil_calisir": "Sert gün ışığı tek anahtardır; tozlu, kuru manzara. Kamera geniş bir meydandan bir gözün çok yakın planına sert bir kesmeyle geçer. Dolgu ışığı yok, yüzler terli ve çatlak.",
+   "benzerlerden_fark": "Pürüzsüz macera westerni cilalı ve atlar kenar ışığıyla parlar. Wuxia ise sis ve tel destekli hafif hareketle manzarayı kullanır.",
+   "tuzaklar": "Model dolgulu yüzler, turkuaz-turuncu ton ve göz çok yakın planı olmadan üretir. Dolgunun kapalı, gökyüzünün sert ve bir göz çok yakın planının yazılması gerekir.",
+   "istem_parcasi": "Dusty frontier town under harsh midday sun, no fill on the cracked sweating faces, a wide plaza cutting to an extreme close view of squinting eyes.",
+   "kontrol": [
+    "Yüzde dolgu ışığı yok mu",
+    "Geniş plandan gözlere sert bir geçiş var mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-wuxia",
+   "kategori": "tur",
+   "ad_tr": "Wuxia",
+   "ad_en": "Wuxia",
+   "ne_zaman": "Şövalyelik, onur ve ağırlıksız dövüş: bambu ormanı, çöl, çatı üstü, süzülen kumaş.",
+   "nasil_calisir": "Sisli bambu ya da çöl ipeği gibi manzaraya yerleşen geniş planlar; tel destekli yollar ağırlıksız okunur. Kamera dövüşçülerin yüzüne girmez, geri durur. Kumaş ve rüzgâr hareketin parçasıdır.",
+   "benzerlerden_fark": "Gerçekçi dövüş filmi ter, toz ve yumruk ister. Spagetti western öğle düellosudur. Wuxia hafiflik, sis ve manzara kavgasıdır.",
+   "tuzaklar": "Model kavgayı yakın ve tozlu çekim yapar; sis ve tel hareketi olmaz. Geniş çekim, sis ve havada süzülen yollar yazılmalı.",
+   "istem_parcasi": "Two swordsmen in flowing robes glide across the tops of bamboo in drifting mist, wide shot, weightless leaps, fabric trailing behind them.",
+   "kontrol": [
+    "Hareketler ağırlıksız okunuyor mu",
+    "Sis ve geniş mekân var mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-kozmik-korku",
+   "kategori": "tur",
+   "ad_tr": "Kozmik korku",
+   "ad_en": "Cosmic horror",
+   "ne_zaman": "İnsanın önemsizliğinden doğan dehşet: antik varlıklar, ölçeksiz mekân, anlaşılmaz yapı.",
+   "nasil_calisir": "Çok geniş planlar, hafif yanlış geometri (bir kaçış noktası kırılır), yüzlerde alttan ışık. İnsan küçülür; asıl tehdit görünmez ya da ölçeksiz bir biçimdir. Aydınlık bir şeyi açığa çıkarır.",
+   "benzerlerden_fark": "Slasher'da insan düşman kadrajı doldurur. Güney gotiği nemli ve yöreseldir. Genel sis dehşet değildir.",
+   "tuzaklar": "Model bir insan canavarı kadrajın merkezine koyar. Kişinin küçük kaldığı ve geometrinin hafifçe bozulduğu yazılmalı.",
+   "istem_parcasi": "Tiny human figures at the edge of an enormous impossible structure, slightly wrong geometry, a vanishing point that does not agree, cold light from below.",
+   "kontrol": [
+    "İnsan ölçek karşısında küçük mü",
+    "Geometri hafifçe yanlış ve tedirgin edici mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-guney-gotigi",
+   "kategori": "tur",
+   "ad_tr": "Güney gotiği",
+   "ad_en": "Southern Gothic",
+   "ne_zaman": "Nemli, çürüyen, sırlarla dolu Amerikan Güneyi: veranda, bataklık, aile laneti.",
+   "nasil_calisir": "Hastalıklı bir öğleden sonra ışığı, Spanish moss'tan düşen benekli gölgeler, veranda tungsten lambası ve nemli hava. Soyulan boya, çürüyen ahşap. Mekân neredeyse nefes alır.",
+   "benzerlerden_fark": "Noir ıslak şehir gümüşüdür. Kuzeyli gotik kale ve soğuk sistir. Güney gotiği sıcak, ağır ve nemlidir.",
+   "tuzaklar": "Model soğuk bir gece tonu ya da genel sis üretir; nem ve yosun deseni olmaz. Nem, soyulan yüzey ve benekli ışık yazılmalı.",
+   "istem_parcasi": "Decaying wooden porch in humid late-afternoon light, dappled shadows from hanging moss, peeling paint, heavy hazy air, a single warm porch lamp.",
+   "kontrol": [
+    "Hava ağır ve nemli mi",
+    "Benekli yosun gölgeleri ve çürüyen yüzeyler var mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-belgesel",
+   "kategori": "tur",
+   "ad_tr": "Belgesel görünümü",
+   "ad_en": "Documentary look",
+   "ne_zaman": "Gerçeklik ve gözlem hissi: röportaj, saha, gündelik hayat, kurgu belgesel (mockumentary) şakası.",
+   "nasil_calisir": "Süssüz kostüm, karışık renk sıcaklığında mevcut ışık, bir ekip tarzı seçilir (tek kameralı ya da röportaj ve arşiv). Kamera bazen zoom ile konuyu arar. Kurgu kayıt tutar gibi davranır.",
+   "benzerlerden_fark": "Found footage bir cihazın kaydıdır. Sinema doğruluğunda kameranın varlığı olayı tetikler. Cilalı röportaj stüdyo ışığıdır.",
+   "tuzaklar": "Model zaman damgası ya da Hollywood saç ışığı ekler. Bir ekip tarzı, düz ışık ve süssüz kadrajın yazılması gerekir.",
+   "istem_parcasi": "Observational documentary look, unstyled wardrobe, mixed practical and window light, a small crew camera slightly searching for the subject.",
+   "kontrol": [
+    "Işık karışık ve süssüz mü",
+    "Saç ışığı ya da stüdyo parlaması yok mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-sinema-dogrulugu",
+   "kategori": "tur",
+   "ad_tr": "Sinema doğruluğu (cinéma vérité)",
+   "ad_en": "Cinéma vérité",
+   "ne_zaman": "Kameranın odada olduğunu kabul eden, gerçek ve rahatsız edici yakınlık: tartışma, saha, sokak.",
+   "nasil_calisir": "Mevcut ışık, zoom ile konuyu bulma, çekim yapanın varlığı olayı tetikler. Çirkin ve süssüz kadrajlar, karışık sıcaklıklar. Kamera saklanmaz.",
+   "benzerlerden_fark": "Found footage bir cihaz hikâyesidir ve panik taşır. Cilalı belgesel temiz arka ışıkla röportaj çeker. Vérité düz ışık ister.",
+   "tuzaklar": "Model üç noktalı ışık ya da kenar ışığı ekler. Işığı söndürüp mevcut ışığı ve zoom ile arayan kamerayı yazmak gerekir.",
+   "istem_parcasi": "Camera present in the room with available light only, a zoom finding faces mid-argument, unpolished framing, mixed color light from lamps and windows.",
+   "kontrol": [
+    "Işık yalnız mevcut kaynaklardan mı",
+    "Kamera odada varmış gibi mi davranıyor"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-bulunmus-goruntu",
+   "kategori": "tur",
+   "ad_tr": "Bulunmuş görüntü (found footage)",
+   "ad_en": "Found footage",
+   "ne_zaman": "Kaydı hikâyenin içinden birinin çekmiş olması: korku, kayıp, kayıt cihazı bulmak.",
+   "nasil_calisir": "Kamera bir hikâye nesnesidir: bir operatör, bir cihaz ve o cihazla çekilebilecek planlar. Planlar mükemmel olmaz; görüntü sınırlı ve karakter için çekilebilir olmalıdır.",
+   "benzerlerden_fark": "Elde kamera sarsıntısı yalnız bir hareket türüdür. Stilize çirkinlik operatörsüz de olabilir. Found footage cihazı ve operatörü şart koşar.",
+   "tuzaklar": "Model vinç çekimi ya da karakterin çekemeyeceği mükemmel bir yakın plan üretir. Tek operatör ve cihazın görebileceği kadrajlar yazılmalı.",
+   "istem_parcasi": "Footage that a character inside the story could plausibly have recorded, one operator, a handheld device, limited framing, nothing a camera operator could not reach.",
+   "kontrol": [
+    "Tüm planlar tek bir kişinin çekebileceği türden mi",
+    "Vinç ya da kusursuz kadraj yok mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-teknoloji-noir",
+   "kategori": "tur",
+   "ad_tr": "Teknoloji noir (cyber-noir)",
+   "ad_en": "Tech noir",
+   "ne_zaman": "Noir blokajını bilimkurgu dekoruyla birleştirmek: ekranlar, LED, şirket kuleleri, suçlu bir gelecek.",
+   "nasil_calisir": "Sert anahtar ışık, yağmur ve suçlu blokaj; üstüne ekran, LED ve kurumsal mimari. Işık kaynağı çoğunlukla bir ekran ya da hologramdır. Zemin ıslaktır, şehir yukarıdan dikilir.",
+   "benzerlerden_fark": "Neo-noir çağdaş bir suç gecesidir. Distopya sistemi kötü adam yapar ve parlak olmaz. Teknoloji noir soruşturma geometrisini ve ekranı ışık kaynağı olarak korur.",
+   "tuzaklar": "Model gri bir mega şehir ya da gün ışığı sisi üretir. Ekran kaynaklı ışık, ıslak zemin ve soruşturma kurgusu yazılmalı.",
+   "istem_parcasi": "Rain-slick megacity alley, hard light from glowing screens and holograms falling on a detective's face, corporate towers above, guilty shadow geometry.",
+   "kontrol": [
+    "Yüzü aydınlatan bir ekran ya da hologram var mı",
+    "Zemin ıslak ve yansıtıcı mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-distopya",
+   "kategori": "tur",
+   "ad_tr": "Distopya",
+   "ad_en": "Dystopian look",
+   "ne_zaman": "Sistemin kötü adam olduğu dünyalar: bürokrasi, kirlilik, gözetim, eskimiş gelecek.",
+   "nasil_calisir": "Kullanılmış mimari, pus, rütbe ve tabela ölçeği. Gelecek parlak değildir; bürokratik, kirli ya da boğucudur. Dekor yıpranmış ve işlevsel görünür.",
+   "benzerlerden_fark": "Teknoloji noir soruşturma ve neon yağmurdur. Blockbuster gloss posterlik temiz bir gelecektir. Distopya sistemin kendisidir.",
+   "tuzaklar": "Model temiz bir poster geleceği ya da kenar ışıklı gökyüzü üretir. Yüzeylerin kirli ve tabelaların resmî olduğu yazılmalı.",
+   "istem_parcasi": "Worn concrete civic architecture under polluted haze, oversized official signage and uniformed crowds, dirty surfaces, a bureaucratic future that is not shiny.",
+   "kontrol": [
+    "Yüzeyler kirli ve yıpranmış mı",
+    "Resmî tabela ve rütbe öğeleri var mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-buyulu-gerceklik",
+   "kategori": "tur",
+   "ad_tr": "Büyülü gerçekçilik",
+   "ad_en": "Magical realism",
+   "ne_zaman": "Olağanüstü bir olay sıradan bir dünyada normalmiş gibi anlatıldığında: uçan çarşaf, yağan çiçek.",
+   "nasil_calisir": "Aynı pencere ışığı, aynı lens yüksekliği ve kamera kayıtsızlığı; imkânsız olay hava durumu gibi sahnelenir. Işık ya da kamera dili o anda değişmez.",
+   "benzerlerden_fark": "Rüya estetiği (dreamcore) sıra dışı bir ortam kurar. Büyülü gerçeklik gündelik görünümü korur. Parlak mucize efekti olmaz.",
+   "tuzaklar": "Model imkânsız anda ışığı dramatikleştirir ve hacimsel ışık ekler. Aynı ana ışık ve sıradan kamera dili yazılmalı.",
+   "istem_parcasi": "An ordinary kitchen in plain window light where one impossible thing happens quietly, the camera treating it as normal, same light before and after.",
+   "kontrol": [
+    "İmkânsız anda ışık ve kamera değişmiyor mu",
+    "Ortam gündelik ve inandırıcı mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-blockbuster",
+   "kategori": "tur",
+   "ad_tr": "Blockbuster parlaklığı",
+   "ad_en": "Blockbuster gloss",
+   "ne_zaman": "Poster okunurluğu isteyen büyük prodüksiyon sahneleri: kahraman girişi, mega aksiyon, tanıtım afişi.",
+   "nasil_calisir": "Yüksek kontrast, temiz gökyüzü ya da tasarlanmış hava, saç ve omuzda kahramanca kenar ışığı, hacimsel huzmeler. Kadraj bir afişe dönüşebilecek kadar okunur.",
+   "benzerlerden_fark": "Arthouse sakin ve boş bir kadraja izin verir. Distopya yıpranmış, parlaklık kaçınan bir tondur.",
+   "tuzaklar": "Model kenar ışığı olmayan, kazara bozulmuş gökyüzü ve afişe dönüşmeyen bir kadraj verir. Kenar ışığı ve temiz gökyüzü yazılmalı. Turkuaz-turuncu ton grade katmanına bırakılır.",
+   "istem_parcasi": "Heroic hero frame with a bright rim light on hair and shoulders, volumetric shafts through designed smoke, clear dramatic sky, a composition readable as a poster.",
+   "kontrol": [
+    "Saç ve omuzda kenar ışığı var mı",
+    "Kadraj tek bakışta okunuyor mu"
+   ],
+   "renk_notu": "Turkuaz ve turuncu ayrışma gibi ton ayarları grade katmanında verilir; kaynak kare nötr kalır.",
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-sanat-sinemasi",
+   "kategori": "tur",
+   "ad_tr": "Sanat sineması (arthouse)",
+   "ad_en": "Arthouse look",
+   "ne_zaman": "Düşünmeye alan bırakan sakin sahneler: bekleyiş, sessizlik, tek kadrajda uzun süre.",
+   "nasil_calisir": "Sabit kamera, alışılmadık baş boşluğu, doğal ya da pencere ışığı ve boş kalabilen bir kadraj. Süre kadrajın içinde hissedilir. Kamera bir şeyi göstermez, bakmaya bırakır.",
+   "benzerlerden_fark": "Blockbuster poster okunurluğu ister. Fotoğraf portresi poz verilmiş bir baskıdır. Sanat sinemasında kadraj yaşar.",
+   "tuzaklar": "Model saç ışığı ve ortalanmış güzellik verir, boşluk bırakmaz. Sabit kamera, yüksek baş boşluğu ve pencere ışığı yazılmalı.",
+   "istem_parcasi": "Locked-off static frame with natural window light, the figure small and off to one side, generous empty headroom, a quiet space that holds time.",
+   "kontrol": [
+    "Kamera sabit mi",
+    "Kadrajda sessiz bir boşluk var mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "tur-yavas-sinema",
+   "kategori": "tur",
+   "ad_tr": "Yavaş sinema",
+   "ad_en": "Slow cinema",
+   "ne_zaman": "Zamanın akışını hissettiren sahneler: uzun planlar, az diyalog, gündelik hareket, bekleyiş.",
+   "nasil_calisir": "Çok uzun, çoğu kez sabit planlar; olay az, süre çok. Kamera hareketi seyrek ve yavaştır. Karakter ve ortam birlikte nefes alır.",
+   "benzerlerden_fark": "Sanat sineması bir üsluptur; yavaş sinema süreyi en önemli öğe yapar. Uzun plan (long take) tekniktir.",
+   "tuzaklar": "Model hızlı kesme ve dramatik kamera hareketi ekler. Tek, sabit ve uzun bir plan, az olay yazılmalı.",
+   "istem_parcasi": "One long unbroken static take of a person slowly crossing an empty room, almost no event, ordinary movement given time and silence.",
+   "kontrol": [
+    "Kamera ve kurgu yavaş mı, sabit mi",
+    "Olay az, hareket sakin mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "komp-ucte-bir",
+   "kategori": "kompozisyon",
+   "ad_tr": "Üçte bir kuralı",
+   "ad_en": "Rule of thirds",
+   "ne_zaman": "Dengeli ama ölü ortada olmayan, doğal bir kadraj: portre, manzara, diyalog.",
+   "nasil_calisir": "Kadraj dokuz eşit hücreye bölünür; önemli kütleler çizgilerin ya da dört kesişim noktasının üzerine konur. Ufuk üstteki ya da alttaki çizgiye oturur; bakış yönünde boşluk bırakılır.",
+   "benzerlerden_fark": "Ortalanmış kompozisyon özneyi merkezi eksene koyar. Altın oran merkeze daha yakın bir yoğunluk kullanır. Bakış boşluğu yön ile ilgilidir.",
+   "tuzaklar": "Model yüzü tam ortaya koyar ve iki yanı eşit bırakır. Gözlerin bir kesişim noktasında olduğu ve bakış yönünde boşluk kaldığı yazılmalı.",
+   "istem_parcasi": "Subject placed off-center on a vertical third with the eyes near an intersection, the horizon resting on one horizontal third, open space in the look direction.",
+   "kontrol": [
+    "Yüz ya da ana kütle merkezde değil mi",
+    "Ufuk bir üçte bir çizgisine oturmuş mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "komp-ortalanmis",
+   "kategori": "kompozisyon",
+   "ad_tr": "Ortalanmış kompozisyon",
+   "ad_en": "Centered composition",
+   "ne_zaman": "Resmî, ritüel ya da otoriter bir his: portre, mimari sahne, sıra dışı bir ciddiyet.",
+   "nasil_calisir": "Ana özne merkezi dikey eksende durur, çevre bu eksene göre düzenlenir. Duvarlar, mobilya ve ışık eksene saygılı olursa kadraj bir tablo gibi okunur.",
+   "benzerlerden_fark": "Simetri ayrıca iki yarının birbirini yanıtlamasını ister. Üçte bir kuralı özneyi kenara kaydırır. Merkezî çerçeve bunun daha katı hâlidir.",
+   "tuzaklar": "Model ortada bir kafa ve bir yanda bitki, öbür yanda kapı bırakır. Kamerayı düzleştirip iki yanı eşleştirmek gerekir.",
+   "istem_parcasi": "Subject exactly on the central vertical axis facing the camera, the room arranged evenly on both sides, a formal frontal portrait composition.",
+   "kontrol": [
+    "Özne tam merkezde mi",
+    "Sol ve sağ kütleler dengeli mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "komp-simetri",
+   "kategori": "kompozisyon",
+   "ad_tr": "Simetri",
+   "ad_en": "Symmetry",
+   "ne_zaman": "Tasarlanmış, kontrollü ya da büyülenmiş bir dünya hissi: otel koridoru, tören, kusursuz mimari.",
+   "nasil_calisir": "Kütleler bir eksen etrafında dengelenir; sol sağı yanıtlar. Kamera mimari eksene oturur. Simetri çoğunlukla mizahı ve ürkütücülüğü birlikte taşır.",
+   "benzerlerden_fark": "Ortalanmış kompozisyon tek özneyi ortalar; simetri iki yarıyı eşler. Tek noktalı perspektif aynı eksende kaçan çizgilerdir.",
+   "tuzaklar": "Model ortalanmış bir aktör ve eşleşmeyen oda üretir. Kameranın mimari eksene geçmesi ve iki tarafın aynalanması yazılmalı.",
+   "istem_parcasi": "Perfectly symmetrical frame, the left and right halves mirroring each other around a central axis, the figure centered inside a symmetrical corridor.",
+   "kontrol": [
+    "Sol ve sağ yarı aynalanıyor mu",
+    "Kamera mimari ekseninde mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "komp-yonlendirici-cizgiler",
+   "kategori": "kompozisyon",
+   "ad_tr": "Yönlendirici çizgiler",
+   "ad_en": "Leading lines",
+   "ne_zaman": "Gözü bir özneye ya da derinliğe götürmek: yol, ray, koridor, gölge, jest.",
+   "nasil_calisir": "Kenarlar, raylar ve gölgeler gözü özneye doğru yönlendirir. Çizgiler gerçekten özneye varmalıdır; süs olarak yerleştirilmiş çizgiler işe yaramaz.",
+   "benzerlerden_fark": "Tek noktalı perspektif çizgilerin bir noktada birleşmesidir. Diyagonal kompozisyon enerji ve dengesizlik için çizgi kullanır.",
+   "tuzaklar": "Model ortada bir yüz ve hiçbir yere işaret etmeyen duvarlar üretir. Kamerayı bir kenar özneye değecek şekilde yerleştirmek ve çizginin hedefini yazmak gerekir.",
+   "istem_parcasi": "Converging rails and corridor edges lead the eye straight to the small figure at the end, every line in the frame pointing toward the subject.",
+   "kontrol": [
+    "Çizgiler gerçekten özneye varıyor mu",
+    "Kaçış noktası özneyle ilişkili mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "komp-kadraj-icinde-kadraj",
+   "kategori": "kompozisyon",
+   "ad_tr": "Kadraj içinde kadraj",
+   "ad_en": "Frame within frame",
+   "ne_zaman": "Özneyi sıkıştırmak, gözetlemek ya da mahrem hissettirmek: kapı, pencere, ayna, kemer.",
+   "nasil_calisir": "Kadrajın içinde ikinci bir dikdörtgen açıklık özneyi çevreler. İç sınırın en az üç kenarı görünürse okunur. Açıklık gerçekten geçilebilir bir şey olmalı.",
+   "benzerlerden_fark": "Ön plan ilgisi nesneyi lens ile özne arasına koyar. Ekran içinde ekran (screen in screen) gerçek bir görüntü yüzeyidir.",
+   "tuzaklar": "Model süs bir kemer üretir ve özne zaten kadrajı doldurur. İç çerçevenin üç kenarının görünmesi yazılmalı.",
+   "istem_parcasi": "The subject seen through a doorway, the dark door frame forming a second rectangle inside the picture and enclosing the figure on three sides.",
+   "kontrol": [
+    "İç çerçevenin en az üç kenarı görünüyor mu",
+    "Özne çerçevenin içinde ve okunuyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "komp-negatif-bosluk",
+   "kategori": "kompozisyon",
+   "ad_tr": "Negatif boşluk",
+   "ad_en": "Negative space",
+   "ne_zaman": "Yalnızlık, eksiklik, beklenti: boş alan bir kütle olarak durur.",
+   "nasil_calisir": "Özne ve çevresinde ya da yanında geniş, görece boş bir alan bırakılır; yokluk ağırlık kazanır. Boş alan sadeleştirilmelidir, aksi hâlde dikkat dağıtır.",
+   "benzerlerden_fark": "Çok geniş plan uzaklık ve ölçek fikridir. Mimari doku (architexture) karmaşayı sahiplenir; negatif boşluk onu sadeleştirir.",
+   "tuzaklar": "Model boşluğu dağınık ayrıntıyla doldurur. Sade, tek renkli ve boş bir alanın kadrajın büyük kısmını kaplayacağı yazılmalı.",
+   "istem_parcasi": "A small figure at the edge of a large simple empty field, most of the frame left blank and calm, the emptiness carrying the mood.",
+   "kontrol": [
+    "Boş alan kadrajın büyük kısmını kaplıyor mu",
+    "Boşluk sade ve dikkat dağıtmıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "komp-bas-boslugu",
+   "kategori": "kompozisyon",
+   "ad_tr": "Baş boşluğu",
+   "ad_en": "Headroom",
+   "ne_zaman": "Baskı ya da özgürlük hissi ayarlamak: dar baş boşluğu sıkıştırır, geniş boşluk özne üstüne hava ve mimari verir.",
+   "nasil_calisir": "Başın üstü ile kadraj kenarı arasındaki mesafe karar verilir. Standart portre için hafif bir boşluk; baskı için sıkı; yalnızlık için fazla.",
+   "benzerlerden_fark": "Bakış boşluğu yan yönü yönetir. Baş boşluğu dikey eksendir. Negatif boşluk daha geniş bir kavramdır.",
+   "tuzaklar": "Model kameranın eğilmediği için gereksiz tavan bırakır. Dar mı geniş mi olacağı ve nedeni yazılmalı.",
+   "istem_parcasi": "Very tight headroom with the top of the head almost touching the upper edge of the frame, a cramped and pressured feeling.",
+   "kontrol": [
+    "Baş ile üst kenar arasındaki boşluk niyete uygun mu",
+    "Tavan gereksiz yer kaplamıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "komp-bakis-boslugu",
+   "kategori": "kompozisyon",
+   "ad_tr": "Bakış boşluğu",
+   "ad_en": "Lead room",
+   "ne_zaman": "Bakışın ve yürüyüşün yönünde nefes alanı bırakmak: doğal, gerilimsiz bir kadraj.",
+   "nasil_calisir": "Kadrajda bakılan ya da gidilen yönde, arkada kalandan daha fazla yer bulunur. Boşluğun bilerek kapatılması (short siding) sıkışma ve tehdit verir.",
+   "benzerlerden_fark": "Baş boşluğu dikey, bakış boşluğu yataydır. Üçte bir kuralı yer seçimidir; bakış boşluğu yön ile ilgilidir.",
+   "tuzaklar": "Model profili baktığı kenara yapıştırır ve arkada boş duvar bırakır. Kameranın bakış yönüne kaydırılması yazılmalı.",
+   "istem_parcasi": "A figure in profile placed on one side of the frame, more open space ahead of their gaze than behind their head.",
+   "kontrol": [
+    "Bakılan yönde daha çok alan var mı",
+    "Profil kenara yapışmamış mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "komp-katmanli-derinlik",
+   "kategori": "kompozisyon",
+   "ad_tr": "Katmanlı derinlik",
+   "ad_en": "Layered depth",
+   "ne_zaman": "Aynı kadrajda birden çok eylemi göstermek: ön, orta ve arka plan hikâyeleri.",
+   "nasil_calisir": "En az iki mesafede önemli eylem sahnelenir: ön planda bir jest, ortada ana kişi, arkada başka bir olay. Derinlik net bir sığ alanda değil, mesafelerde yaşar.",
+   "benzerlerden_fark": "Derin netlik her şeyi net verir ama tek bir olay olabilir. Katmanlı derinlik ayrı olaylar ister.",
+   "tuzaklar": "Model her şeyi net ama tek eylemli üretir. Ayrı mesafelerde ayrı iki eylem yazılmalı.",
+   "istem_parcasi": "Three planes of action in one frame, a hand in the foreground, a conversation in the middle, a figure waiting in the doorway far behind.",
+   "kontrol": [
+    "En az iki mesafede ayrı bir eylem var mı",
+    "Ön plan arkayı kapatmıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "komp-tek-nokta-perspektif",
+   "kategori": "kompozisyon",
+   "ad_tr": "Tek noktalı perspektif",
+   "ad_en": "One-point perspective",
+   "ne_zaman": "Koridor, yol, tünel, ritüel: tek bir noktaya akan, sakin ve zorlayıcı bir derinlik.",
+   "nasil_calisir": "Kamera bir düzleme karelenir, kaçan paraleller tek bir kaçış noktasında buluşur; çoğu zaman merkezde. Ekseni bulmak için sağ ve sol duvar eşit birleşmelidir.",
+   "benzerlerden_fark": "İki noktalı perspektif köşeden bakar. Simetri iki yarının eşleşmesidir. Yönlendirici çizgiler genel bir kavramdır.",
+   "tuzaklar": "Model köşeden bakan, tek tarafı kaçan bir koridor üretir. Kameranın eksende ve iki tarafın eşit kaçtığı yazılmalı.",
+   "istem_parcasi": "Camera squared to a long corridor, both walls converging evenly to a single vanishing point at the center of the frame, the figure standing on the axis.",
+   "kontrol": [
+    "Tek bir kaçış noktası var mı",
+    "Sağ ve sol duvar eşit kaçıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "komp-diyagonal",
+   "kategori": "kompozisyon",
+   "ad_tr": "Diyagonal kompozisyon",
+   "ad_en": "Diagonal composition",
+   "ne_zaman": "Enerji, dengesizlik ve derinlik: merdiven, silah, yağmur, köşede kaçan sokak.",
+   "nasil_calisir": "Merdiven, vücut ya da köşeye kaçan çizgi gibi gerçek diyagonaller kadrajı keser. Kamera düz kalabilir; eğim sahnenin kendisinden gelir.",
+   "benzerlerden_fark": "Yatık kadraj kameranın kendisini eğer. Diyagonal kompozisyonda ufuk düzdür.",
+   "tuzaklar": "Model ufku eğerek diyagonal sanır. Kameranın düz tutulup sahnede gerçek bir merdiven ya da köşe bulunması yazılmalı.",
+   "istem_parcasi": "Level camera, a steep staircase and a pointed arm cutting diagonally across the frame, strong energy from the sloping lines of the set.",
+   "kontrol": [
+    "Ufuk düz mü",
+    "Diyagonaller sahnenin kendisinden mi geliyor"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "komp-on-plan-ogesi",
+   "kategori": "kompozisyon",
+   "ad_tr": "Ön plan öğesi",
+   "ad_en": "Foreground interest",
+   "ne_zaman": "Derinlik, gözetleme ve mahremiyet: çiçek, çit, omuz ya da cam önden kadrajı ağırlıklandırır.",
+   "nasil_calisir": "Lens ile özne arasında görünür bir yakın nesne yer alır; kenarı ve netliği bilerek seçilir. Yakın öğe sahneye ait ve hikâyeye bağlı olmalıdır.",
+   "benzerlerden_fark": "Kirli kadraj kenarları bulanık engellerle yer. Kadraj içinde kadraj bir çerçeve kurar. Ön plan öğesi tek bir yakın nesnedir.",
+   "tuzaklar": "Model bir menü ya da bir kafa gibi alakasız bir şeyi ağza keser. Hangi nesne olacağı ve netliğin nerede kalacağı yazılmalı.",
+   "istem_parcasi": "A soft blurred branch of leaves in the near foreground framing the subject, depth between the lens and the figure, focus on the person behind.",
+   "kontrol": [
+    "Ön plan öğesi sahneye ait mi",
+    "Odak özne üzerinde mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "komp-ucgen",
+   "kategori": "kompozisyon",
+   "ad_tr": "Üçgen kompozisyon",
+   "ad_en": "Triangular composition",
+   "ne_zaman": "Üç kişi ya da üç kütle arasında hiyerarşi ve güç: tepe nokta çoğu zaman güç, tanık ya da arzu nesnesidir.",
+   "nasil_calisir": "Özneler üçgen düzende durur; biri oturur, biri ayakta, üçüncüye bir kapı ya da sandalye verilir. Üç nokta kadrajı kilitler.",
+   "benzerlerden_fark": "Üçlü plan bir boyuttur, üçgen kompozisyon düzenlemedir. Çizgi hâlinde dizilmiş üç baş üçgen kurmaz.",
+   "tuzaklar": "Model üç başı aynı yükseklikte yan yana dizer. Oturan, ayakta duran ve kapıda duran üç farklı yükseklik yazılmalı.",
+   "istem_parcasi": "Three characters at different heights forming a clear triangle, one standing at the apex, one seated, one at the doorway, a hierarchy visible from the shape.",
+   "kontrol": [
+    "Üç kişi farklı yüksekliklerde mi",
+    "Tepe noktası belli mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "komp-kirli-kadraj",
+   "kategori": "kompozisyon",
+   "ad_tr": "Kirli kadraj",
+   "ad_en": "Dirty frame",
+   "ne_zaman": "Kalabalığın ya da çevrenin içinde gözlemleme hissi: sokak, sinsi bakış, gerçek mekân.",
+   "nasil_calisir": "Odak dışı omuzlar, cam, yaprak ya da kalabalık kadrajın kenarlarını yer. Kamera dolu bir mekânın içindedir, steril bir stüdyoda değil. Engelleyiciler seçilir ve kenara yerleştirilir.",
+   "benzerlerden_fark": "Temiz kadraj (clean frame) kenarları boşaltır. Ön plan öğesi tek bir yakın nesnedir; kirli kadraj kenarı dolduran çoklu engelleyicidir.",
+   "tuzaklar": "Model rastgele dağınıklık ya da sahte bir vinyet üretir. Hangi nesnelerin kenarı kapatacağı ve nasıl bulanık kalacağı yazılmalı.",
+   "istem_parcasi": "Blurred shoulders and heads at the left and right edges of the frame, the subject seen between them, the camera placed inside a crowded space.",
+   "kontrol": [
+    "Kenarlarda gerçek bulanık nesneler var mı",
+    "Özne engellerin arasında okunuyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "komp-tablo",
+   "kategori": "kompozisyon",
+   "ad_tr": "Tablo (tableau)",
+   "ad_en": "Tableau",
+   "ne_zaman": "Sabit bir kadrajda düzenlenmiş bedenlerle anlam kurmak: aile masası, tören, ahlaki sahne.",
+   "nasil_calisir": "Cepheden, neredeyse sabit bir çerçevede düzenlenmiş bir grup; anlam, kadraj içinde ilişkiler ve bakışlar aracılığıyla gelişir. Kesmeye değil bakmaya ihtiyaç duyar.",
+   "benzerlerden_fark": "Master plan sonradan kesilmek üzere kurulur. Tablo tek başına anlamlıdır ve ilişkileri okutur.",
+   "tuzaklar": "Model güzel ama ilişkisiz bir poz grubu üretir. Kişiler arası bakış, mesafe ve hiyerarşinin yazılması gerekir.",
+   "istem_parcasi": "A frontal staged group in a nearly still frame, bodies arranged like a painting, each person's gaze and distance revealing the relationships.",
+   "kontrol": [
+    "Kişiler arası bakış ve mesafe okunuyor mu",
+    "Grup yalnızca poz vermiyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kurgu-eslesme-kesmesi",
+   "kategori": "kurgu",
+   "ad_tr": "Eşleşme kesmesi (match cut)",
+   "ad_en": "Match cut",
+   "ne_zaman": "İki sahneyi görsel, mekânsal ya da kavramsal bir benzerlikle bağlamak: zaman atlaması, fikir geçişi.",
+   "nasil_calisir": "Çıkan karenin son kadrajı ile giren karenin ilk kadrajı aynı şekli, yerleşimi ya da hareketi paylaşır. Klipleri üretirken ortak bir kontur ve aynı ekran konumu önceden kararlaştırılır; bitiş kareleri bu konturla bitirilir.",
+   "benzerlerden_fark": "Grafik eşleşme yalnızca şekil benzerliğidir. Hareket üzerinde kesme tek bir eylemin iki kamerayla sürmesidir. Morfing bir eşleşme değildir.",
+   "tuzaklar": "Model iki kareyi birbirine eritir ya da aynı kişiyi tekrar eder. Ortak bir konturu ve yerleşimi sabitleyip iki klibi ayrı üretmek ve kesmeyi kurguda yapmak gerekir.",
+   "istem_parcasi": "",
+   "kontrol": [
+    "İki kare aynı şekli aynı ekran konumunda paylaşıyor mu",
+    "Geçiş morf değil sert bir kesme mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kurgu-atlama-kesmesi",
+   "kategori": "kurgu",
+   "ad_tr": "Atlama kesmesi (jump cut)",
+   "ad_en": "Jump cut",
+   "ne_zaman": "Zamanın atlandığını bilerek göstermek: bekleyiş, sıkılma, panik, belgesel ritmi.",
+   "nasil_calisir": "Aynı kurulumda zaman kısaltılır ya da kadraj hafifçe kayar, kesme belli olur. İki klip çok benzer açı ve boyutta tutulur, yalnız küçük bir pozisyon farkı olur.",
+   "benzerlerden_fark": "Hızlı kesmeler her seferinde yeni bir açıdır; atlamada açı benzerdir. Gizli kesme ise fark edilmemek ister.",
+   "tuzaklar": "Model her klibe yeni bir açı verir ya da kişiyi pozdan poza morflar. İki klibin aynı kadrajda üretilmesi gerekir.",
+   "istem_parcasi": "",
+   "kontrol": [
+    "İki klibin kadrajı neredeyse aynı mı",
+    "Atlama bilerek ve okunur mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kurgu-carpma-kesmesi",
+   "kategori": "kurgu",
+   "ad_tr": "Çarpma kesmesi (smash cut)",
+   "ad_en": "Smash cut",
+   "ne_zaman": "Rahat bir anı aniden bozmak: sessizlikten gürültüye, dua sonrası kaza, sahte güven sonrası gerçek.",
+   "nasil_calisir": "Çıkan taraf bir hâl kazanır (sakinlik, huzur); giren taraf en az iki eksende keskin biçimde farklıdır (ses, ışık, ölçek, ton). Kesme ani ve yumuşatmasızdır.",
+   "benzerlerden_fark": "Çözülme (dissolve) kibar bir geçiştir. Atlama kesmesi aynı kurulumda kalır; çarpma farklı bir tona çarpar.",
+   "tuzaklar": "A ve B benzer parlaklık ve ölçekte olunca hiçbir şey çarpmaz. En az iki ekseni zıtlaştırmak (ışık ve ses gibi) gerekir.",
+   "istem_parcasi": "",
+   "kontrol": [
+    "A ve B parlaklık ve ölçekte belirgin zıt mı",
+    "Geçiş ani, yumuşatmasız mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kurgu-capraz-kesme",
+   "kategori": "kurgu",
+   "ad_tr": "Çapraz kesme (cross-cutting)",
+   "ad_en": "Cross-cutting",
+   "ne_zaman": "İki ya da daha fazla yerde olanı eşzamanlı göstermek: kovalamaca, bekleyiş ve eylem, gerilim.",
+   "nasil_calisir": "İki mekân dönüşümlü kesilir ve aynı anda oluyormuş gibi anlaşılır. Her taraf kendi başına tam bir çizgidir; farklı coğrafyalar, kendi saatleri ve ritimleri vardır.",
+   "benzerlerden_fark": "Montaj fikri çarpıştırır. Bölünmüş ekran iki şeyi aynı karede gösterir. Çapraz kesme sıralıdır.",
+   "tuzaklar": "Model iki çizgiyi aynı koridora koyar ya da ikincinin saatini unutur. İki ayrı mekân ve ayrı bir geri sayım ya da ilerleme yazılmalı.",
+   "istem_parcasi": "",
+   "kontrol": [
+    "İki mekân belirgin biçimde farklı mı",
+    "Her çizginin kendi ilerleme göstergesi var mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kurgu-montaj",
+   "kategori": "kurgu",
+   "ad_tr": "Montaj",
+   "ad_en": "Montage",
+   "ne_zaman": "Zamanı ya da fikri sıkıştırmak: hazırlık, eğitim, yolculuk, geçen yıllar.",
+   "nasil_calisir": "Sıralı kısa kadrajlar bir çıkarım ya da zaman aralığı kurar. Her bağlantı tam bir görüntüdür; anlam kesmenin arasında yaşar. Her kare farklı, ama ortak bir iddiası olmalıdır.",
+   "benzerlerden_fark": "Hızlı kesmeler iddiasız bir hızdır. Çapraz kesme eşzamanlılık kurar. Montaj bir sonuç çıkarır.",
+   "tuzaklar": "Model aynı beş saniyenin yirmi açısını ya da bir kolaj üretir. Bir çıkarım ve farklı çekimler (ayrı eylemler) seçilmeli.",
+   "istem_parcasi": "",
+   "kontrol": [
+    "Kadrajlar birbirinden belirgin farklı mı",
+    "Montajın bir iddiası ya da zaman aralığı var mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kurgu-j-l-kesme",
+   "kategori": "kurgu",
+   "ad_tr": "J ve L kesmesi (ses köprüsü)",
+   "ad_en": "J-cut and L-cut",
+   "ne_zaman": "Sesin görüntüden önce ya da sonra gelmesi: sohbet akışı, geçiş sahneleri, anılar.",
+   "nasil_calisir": "Yeni sahnenin sesi görüntüden önce başlar (J) ya da eski sahnenin sesi bir süre daha sürer (L). Klipler üretilirken dudak senkronu gerektirmeyen, yüzü olmayan ya da profil kadrajlar tercih edilir.",
+   "benzerlerden_fark": "Düz kesme ses ve görüntüyü birlikte keser. Çapraz kesme ses örtüşmesi olmadan çalışabilir.",
+   "tuzaklar": "Yeni mekânda dudaklar kesme anında zaten konuşuyor görünür. İlk kareyi sessiz ya da yüzü görünmeyen bir kadrajla üretmek gerekir.",
+   "istem_parcasi": "",
+   "kontrol": [
+    "Giren kadrajda dudaklar senkron konuşmuyor mu",
+    "Ses görüntüden bilerek önce ya da sonra mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kurgu-hareket-uzerinde",
+   "kategori": "kurgu",
+   "ad_tr": "Hareket üzerinde kesme",
+   "ad_en": "Match on action",
+   "ne_zaman": "Kesmeyi gizlemek: kapı açma, uzanma, yürüyüş, oturma.",
+   "nasil_calisir": "Kesme tek bir hareketin ortasında yapılır; çıkan klip hareketi başlatır, giren klip bitirir. Elin, yönün ve ekran yönünün aynı kaldığı iki klip üretilir.",
+   "benzerlerden_fark": "Atlama kesmesi zaman atlar. Eksenel kesme ölçek atlar ama köprü hareket yoktur. Hareket üzerinde kesme bir eylemi sürdürür.",
+   "tuzaklar": "Yakın planda başka bir el kullanılır, yürüyüş yönü ters döner. Aynı elin, aynı yönün ve hareketin ortasından başlamanın yazılması gerekir.",
+   "istem_parcasi": "",
+   "kontrol": [
+    "Hareket iki klipte aynı el ve yönle sürüyor mu",
+    "Ekran yönü korunuyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kurgu-cutaway",
+   "kategori": "kurgu",
+   "ad_tr": "Araya giriş (cutaway)",
+   "ad_en": "Cutaway",
+   "ne_zaman": "Asıl aksiyondan bağlam ya da gerilim taşıyan başka bir şeye kesmek: saat, gözlemci, nesne.",
+   "nasil_calisir": "Asıl olayı bırakıp ona bağlı küçük bir şeye gidilir; bu çoğu zaman sürekliliği kurtarır. Bu klipler bir tutarlılık tamponu olarak önceden planlanır.",
+   "benzerlerden_fark": "Insert aynı aksiyonun içindeki bir detaydır. Cutaway aksiyondan ayrılır. Tepki planı olaya karşılık verir.",
+   "tuzaklar": "Model cutaway'i ürün çekimine ya da başka bir mekâna çevirir. Aynı sahnenin ışığında kalan, anlamı olan bir ayrıntı yazılmalı.",
+   "istem_parcasi": "",
+   "kontrol": [
+    "Cutaway aynı sahnenin ışığında mı",
+    "Kesme bir bilgi ya da gerilim taşıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kurgu-cozulme",
+   "kategori": "kurgu",
+   "ad_tr": "Çözülme (dissolve)",
+   "ad_en": "Dissolve",
+   "ne_zaman": "Zaman geçişi, hatıra, nazik bağlantı: iki görüntünün bir süre birlikte kalması.",
+   "nasil_calisir": "Çıkan görüntü ve giren görüntü ölçülebilir bir süre boyunca üst üste biner. Yalnızca saydamlık değişir; ortadaki kareler iki resmi de taşır.",
+   "benzerlerden_fark": "Kararma (fade) boş bir alan kullanır. Çarpma kesmesi anidir. Morf resmi bozar; çözülme bozmaz.",
+   "tuzaklar": "Model bunu morf ya da siyaha giden bir geçiş olarak üretir. Çözülme kurguda yapılır, iki klip üretilirken kenarları temiz bırakılır.",
+   "istem_parcasi": "",
+   "kontrol": [
+    "İki görüntü geçiş boyunca bozulmadan okunuyor mu",
+    "Siyaha düşme ya da morf yok mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kurgu-kararma",
+   "kategori": "kurgu",
+   "ad_tr": "Kararma (fade in/out)",
+   "ad_en": "Fade in and fade out",
+   "ne_zaman": "Bölüm sonu, açılış, noktalama: bir şeyin bittiğini ya da başladığını söylemek.",
+   "nasil_calisir": "Görüntü tek renkli bir alana (çoğu zaman siyah) gider ya da oradan çıkar. Bir süre bekler; sonra yeni sahne belirir. Üst üste binme yoktur.",
+   "benzerlerden_fark": "Çözülme iki resmi karıştırır. Sis ya da pus sahte bir kararma yapar ama hava durumudur.",
+   "tuzaklar": "Model siyaha giderken görüntüyü sisle yutar. Kararma kurguda yapılır; kliplerin son ve ilk karelerini temiz bırakmak gerekir.",
+   "istem_parcasi": "",
+   "kontrol": [
+    "Geçiş düz bir alana gidiyor mu",
+    "İki sahne üst üste binmiyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kurgu-grafik-eslesme",
+   "kategori": "kurgu",
+   "ad_tr": "Grafik eşleşme",
+   "ad_en": "Graphic match",
+   "ne_zaman": "Yer ve zaman değişse de ortak bir şekil, çizgi ya da hareket örüntüsüyle bağlamak.",
+   "nasil_calisir": "Çıkan konturu giren kare aynı yerde sürdürür: yuvarlak bir nesne başka bir yuvarlağa, bir çizgi başka bir çizgiye döner. Şekil ve yerleşim kilitlenir.",
+   "benzerlerden_fark": "Eşleşme kesmesi daha geniştir; grafik eşleşme şekil benzerliğine dayanır. Morf iki kareyi eritir.",
+   "tuzaklar": "Model A'yı B'ye eritir ya da ikinci karede aynı konturu tutmaz. Tek bir şekil ve yerleşim yazıp iki klibi ayrı üretmek gerekir.",
+   "istem_parcasi": "",
+   "kontrol": [
+    "İki karede aynı şekil aynı yerde mi",
+    "Geçiş morf değil mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kurgu-gorunmez-kesme",
+   "kategori": "kurgu",
+   "ad_tr": "Görünmez kesme",
+   "ad_en": "Invisible cut",
+   "ne_zaman": "Birden çok klibi tek çekim gibi göstermek: uzun plan hissi, oner, sahne bağlama.",
+   "nasil_calisir": "Kesme bir engel (kapı, sırt, karanlık), bulanıklık ya da hareketli bir geçişle gizlenir. İki klibin ışığı, kadrajı ve hareketin enerjisi eşleşir. Birleşim noktası kadrajı dolduran gerçek bir örtücüde olur.",
+   "benzerlerden_fark": "Görünür whip pan bir birleşimi gizlemez. Morf geçiş görünür bozulma yaratır.",
+   "tuzaklar": "Birleşim yerinde gren sıçraması, kalabalık atlaması ya da duvar morfu görünür. Gerçek bir örtücü ve eşleşen ışık enerjisi yazılmalı.",
+   "istem_parcasi": "",
+   "kontrol": [
+    "Birleşim noktasında gerçek bir örtücü var mı",
+    "Işık ve hareket iki klipte eşleşiyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kurgu-eksenel-kesme",
+   "kategori": "kurgu",
+   "ad_tr": "Eksenel kesme",
+   "ad_en": "Axial cut",
+   "ne_zaman": "Vurgu ve sarsıntı: aynı eksende aniden yakına ya da uzağa atlayarak boyutu değiştirmek.",
+   "nasil_calisir": "İki kare neredeyse aynı kamera ekseninde ve farklı boyuttadır; açı değişmez. Kurguda ikisi birbirine kesilir; yakınlaştırma etkisi lens hareketi değil kesmedir.",
+   "benzerlerden_fark": "Crash zoom bir lens hareketidir. Dijital kırpma kamera hareketi diye satılırsa fark edilir.",
+   "tuzaklar": "Model açıyı kaydırır ya da özneyi büyütürken biçimini değiştirir. Aynı eksen, aynı kişi, iki ayrı boyutta iki klip üretilmeli.",
+   "istem_parcasi": "",
+   "kontrol": [
+    "İki kare aynı eksende ve açıda mı",
+    "Kişi ve ortam iki klipte tutarlı mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "kurgu-bolunmus-ekran",
+   "kategori": "kurgu",
+   "ad_tr": "Bölünmüş ekran",
+   "ad_en": "Split screen",
+   "ne_zaman": "İki ayrı mekânı aynı anda göstermek: telefon konuşması, iki bakış, paralel eylem.",
+   "nasil_calisir": "İki ya da daha fazla görüntü alanı aynı karede yan yana durur. Her alan tam bir kadraj olmalıdır; birleşim bir çerçeve ya da çizgi olarak okunur.",
+   "benzerlerden_fark": "Kadraj içinde kadraj gerçek bir pencereyi gösterir. Çapraz kesme sıralıdır.",
+   "tuzaklar": "Model ortasından çizik bulunan tek bir geniş görüntü verir. İki tam ayrı kadrajı ayrı üretip kurguda yan yana koymak gerekir.",
+   "istem_parcasi": "",
+   "kontrol": [
+    "İki alan da kendi başına tam bir kadraj mı",
+    "Aralarındaki çizgi bilerek kurulmuş mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "zaman-agir-cekim",
+   "kategori": "zaman",
+   "ad_tr": "Ağır çekim",
+   "ad_en": "Slow motion",
+   "ne_zaman": "Bir anı büyütmek: darbe, öpüşme, düşme, zafer, yas. Eylemin ağırlığını uzatmak.",
+   "nasil_calisir": "Eylem yakalandığından daha uzun ekran süresinde oynar. Beden ve kumaş sürekli akmaya devam eder; her karede yeni bir hareket vardır. Işık, toz ve sıvı da yavaş akar.",
+   "benzerlerden_fark": "Mermi zamanı kamerayı donmuş bir anın etrafında döndürür. Dondurma karesi hareketi tamamen durdurur. Hız rampası aynı çekimde hızı değiştirir.",
+   "tuzaklar": "Model bedeni durdurup kamerayı hareket ettirir ya da yeni hareket üretmeden bir sabit kare verir. Öznenin eylem içinde akmaya devam ettiği ve anatominin korunduğu yazılmalı.",
+   "istem_parcasi": "Slow motion, the action stretched in time, the body and loose fabric still flowing continuously, dust and water drifting through the air.",
+   "kontrol": [
+    "Hareket sürekli ve yavaş akıyor mu",
+    "Beden donmuş bir heykel haline gelmemiş mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "zaman-hiz-rampasi",
+   "kategori": "zaman",
+   "ad_tr": "Hız rampası",
+   "ad_en": "Speed ramp",
+   "ne_zaman": "Aynı çekimde enerji ve vurgu: koşuda yavaşlama, darbede ağırlaşma, sıçramada hızlanma.",
+   "nasil_calisir": "Çekim içinde hız değişir: yaklaşma ve toparlanma enerjik kalırken tek bir motive an yavaşlar. Giriş, bekleme ve bırakma ayrı ayrı yazılmalıdır; beden sürekli kalır.",
+   "benzerlerden_fark": "Tam ağır çekim hiç gerçek hıza dönmez. Hız rampası hareketi bölümlere ayırır. Dondurma karesi hiç hareket bırakmaz.",
+   "tuzaklar": "Model hıza geçerken bir poz atlaması ya da hiç gerçek zamana dönmeyen bir çekim verir. Üç evre ve sürekli beden yazılmalı.",
+   "istem_parcasi": "One continuous take where the action speeds up in the approach, slows heavily at the moment of impact, then returns to normal speed, the body moving smoothly throughout.",
+   "kontrol": [
+    "Hız değişimi tek çekim içinde mi",
+    "Geçişte poz atlaması yok mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "zaman-donmus-kare",
+   "kategori": "zaman",
+   "ad_tr": "Dondurma karesi",
+   "ad_en": "Freeze frame",
+   "ne_zaman": "Hikâyeyi bitirmek, bir anı mühürlemek, şarkı ya da jenerik girişi vurgulamak.",
+   "nasil_calisir": "Tek bir görüntü tutulur; kamera, özne ve dünya yeni örnek üretmeyi bırakır. Kare bir kapanış, bir noktalama ya da bir tereddüt olabilir.",
+   "benzerlerden_fark": "Donmuş hareket (frozen in motion) çevre durur ama kamera ya da özne akar. Mermi zamanı kamera dönerken özneyi dondurur.",
+   "tuzaklar": "Model yağmuru ya da paltoyu havada bırakırken kamerayı hareket ettirir. Kamera ve dünya birlikte durmalıdır.",
+   "istem_parcasi": "The picture freezes completely on one decisive pose, camera still, nothing in the frame moving, every detail held in place.",
+   "kontrol": [
+    "Hiçbir öğe hareket etmiyor mu",
+    "Kamera da duruyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "zaman-hizlandirilmis-zaman",
+   "kategori": "zaman",
+   "ad_tr": "Zaman atlatma (time-lapse)",
+   "ad_en": "Time-lapse",
+   "ne_zaman": "Saatleri saniyelere sıkıştırmak: gün batımı, şehir hayatı, inşaat, bulutların akışı.",
+   "nasil_calisir": "Kare aralığı uzundur; yavaş değişim sürekli harekete döner, gölgeler süpürür, kalabalıklar akar. Kamera sabit durur ve ışık sürekli ilerler.",
+   "benzerlerden_fark": "Hızlı çekim (fast motion) süreklilik içeren hareketin hızlanmasıdır. Time-lapse uzun aralıkla süreci sıkıştırır.",
+   "tuzaklar": "Model güneş hareket etmezken yayaları bulanıklaştırır ya da mimariyi eritir. Saatlerin saniyeye sıkıştığı, sabit kamera ve sürekli gölge hareketi yazılmalı.",
+   "istem_parcasi": "Locked-off time-lapse of a street over a whole day, shadows sweeping across buildings, crowds flowing as streaks, clouds racing overhead.",
+   "kontrol": [
+    "Gölgeler sürekli ilerliyor mu",
+    "Kamera sabit mi, mimari eriyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "zaman-uzun-plan",
+   "kategori": "zaman",
+   "ad_tr": "Uzun plan",
+   "ad_en": "Long take",
+   "ne_zaman": "Performansın ve mekânın kesintisiz akması: gerilim biriktirmek, gerçeklik ve süre hissi.",
+   "nasil_calisir": "Alışılmadık uzun, kesintisiz bir plan; olaylar zamanlanmış küçük işlerle ilerler. Kamera yol izler, kişiler konum değiştirir, figüranların işi vardır.",
+   "benzerlerden_fark": "Oner tek çekim gibi görünen tasarımdır ve gizli birleşim içerebilir. Uzun plan açık, tek bir çekimdir.",
+   "tuzaklar": "Model boş bir kalabalık geniş planı verir ya da kesme karanlığa gizlenir. Tek, görünür bir yol ve zamanlanmış küçük işler yazılmalı.",
+   "istem_parcasi": "One unbroken take following a character through a busy space, a continuous path, background people each busy with their own small tasks.",
+   "kontrol": [
+    "Çekimde kesme ya da gizli birleşim yok mu",
+    "Arka plan figüranlarının işi var mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "zaman-hareket-bulaniklik",
+   "kategori": "zaman",
+   "ad_tr": "Hareket bulanıklığı",
+   "ad_en": "Motion blur",
+   "ne_zaman": "Hız, kaos ve el kamerası tehlikesi: kavga, kaçış, sürat, çarpışma.",
+   "nasil_calisir": "Kapanma süresi hareket kadar uzun olunca kenarlar ve ışıklar şerit gibi çizilir. Düşük deklanşör açısı tersine, keskin ve kesik hareket verir.",
+   "benzerlerden_fark": "Düşük deklanşör (low shutter) belirli bir kayıt tercihidir. Hızlı çekim zamanı sıkıştırır; bulanıklık yalnız pozlama etkisidir.",
+   "tuzaklar": "Model çıtır yağmur ve kesik uzuvlar üretir; şerit olmaz. Işıkların şerit olduğu, kenarların sürüklendiği yazılmalı.",
+   "istem_parcasi": "Strong motion blur, lights stretching into streaks, limbs smeared along their path of movement, the sense of speed carried by the blur itself.",
+   "kontrol": [
+    "Işıklar ve uzuvlar şerit çiziyor mu",
+    "Hız bulanıklıkla anlatılıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "zaman-tersine-hareket",
+   "kategori": "zaman",
+   "ad_tr": "Tersine hareket",
+   "ad_en": "Reverse motion",
+   "ne_zaman": "Sonuçların nedenlerden önce gelmesi: kırılan nesne birleşir, yağmur yukarı çıkar, hafıza geri sarılır.",
+   "nasil_calisir": "Kaydedilen eylem geriye oynatılır; sıvılar, kumaş ve duman tersine akar. Tek bir kaydedilmiş eylem seçilir ve geriye döndürülür.",
+   "benzerlerden_fark": "Tersine kronoloji sahne sırasını değiştirir. Bumerang ileri ve geri hareketi döngüye sokar. Tersine hareket tek bir çekimde yapılır.",
+   "tuzaklar": "Model normal hızda sahne karıştırır ya da klibi ileri oynatıp geri sarar. Bir eylemin geriye aktığı ve sıvı ya da kumaşın ters aktığı yazılmalı.",
+   "istem_parcasi": "The action plays backward, a shattered glass reassembling on the table, spilled water flowing up into the cup, cloth drifting the wrong way.",
+   "kontrol": [
+    "Sıvı ve kumaş ters yönde mi akıyor",
+    "Klip önce ileri sonra geri değil mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "zaman-mermi-zamani",
+   "kategori": "zaman",
+   "ad_tr": "Mermi zamanı",
+   "ad_en": "Bullet time",
+   "ne_zaman": "Donmuş ya da çok yavaşlamış bir anı her açıdan incelemek: dövüş, patlama, sıçrayış.",
+   "nasil_calisir": "Özne donmuş ya da neredeyse donmuştur; kamera adlandırılmış bir yay boyunca etrafında döner ve paralaks üretir. Kamera hızı özne zamanından ayrılır.",
+   "benzerlerden_fark": "Ağır çekim kamerayı sabit tutar. Dondurma karesi kamerayı da durdurur. Mermi zamanı kamera yayı gerektirir.",
+   "tuzaklar": "Model hareketli bir dövüşçü ve dönmeyen kamera verir ya da paralaks olmayan bir dondurma. Kameranın adlandırılmış bir yay çizdiği yazılmalı.",
+   "istem_parcasi": "The subject frozen in mid-leap while the camera orbits around them in a smooth arc, clear parallax between the frozen figure and the background.",
+   "kontrol": [
+    "Özne donmuş mu, kamera dönüyor mu",
+    "Paralaks var mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "zaman-hizli-hareket",
+   "kategori": "zaman",
+   "ad_tr": "Hızlı hareket",
+   "ad_en": "Fast motion",
+   "ne_zaman": "Komik tempo, çaresiz telaş, bulutların akışı, hızlandırılmış gündelik iş.",
+   "nasil_calisir": "Eylem gerçekleştiğinden daha hızlı oynar; kalabalıklar bulanır, bulutlar koşar. Hareket sürekli kalır ve oran planlanır.",
+   "benzerlerden_fark": "Time-lapse aralıklı kareyle sürecin kendisini sıkıştırır. Hızlı hareket aynı sürekli eylemin hızlanmasıdır.",
+   "tuzaklar": "Model gölgeler durmuşken yayaları koşturur ya da insanları adım atmadan ışınlar. Sürekli adım ve planlı bir hız oranı yazılmalı.",
+   "istem_parcasi": "Continuous action played back at high speed, people taking quick stepping strides, clouds and traffic racing, the movement smooth and comedic.",
+   "kontrol": [
+    "İnsanlar adım atarak mı ilerliyor",
+    "Hareket sürekli ve akıcı mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "zaman-oner",
+   "kategori": "zaman",
+   "ad_tr": "Oner (tek çekim kurgusu)",
+   "ad_en": "Oner",
+   "ne_zaman": "Birden çok kadrajı tek çekim gibi sunmak: gerilim yolculuğu, savaş, bir günün akışı.",
+   "nasil_calisir": "Kesmeler hareket, karanlık, bulanıklık ya da örtücü bir nesneyle gizlenen bir akış izlenimi verilir. Birleşimler arası enerji, ışık ve figüran konumları eşleşir.",
+   "benzerlerden_fark": "Uzun plan gerçekten kesintisiz bir çekimdir. Oner tasarlanmış bir kesintisizlik izlenimidir.",
+   "tuzaklar": "Model birleşimde nefes değişimi, figüran konum atlaması ya da uyumsuz bir whip üretir. Tek görünür bir yol ve eşleşen enerji yazılmalı.",
+   "istem_parcasi": "A continuous path through connected rooms with no visible cut, the camera passing behind a doorway frame to hide the seam, the same crowd and light on both sides.",
+   "kontrol": [
+    "Birleşimler bir örtücü arkasında mı",
+    "Ortam ve figüranlar iki tarafta tutarlı mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "zaman-durdur-hareket",
+   "kategori": "zaman",
+   "ad_tr": "Kare kare animasyon (stop motion)",
+   "ad_en": "Stop motion",
+   "ne_zaman": "El yapımı, dokunulabilir bir dünya hissi: figür, kil, kâğıt, oyuncak, sembolik geçiş.",
+   "nasil_calisir": "Fiziksel nesneler kare başına hafifçe hareket ettirilir; ardışık pozlar hareket yanılsaması verir. Kamera sabittir ve poz değişimleri bilerek seçilir.",
+   "benzerlerden_fark": "Canlı çekimdeki titreşim bunun yerini tutmaz. Adım baskı (step printing) mevcut görüntüyü ritimli seyreltir.",
+   "tuzaklar": "Model malzemeyi eritir, kâğıdı çözer, saçı akışkan hâle getirir. Tutarlı bir model, bilerek poz değişimi ve sabit kamera yazılmalı.",
+   "istem_parcasi": "Handmade stop-motion look, a clay figure moving in small jerky poses, visible fingerprints on the surface, locked camera, tactile miniature set.",
+   "kontrol": [
+    "Hareket küçük, ayrık pozlar halinde mi",
+    "Malzeme erimiyor, tutarlı mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "atmosfer-sis",
+   "kategori": "atmosfer",
+   "ad_tr": "Sis",
+   "ad_en": "Fog",
+   "ne_zaman": "Gizem, yalnızlık ve tehdit: bilinmeyen bir yaklaşma, kaybolma, sabah erken saatinde ıssız yer.",
+   "nasil_calisir": "Görüş mesafesi kısalır; uzak planlar kaybolur, yakın nesneler okunur kalır. Işık kaynakları yumuşak kürelere dönüşür ve arkadan gelen ışık sisin içinde hacim çizer. Derinlik, nesnelerin yavaş yavaş silinmesiyle okunur.",
+   "benzerlerden_fark": "Pus (mist) daha hafiftir ve yüzeye yakın durur. Duman yerel bir kaynaktan çıkar. Atmosferik hava perspektifi uzak planı açık bırakıp yalnızca solgunlaştırır; sis ise görüşü kesin olarak kısaltır.",
+   "tuzaklar": "Model sisi tüm kareye eşit bir perde olarak koyar ve derinliği öldürür. Yakında okunur, uzakta silinen bir gradyan ve arkadan aydınlatılan ışık küreleri yazılmalı.",
+   "istem_parcasi": "Dense fog limiting visibility to a few steps, distant shapes dissolving, street lamps glowing as soft halos, the fog thickening with distance.",
+   "kontrol": [
+    "Yakın nesneler net, uzak olanlar silinmiş mi",
+    "Işık kaynakları yumuşak küre mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "atmosfer-pus",
+   "kategori": "atmosfer",
+   "ad_tr": "Pus",
+   "ad_en": "Mist",
+   "ne_zaman": "Sabah ya da su kenarı havası: hafif gizem, nemli doğa, huzurlu ama belirsiz bir an.",
+   "nasil_calisir": "Yer seviyesinde ince ve hareketli bir nem tabakası durur. Zemin, su ve vadi tabanında yoğunlaşır; yukarısı açık kalır. Işık huzmeleri bu katmandan geçerken görünür olur.",
+   "benzerlerden_fark": "Sis tüm kareyi kapatabilir. Pus alçakta ve parçalıdır. Duman kaynağı vardır, pus bir kaynaktan çıkmaz.",
+   "tuzaklar": "Model ince tabaka yerine tüm gökyüzünü sütle doldurur. Katmanın yükseklikte sınırlı olduğu ve yukarının açık kaldığı yazılmalı.",
+   "istem_parcasi": "A low thin layer of mist hugging the ground and water surface, drifting slowly, the upper part of the frame clear, light shafts passing through the layer.",
+   "kontrol": [
+    "Pus yalnız alçakta mı",
+    "Üst kadraj açık kalmış mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "atmosfer-yagmur",
+   "kategori": "atmosfer",
+   "ad_tr": "Yağmur",
+   "ad_en": "Rain",
+   "ne_zaman": "Hüzün, temizlenme, dram ya da noir gerilimi: yalnız yürüyüş, kavga, itiraf.",
+   "nasil_calisir": "Damlalar arkadan aydınlatıldığında çizgi çizgi görünür; arka plan koyu, kaynak ışık yanında olmalıdır. Zemin ıslanır ve ışıkları yansıtır. Yağmur kadrajın bir bölümünde yoğunlaşıp diğerinde seyrelir.",
+   "benzerlerden_fark": "Islak zemin (wet-down) havada yağmur olmadan yansıma verir. Sis yağmurla birlikte gelebilir ama ayrı bir etkidir. Kar yavaş ve yumuşak düşer.",
+   "tuzaklar": "Model yağmuru dağınık parlak noktalar olarak basar ve zemini kuru bırakır. Arkadan aydınlatılan çizgiler ve ıslak, yansıtan yüzeyler birlikte yazılmalı.",
+   "istem_parcasi": "Steady rain falling in backlit streaks against a dark background, the pavement wet and reflecting the lights, droplets splashing off surfaces.",
+   "kontrol": [
+    "Damlalar arkadan aydınlanmış çizgi mi",
+    "Zemin ıslak ve yansıtıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "atmosfer-duman",
+   "kategori": "atmosfer",
+   "ad_tr": "Duman",
+   "ad_en": "Smoke",
+   "ne_zaman": "Savaş, yangın, bar, müzik sahnesi, gizem; ışık huzmelerini görünür kılmak.",
+   "nasil_calisir": "Duman bir kaynaktan çıkar, kıvrılır ve yükselir; yoğun yerleri ışığı keser, ince yerleri huzme çizer. Hareket yavaş ve türbülanslıdır, rüzgâr yönü sabittir.",
+   "benzerlerden_fark": "Sis her yere yayılır, duman bir kaynaktan çıkar. Buhar (steam) ısı kaynağından gelir ve çabuk dağılır. Toz kuru ve parçacıklıdır.",
+   "tuzaklar": "Model dumanı bir duvar gibi sabit bırakır ya da kaynaksız yaratır. Kaynağın adı, yön ve kıvrılma yazılmalı.",
+   "istem_parcasi": "Thick smoke curling up from a visible source, drifting in one direction, shafts of light cutting through the thinner parts of the haze.",
+   "kontrol": [
+    "Bir kaynak görünüyor mu",
+    "Huzmeler dumandan geçerek görünür mü"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "atmosfer-kar",
+   "kategori": "atmosfer",
+   "ad_tr": "Kar",
+   "ad_en": "Snow",
+   "ne_zaman": "Sessizlik, soğuk, nostalji ve hayatta kalma: kış şehri, orman, dağ sahnesi.",
+   "nasil_calisir": "Taneler yavaş ve düzensiz düşer; yakınlarda büyük ve bulanık, uzakta küçük ve yoğundur. Yüzeyler üstte birikir, sesin yumuşadığı bir sessizlik hissi verilir. Nefes buharı soğuğu anlatır.",
+   "benzerlerden_fark": "Yağmur çizgiler çizer ve hızlıdır. Toz kuru ve kalıcıdır. Kar yere birikir ve zemin yüzeyini değiştirir.",
+   "tuzaklar": "Model tek boyutta, aynı hızda taneler basar ya da zemini karlandırmaz. Büyüklük farkı, yavaş düşüş ve biriken yüzeyler yazılmalı.",
+   "istem_parcasi": "Soft snow falling slowly, large blurred flakes near the lens and tiny ones in the distance, snow settled on rooftops and branches, breath visible in the air.",
+   "kontrol": [
+    "Taneler yakında büyük, uzakta küçük mü",
+    "Yüzeylerde birikim var mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "atmosfer-toz-kum",
+   "kategori": "atmosfer",
+   "ad_tr": "Toz ve kum",
+   "ad_en": "Dust and sand",
+   "ne_zaman": "Çöl, şantiye, harabe, çatışma sonrası, rüzgârlı vahşi alan.",
+   "nasil_calisir": "Kuru parçacıklar havada asılı kalır ya da rüzgârla süpürülür. Işık içlerinden geçerken görünür hâle gelir. Yakın ve uzak planlarda yoğunluk değişir; yerden kalkan toz adımlara ve araçlara bağlıdır.",
+   "benzerlerden_fark": "Duman bir kaynaktan çıkan sıcak ve kıvrılan hacimdir. Sis nemlidir. Toz kuru, parçacıklı ve rüzgâr yönüne bağlıdır.",
+   "tuzaklar": "Model tozu sis gibi pürüzsüz yapar ve kaynağını atlar. Parçacık dokusu, yön ve neyin kaldırdığı yazılmalı.",
+   "istem_parcasi": "Wind-driven dust sweeping across open ground, fine particles hanging in the air and catching the light, clouds kicked up by footsteps and wheels.",
+   "kontrol": [
+    "Parçacıklar tek tek okunabiliyor mu",
+    "Toz bir eyleme bağlı mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "atmosfer-su-alti",
+   "kategori": "atmosfer",
+   "ad_tr": "Su altı",
+   "ad_en": "Underwater",
+   "ne_zaman": "Dalış, boğulma, rüya, doğa belgeseli, ağırlıksız yürüyüş.",
+   "nasil_calisir": "Işık yüzeyden süzülür ve dalgalanan ağlar çizer. Parçacıklar yavaşça asılı kalır, hareket ağırlaşır, saç ve kumaş dalgalanır. Görüş derinlikle kısalır ve uzak şekiller silinir.",
+   "benzerlerden_fark": "Sis havada kısa görüş verir, su altı ise sıvı ortam, kabarcık ve ağırlıksız hareket demektir. Ağır çekim yalnız zamanı yavaşlatır.",
+   "tuzaklar": "Model suyu yalnız bir filtre gibi koyar; kabarcıklar, asılı parçacıklar ve ağırlıksız hareket olmaz. Bu üçünün yazılması gerekir.",
+   "istem_parcasi": "Underwater scene, shafts of light wavering down from the surface, suspended particles, rising bubbles, hair and cloth floating in slow weightless movement.",
+   "kontrol": [
+    "Kabarcık ve asılı parçacık var mı",
+    "Hareket ağırlıksız mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "atmosfer-islak-zemin",
+   "kategori": "atmosfer",
+   "ad_tr": "Islatılmış zemin",
+   "ad_en": "Wet-down",
+   "ne_zaman": "Yağmur yağmadan gece sokağının parlak yansımalarını istemek: noir, neon, gerilim, bekleme.",
+   "nasil_calisir": "Zemin ve yüzeyler önceden ıslatılır; yağmur havada yoktur. Işık kaynakları yola uzun yansımalar çizer, kaldırım ve araç gövdeleri parlar. Kadraj temiz kalır ve havada tane görünmez.",
+   "benzerlerden_fark": "Yağmur havada damla ve çizgi içerir. Wet-down yalnız yüzey ıslaklığıdır. Sis ise görüşü kısaltır.",
+   "tuzaklar": "Model yağmur ekleyip yansımayı gölgede bırakır. Havanın kuru, yüzeyin ıslak olduğu ve yansımaların uzadığı yazılmalı.",
+   "istem_parcasi": "A freshly wetted night street with no rain in the air, long reflections of lights stretching across the shiny pavement and car bodies.",
+   "kontrol": [
+    "Havada damla yok mu",
+    "Yüzeyde uzun yansımalar var mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "atmosfer-buhar",
+   "kategori": "atmosfer",
+   "ad_tr": "Buhar",
+   "ad_en": "Steam",
+   "ne_zaman": "Mutfak, hamam, endüstri, soğuk sabahta nefes, sokak ızgarası, sıcak içecek.",
+   "nasil_calisir": "Isı kaynağından yükselir, kıvrılır ve kısa sürede dağılır. Kaynağın adı yazılır: kaynayan tencere, ızgara, boru, sıcak çay. Arkadan gelen ışık buharı canlı gösterir.",
+   "benzerlerden_fark": "Duman yanmadan gelir ve daha uzun kalır. Sis yüzeyde asılıdır. Buhar kısa ömürlüdür ve ısıya bağlıdır.",
+   "tuzaklar": "Model buharı kaynaksız ve soğuk bir sahnede koyar. Isı kaynağı ve kısa ömür yazılmalı.",
+   "istem_parcasi": "Steam rising from a visible hot source such as a boiling pot or street grate, curling upward and dissolving quickly, backlight making the wisps glow.",
+   "kontrol": [
+    "Isı kaynağı görünüyor mu",
+    "Buhar hızla dağılıyor mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "atmosfer-hava-perspektifi",
+   "kategori": "atmosfer",
+   "ad_tr": "Atmosferik pus (hava perspektifi)",
+   "ad_en": "Atmospheric haze",
+   "ne_zaman": "Manzara ve geniş planlarda derinlik: dağ sırası, şehir silueti, vadi, deniz üstü.",
+   "nasil_calisir": "Yakın planlar keskin ve zengin kalır; uzaklaştıkça kontrast düşer ve şekiller soluklaşır. Her uzak katman bir öncekinden daha açıktır. Bu, derinliğin atmosferle okunmasıdır.",
+   "benzerlerden_fark": "Sis görüşü keskin biçimde keser. Pus yer seviyesinde durur. Hava perspektifi tüm manzara boyunca kademeli soluklaşmadır.",
+   "tuzaklar": "Model tüm planları aynı keskinlikte verir ya da tüm kareyi sisle örter. Yakın keskin, uzak soluk katmanlar yazılmalı.",
+   "istem_parcasi": "Layered landscape with atmospheric haze, the near ground sharp and detailed, each farther ridge paler and softer than the one before it.",
+   "kontrol": [
+    "Yakın keskin, uzak soluk mu",
+    "Katmanlar kademeli mi"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "renk-gumus-gecis",
+   "kategori": "renk",
+   "ad_tr": "Gümüş geçiş (bleach bypass)",
+   "ad_en": "Bleach bypass",
+   "ne_zaman": "Sert, kirli ve soğuk bir dünya: savaş, distopya, bitkin karakter, endüstriyel gerilim.",
+   "nasil_calisir": "Film işleminde gümüşün bir kısmı yıkanmadan bırakılır; görüntü yüksek kontrast, düşük renk doygunluğu ve iri bir tane yapısıyla çıkar. Dijitalde karşılığı renk katmanında kontrastı artırıp doygunluğu kısmak ve gölgeleri ezmektir.",
+   "benzerlerden_fark": "Renk azaltma (desaturation) yalnız doygunluğu düşürür ve kontrast eklemez. Siyah beyaz renk bilgisini tamamen kaldırır. Gümüş geçiş kontrastı ve parlak alanlardaki sertliği birlikte getirir.",
+   "tuzaklar": "Kaynak görüntüye bu görünümü basmak LUT katmanını geri alınamaz yapar ve LOOK=0 kuralını bozar. Prompt tarafına renk kelimesi yazılmaz; etki yalnız ayrı renk katmanında uygulanır.",
+   "istem_parcasi": "",
+   "renk_notu": "Yalnız 07_renk/grade.json katmanında uygulanır: kontrast artırılır, doygunluk belirgin biçimde kısılır, gölgeler derin tutulur. Kaynak çekim temiz ve nötr kalır. Karar kaydı için Look DNA notuna yazılabilir.",
+   "kontrol": [
+    "Etki yalnız renk katmanında mı",
+    "Kaynak çekimde renk kelimesi yok mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "renk-turkuaz-turuncu",
+   "kategori": "renk",
+   "ad_tr": "Turkuaz ve turuncu ayrımı",
+   "ad_en": "Teal and orange",
+   "ne_zaman": "Gişe filmi görünümü: ten tonlarını ortam renginden ayırmak, aksiyon ve macera tonu.",
+   "nasil_calisir": "Sıcak ten tonları turuncuya, gölge ve ortam soğuk turkuaza çekilir. Karşıt renkler cildi arka plandan ayırır. Etki renk katmanında gölge ve parlak alan dengesiyle kurulur.",
+   "benzerlerden_fark": "Bölünmüş ton (split toning) gölge ve parlak alana ayrı renk verir, ama ten ayrımı hedeflemez. Çapraz işlem (cross process) beklenmedik renk kayması üretir.",
+   "tuzaklar": "Aşırı uygulanınca her sahne aynı görünür ve cilt turuncu bir maskeye dönüşür. Prompt'a bu renk adları yazılmaz; yalnız renk katmanında, kontrollü miktarda verilir.",
+   "istem_parcasi": "",
+   "renk_notu": "07_renk/grade.json içinde gölgelere soğuk, orta ve parlak tonlara sıcak kayma, ten bölgesi korunarak verilir. Güç düşük başlar ve sahneye göre ayarlanır. Kaynak ve 4K master temiz kalır.",
+   "kontrol": [
+    "Ten tonu doğal kalıyor mu",
+    "Etki geri alınabilir katmanda mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "renk-gece-icin-gunduz",
+   "kategori": "renk",
+   "ad_tr": "Gündüz çekip geceye çevirme",
+   "ad_en": "Day for night",
+   "ne_zaman": "Gece çekimi imkânı yokken ya da ışık kontrolü zor olduğunda gece görünümü kurmak.",
+   "nasil_calisir": "Gündüz çekilir; pozlama düşürülür, gökyüzü karartılır, renk soğuğa kayar ve gölgeler uzatılır. Güneş ve sert gölgeler gece mantığına uymadığı için kaçınılır; ışık yönü seçilir.",
+   "benzerlerden_fark": "Gerçek gece çekimi ışık kaynaklarına dayanır. Gündüzü geceye çevirme renk ve pozlama katmanında kurulur. Alacakaranlık sahnesi iki ışığı birlikte taşır.",
+   "tuzaklar": "Gökyüzü açık kalırsa ve gölgeler keskinse inandırıcılık kaybolur. Çekimde güneşin açıkta olmaması, kaynak ışığın temiz bırakılması ve dönüşümün renk katmanında yapılması gerekir.",
+   "istem_parcasi": "",
+   "renk_notu": "07_renk/grade.json içinde pozlama düşürme, soğuk kayma ve gökyüzü için ayrı maske kullanılır. Prompt tarafında yalnız ışık yönü ve ortam anlatılır; renk kelimesi geçmez.",
+   "kontrol": [
+    "Gökyüzü ve gölgeler gece mantığında mı",
+    "Dönüşüm renk katmanında mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "renk-doygunluk-kisma",
+   "kategori": "renk",
+   "ad_tr": "Doygunluk kısma",
+   "ad_en": "Desaturation",
+   "ne_zaman": "Yas, yorgunluk, belgesel hissi, savaş sonrası dünya: renk yaşamın yokluğunu anlatırken.",
+   "nasil_calisir": "Renk yoğunluğu azaltılır ama renk bilgisi tamamen gitmez. Gri tonlara yakın ama hâlâ renkli bir dünya kalır. Bir öğeyi renkli tutmak dikkat çeker.",
+   "benzerlerden_fark": "Siyah beyaz renk bilgisini tümüyle siler. Gümüş geçiş kontrast ekler. Doygunluk kısma yalnız yoğunluğu düşürür.",
+   "tuzaklar": "Kaynak görüntüye renksiz bir stil yazmak model çıktısını bozar ve geri alınamaz. Yalnız renk katmanında kısılmalı; sahneler arası seviye tutarlı olmalı.",
+   "istem_parcasi": "",
+   "renk_notu": "07_renk/grade.json içinde doygunluk filmin duygusuna göre düşürülür. Bir tek öğe için renk korunacaksa maske notu eklenir. Kaynak temiz kalır, geri alma her zaman mümkündür.",
+   "kontrol": [
+    "Seviye sahneler arasında tutarlı mı",
+    "Kaynak çekim nötr mü"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "renk-siyah-beyaz",
+   "kategori": "renk",
+   "ad_tr": "Siyah beyaz",
+   "ad_en": "Black and white",
+   "ne_zaman": "Zaman dışı his, noir, belgesel, form ve ışığa odaklanma, dönem filmi.",
+   "nasil_calisir": "Renk bilgisi kaldırılır; görüntü parlaklık ve kontrasta dayanır. Işık, doku ve biçim öne çıkar. Işık tasarımı renk olmadan ayrıma yetecek biçimde kurulmalıdır.",
+   "benzerlerden_fark": "Doygunluk kısma renk bırakır. Sepya tek renkli sıcak bir tondur. Siyah beyaz nötrdür.",
+   "tuzaklar": "Kaynağı siyah beyaz üretmek geri dönüşü kapatır ve kurgu esnekliğini bozar. Çekim renkli ve temiz üretilir; dönüşüm yalnız renk katmanında yapılır.",
+   "istem_parcasi": "",
+   "renk_notu": "07_renk/grade.json içinde tek kanal dönüşümü ve kontrast eğrisi tanımlanır. Master temiz renkli kalır; siyah beyaz sürüm ayrı bir çıktı olarak türetilir.",
+   "kontrol": [
+    "Master renkli ve temiz mi",
+    "Siyah beyaz yalnız renk katmanında mı"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "renk-sepya",
+   "kategori": "renk",
+   "ad_tr": "Sepya",
+   "ad_en": "Sepia",
+   "ne_zaman": "Anı, eski fotoğraf, dönem sahnesi, nostalji ve geçmişe bakış.",
+   "nasil_calisir": "Görüntü tek renkli, sıcak ve kahverengimsi bir tona kaydırılır. Parlak alanlar krem, gölgeler koyu kahverengi okunur. Geçmişi ve belleği anlatır.",
+   "benzerlerden_fark": "Siyah beyaz nötrdür. Sepya sıcak tek tonluluktur. Bölünmüş ton iki ayrı renk kullanır.",
+   "tuzaklar": "Kaynak çekime sabit ton basmak LOOK=0 kuralına aykırıdır. Anı sahnesi ayrı bir renk katmanı olarak verilmeli; kurguda kolayca açılıp kapanabilmeli.",
+   "istem_parcasi": "",
+   "renk_notu": "07_renk/grade.json içinde tek tonlu eşleme ve kontrast yumuşatma tanımlanır. Etki yalnız anı sahnelerine atanır ve kaynak temiz kalır.",
+   "kontrol": [
+    "Etki yalnız anı sahnesine mi atanmış",
+    "Kaynak çekimde ton yok mu"
+   ],
+   "h3_uyum": "denenmedi"
+  },
+  {
+   "id": "renk-capraz-islem",
+   "kategori": "renk",
+   "ad_tr": "Çapraz işlem ve bölünmüş ton",
+   "ad_en": "Cross process and split toning",
+   "ne_zaman": "Stilize, deneysel ya da müzik klibi görünümü; gölge ve parlak alana farklı renk vermek.",
+   "nasil_calisir": "Gölgeler bir renge, parlak alanlar karşıt bir renge kaydırılır. Kontrast artar ve renkler beklenmedik biçimde ayrışır. Kimlik veren bir görünüm kurar.",
+   "benzerlerden_fark": "Turkuaz ve turuncu özellikle ten ayrımına yöneliktir. Gümüş geçiş renk kısar. Çapraz işlemde renk kayması bilinçli ve belirgindir.",
+   "tuzaklar": "Model çıktısında bu görünümü doğrudan istemek yapay bir filtre etkisi verir ve geri alınamaz. Yalnız renk katmanında, sahne bazında ve ölçülü kullanılır.",
+   "istem_parcasi": "",
+   "renk_notu": "07_renk/grade.json içinde gölge ve parlak alan için iki ayrı kayma tanımlanır; denge ve güç sahneye göre düşük başlar. Kaynak ve 4K master temiz kalır.",
+   "kontrol": [
+    "Güç ölçülü mü",
+    "Etki geri alınabilir mi"
+   ],
+   "h3_uyum": "denenmedi"
+  }
+ ]
+}

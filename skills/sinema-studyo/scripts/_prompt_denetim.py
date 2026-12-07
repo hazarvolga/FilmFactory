@@ -41,7 +41,7 @@ OZNE_EN_AZ_CUMLE = 2
 AVOID_EN_AZ_MADDE = 6
 AVOID_EN_AZ_OZEL = 2
 # Yumusak kurallar: metin yine guvenli ve tek eylemli; yalniz ayrinti/ozgulluk az. Ikinci turdan sonra kayit uyariyla yazilir.
-YUMUSAK_KURALLAR = frozenset({"ayrinti", "avoid_ozel", "ortam_hareketi"})
+YUMUSAK_KURALLAR = frozenset({"ayrinti", "avoid_ozel", "ortam_hareketi", "kart_eksik"})
 # Faz 1.1 (Gece Limani): duragan plan kamera sabit demektir; ozne donarsa H3 slayt gibi tek kare uretir.
 # "frozen" yalniz kisiye bagliysa hareketsizliktir: "the lake is frozen" ortam betimidir (yeniden inceleme).
 _KISI = (r"(?:he|she|they|(?:\w+\s+)?(?:man|men|woman|women|keeper|fisherman|fishermen|sailor|sailors|figure|person"
@@ -122,6 +122,7 @@ TR_OZET = {
     "ayrinti": "ayrıntı yetersiz", "avoid_ozel": "Avoid plana özel değil",
     "hareketsiz_ozne": "özne tamamen hareketsiz (durağan plan kamerayı sabitler, özneyi dondurmaz)",
     "ortam_hareketi": "ortamda hareket yok",
+    "kart_eksik": "teknik kart kavramı eksik",
 }
 
 
