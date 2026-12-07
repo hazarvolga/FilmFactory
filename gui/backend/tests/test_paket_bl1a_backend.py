@@ -206,7 +206,7 @@ def test_baslatma_kip_nedeniyle_cocukta_reddedilirse_silinen_dur_geri_konur(monk
     from gui.backend.routes import queue
 
     dur = tmp_path / "DUR"
-    dur.write_text("", encoding="utf-8")
+    dur.write_text("durduruldu: kullanici", encoding="utf-8")
     monkeypatch.setattr(queue, "QUEUE_DUR_FILE", dur)
     monkeypatch.setattr(queue, "read_queue", lambda: {"items": []})
     monkeypatch.setattr(queue.dry_run_store, "verify", lambda *a, **k: None)
@@ -230,4 +230,4 @@ def test_baslatma_kip_nedeniyle_cocukta_reddedilirse_silinen_dur_geri_konur(monk
 
     monkeypatch.setattr(queue.runner, "start_job", sahte_baslat)
     r = client.post("/api/queue/start", json={"confirm_token": "x", "dry_run": False})
-    assert r.status_code == 200 and dur.exists()
+    assert r.status_code == 200 and dur.read_text(encoding="utf-8") == "durduruldu: kullanici"

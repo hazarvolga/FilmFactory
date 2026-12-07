@@ -140,6 +140,9 @@ def k_calistir(a):
             if _bulut_kip.yerel_kuyruk_komutu(is_.get("komut")):  # kip calisirken degismis olabilir: durum/log yazmadan once
                 _bulut_kip.yerel_yol_engelle(f"yerel iş ({is_['komut'][0]}) kuyruğu")
             if bitis and datetime.datetime.now() + datetime.timedelta(minutes=is_["tahmin_dk"]) > bitis:
+                if a.dry_run:  # onizleme kuyruk kaydini degistirmez: yalniz cikti
+                    print(f"#{is_['id']} atlanacak (bitis saatine ({a.bitis}) sigmiyor)")
+                    continue
                 is_["durum"] = "atlandi"
                 is_["not"] = f"bitis saatine ({a.bitis}) sigmiyor"
                 _is_guncelle(is_["id"], durum="atlandi", **{"not": is_["not"]})

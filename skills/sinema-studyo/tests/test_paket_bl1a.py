@@ -633,3 +633,13 @@ def test_kuyruk_logu_eklemelidir_ayni_numarali_yeni_is_eski_logu_ezmez(ortam, mo
     except Exception:  # noqa: BLE001  (sonraki adimlarin ayrintisi bu testin konusu degil)
         pass
     assert "eski log" in (tmp_path / "kuyruk_log" / "001.log").read_text(encoding="utf-8")
+
+
+def test_kuyruk_dry_run_bitise_sigmayan_isi_diskte_atlandi_yapmaz(ortam, monkeypatch, tmp_path):
+    import argparse
+
+    isler = [{"id": 1, "durum": "bekliyor", "tahmin_dk": 99999, "komut": ["durum", "x"]}]
+    kuyruk = _kuyruk_ortami(ortam, monkeypatch, tmp_path, isler)
+    oncesi = (tmp_path / "kuyruk.json").read_bytes()
+    kuyruk.k_calistir(argparse.Namespace(bitis="23:59", hata_durdur=False, dry_run=True))
+    assert (tmp_path / "kuyruk.json").read_bytes() == oncesi

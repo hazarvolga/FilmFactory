@@ -319,13 +319,13 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
 
     dry_run_store.verify(body.confirm_token, ["kuyruk", *argv])
 
-    dur_vardi = {"v": False}
+    dur_vardi: dict[str, Any] = {"v": False, "icerik": ""}
 
     def _dur_geri_yukle(kod: int) -> None:
         """Son kip denetiminden sonra kip degisip cocuk kapida reddettiyse silinen DUR kaydi geri konur."""
         if kod != 0 and dur_vardi["v"]:
             QUEUE_DUR_FILE.parent.mkdir(parents=True, exist_ok=True)
-            QUEUE_DUR_FILE.touch()
+            QUEUE_DUR_FILE.write_text(dur_vardi["icerik"], encoding="utf-8")
 
     async def _pre_start() -> None:
         _yalniz_bulut_kapisi(_kuyruk_gorunumu())  # RAM beklerken eklenen H3 isi: DUR/belirtec/MLX'e dokunmadan once yeniden denetle
@@ -335,6 +335,7 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
         _yalniz_bulut_kapisi(_kuyruk_gorunumu())  # RAM beklemesinden sonra, DUR silinmeden hemen once son denetim
         if QUEUE_DUR_FILE.exists():
             dur_vardi["v"] = True
+            dur_vardi["icerik"] = QUEUE_DUR_FILE.read_text(encoding="utf-8", errors="replace")
             QUEUE_DUR_FILE.unlink(missing_ok=True)
 
     job = await runner.start_job(
