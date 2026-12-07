@@ -376,3 +376,16 @@ def test_basarili_yanit_anahtar_yansitirsa_kayitta_ve_geri_bildirimde_maskelenir
     k = _prompt_zengin.uret(film, "sc01_sh01", gonder=lambda g: govdeler.append(g) or tpz._yanit(sizinti))
     assert SAHTE_ANAHTAR not in json.dumps(k, ensure_ascii=False)
     assert SAHTE_ANAHTAR not in json.dumps(govdeler, ensure_ascii=False)
+
+
+def test_istekte_kullanilan_anahtar_yanitta_yansirsa_anahtar_sonradan_degisse_de_maskelenir(ortam, monkeypatch):
+    ortam.anahtar_yaz()
+    eski = SAHTE_ANAHTAR
+
+    def gonder(ayar_, veri):
+        ortam.anahtar_yaz("AIzaBASKA-yeni-anahtar-9999")  # istek suruyorken Kurulum'da anahtar degisti
+        return json.dumps({"choices": [{"message": {"content": f"echo {eski}"}}]}).encode()
+
+    monkeypatch.setattr(_prompt_saglayici, "_gonder", gonder)
+    yanit = _yorumcu._post("/v1/chat/completions", {"model": PRO, "messages": []})
+    assert eski not in json.dumps(yanit)

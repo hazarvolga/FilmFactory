@@ -414,9 +414,22 @@ def _unload_loaded_mlx_models() -> int:
     return int(unload_mlx_and_wait().get("count", 0))
 
 
+def _yalniz_bulut_kapisi() -> None:
+    """`bulut_kip=zorunlu` iken yerel H3 cekimi, MLX bosaltma ve RAM hazirligi dahil hicbir yan etkiden once 409 ile reddedilir."""
+    if str(SINEMA_PY.parent) not in sys.path:
+        sys.path.insert(0, str(SINEMA_PY.parent))
+    import _bulut_kip
+
+    try:
+        _bulut_kip.yerel_yol_engelle("yerel H3 çekimi")
+    except _bulut_kip.YerelYolEngellendi as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 @router.post("/projects/{slug}/shoot/start")
 async def shoot_start(slug: str, body: ShootRequest) -> dict[str, Any]:
     validate_slug(slug)
+    _yalniz_bulut_kapisi()
     argv = _build_shoot_argv(slug, body)
 
     # 1) Mandatory confirm_token from Phase 1 dry-run

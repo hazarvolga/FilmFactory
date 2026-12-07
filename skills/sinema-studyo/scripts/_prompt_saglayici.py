@@ -333,6 +333,8 @@ def sohbet(
             hata=err.mesaj,
         )
         raise err from None
+    if ayar_.anahtar:  # istekte kullanilan anahtar yanitta yansirsa (anahtar sonradan degisse bile) hic donmez
+        ham = ham.replace(ayar_.anahtar.encode("utf-8"), b"***")
     try:
         yanit = json.loads(ham)
     except ValueError:

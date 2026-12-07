@@ -43,3 +43,16 @@ def test_bulut_kip_yazilir_ve_gecersiz_deger_422():
 def test_anahtarsiz_google_secimi_kaydedilmez_422():
     r = client.put("/api/settings/models", json={"secimler": {"hikaye": "google:gemini-3.1-pro-preview"}})
     assert r.status_code == 422 and "Google anahtarı" in r.json()["detail"]
+
+
+def test_zorunlu_kipte_shoot_start_mlx_ve_hazirliga_dokunmadan_409(monkeypatch):
+    from gui.backend.routes import shoot
+
+    client.put("/api/settings/cloud-mode", json={"kip": "zorunlu"})
+
+    def yasak(*a, **k):
+        raise AssertionError("yerel MLX/hazirlik cagrildi")
+
+    monkeypatch.setattr(shoot, "_unload_loaded_mlx_models", yasak)
+    r = client.post("/api/projects/deneme-film/shoot/start", json={})
+    assert r.status_code == 409 and "bulut_kip" in r.json()["detail"]
