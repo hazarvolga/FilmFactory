@@ -612,3 +612,56 @@ def test_kr1_ek2_sureklilik_draft_fix_ve_cli_iki_film_baglami(
     assert kirilim[ORDER_FILM]["kayit_sayisi"] == 3
     assert kirilim[NEW_FILM]["harcanan_tahmini"] == pytest.approx(4.0)
     assert kirilim[ORDER_FILM]["harcanan_tahmini"] == pytest.approx(6.0)
+
+
+def test_kr1_ek3_reddedilen_put_krediyi_diske_birakmaz_yaris_penceresi(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Codex [53] P2: on dogrulama gectikten sonra tarife baska PUT ile TRY'ye donerse, 422 alan istek krediyi birakmamali."""
+    cfg = _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor"})
+    client = TestClient(app)
+
+    # B isteginin sonucu: saglayici TRY, model TRY
+    r_b = client.put(
+        "/api/system/cloud-credits",
+        json={"fiyatlar": {"google_ai": {"para_birimi": "TRY", "token_cikti_1m": 10.0}}},
+    )
+    assert r_b.status_code == 200
+
+    # A istegi on dogrulamayi gecmis sayilir (yaris penceresi taklidi): on dogrulama no-op
+    monkeypatch.setattr(bk, "fiyat_tarife_dogrula", lambda *_a, **_kw: None)
+    r_a = client.put(
+        "/api/system/cloud-credits",
+        json={
+            "krediler": {"google_ai": {"baslangic_kredisi": 91.0, "para_birimi": "USD", "donem": "tek_sefer"}},
+            "fiyatlar": {"google_ai": {"modeller": {"m-usd": {"para_birimi": "USD", "token_girdi_1m": 2.0}}}},
+        },
+    )
+    assert r_a.status_code == 422
+    assert not (cfg / "krediler.json").exists() or bk.krediler_oku() == {}
+    assert "modeller" not in bk.fiyatlar_oku()["google_ai"]
+
+
+def test_kr1_ek3_kredi_fiyat_birlikte_yaz_ortak_kilit_ve_tum_veya_hic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+
+    bk.fiyatlar_yaz({"google_ai": {"para_birimi": "TRY", "token_cikti_1m": 10.0}})
+    with pytest.raises(ValueError):
+        bk.kredi_fiyat_birlikte_yaz(
+            {"google_ai": {"baslangic_kredisi": 91.0, "para_birimi": "USD", "donem": "tek_sefer"}},
+            {"google_ai": {"modeller": {"m-usd": {"para_birimi": "USD", "token_girdi_1m": 2.0}}}},
+        )
+    assert bk.krediler_oku() == {}
+
+    kt, ft = bk.kredi_fiyat_birlikte_yaz(
+        {"google_ai": {"baslangic_kredisi": 5.0, "para_birimi": "TRY", "donem": "tek_sefer"}},
+        {"google_ai": {"token_girdi_1m": 1.0}},
+    )
+    assert bk.krediler_oku()["google_ai"]["baslangic_kredisi"] == 5.0
+    assert bk.fiyatlar_oku()["google_ai"]["token_girdi_1m"] == 1.0
+    assert kt["google_ai"]["baslangic_kredisi"] == 5.0 and ft["google_ai"]["token_girdi_1m"] == 1.0

@@ -594,6 +594,39 @@ def krediler_yaz(krediler: dict[str, dict[str, Any]], *, birlestir: bool = False
     return tablo
 
 
+def kredi_fiyat_birlikte_yaz(
+    krediler: dict[str, dict[str, Any]] | None,
+    fiyatlar: dict[str, dict[str, Any]] | None,
+    *,
+    birlestir: bool = True,
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Kredi ve fiyat tablolarini TEK kilit cifti altinda dogrular ve yazar (tum veya hic).
+
+    Kilit sirasi sabit: fiyatlar -> krediler. Nihai fiyat tablosu (para birimi denetimi dahil) kilit altinda
+    hesaplanir; hata varsa hicbir dosyaya dokunulmaz. Boylece 422 donen istek krediyi diske birakmaz.
+    """
+    fiyat_yol = fiyatlar_yolu()
+    kredi_yol = krediler_yolu()
+    with _ortak.dosya_kilidi(fiyat_yol):
+        with _ortak.dosya_kilidi(kredi_yol):
+            mevcut_fiyat = dict(_fiyat_dosyasi_oku_yol(fiyat_yol).get("fiyatlar") or {}) if birlestir else {}
+            fiyat_tablo = (
+                _fiyat_tablo_birlestir(mevcut_fiyat, fiyatlar, birlestir=birlestir)
+                if fiyatlar is not None
+                else mevcut_fiyat
+            )
+            kredi_tablo = dict(_kredi_dosyasi_oku_yol(kredi_yol).get("krediler") or {}) if birlestir else {}
+            if krediler is not None:
+                for pid, val in krediler.items():
+                    if isinstance(pid, str) and isinstance(val, dict):
+                        kredi_tablo[pid] = _kredi_girisi_temizle(pid, val)
+            if krediler is not None:
+                _atomik_json_yaz_0600_kilitsiz(kredi_yol, {"krediler": kredi_tablo})
+            if fiyatlar is not None:
+                _atomik_json_yaz_0600_kilitsiz(fiyat_yol, {"fiyatlar": fiyat_tablo})
+    return kredi_tablo, fiyat_tablo
+
+
 def maliyet_hesapla(
     saglayici: str,
     model: str = "",

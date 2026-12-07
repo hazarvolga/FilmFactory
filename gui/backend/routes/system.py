@@ -728,12 +728,10 @@ async def put_cloud_credits(request: Request) -> JSONResponse:
             if body.fiyatlar is not None
             else None
         )
-        if fiyat_payload is not None:
-            bk.fiyat_tarife_dogrula(fiyat_payload, birlestir=True)
-        if body.krediler is not None:
-            bk.krediler_yaz({pid: item.model_dump() for pid, item in body.krediler.items()}, birlestir=True)
-        if fiyat_payload is not None:
-            bk.fiyatlar_yaz(fiyat_payload, birlestir=True)
+        kredi_payload = (
+            {pid: item.model_dump() for pid, item in body.krediler.items()} if body.krediler is not None else None
+        )
+        bk.kredi_fiyat_birlikte_yaz(kredi_payload, fiyat_payload, birlestir=True)
         return bk.ozet_hesapla()
 
     try:
