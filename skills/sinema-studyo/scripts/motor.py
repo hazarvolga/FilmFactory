@@ -201,12 +201,13 @@ def main():
                 print(f"  ComfyUI {p.get('server')} workflow={p.get('workflows', {}).get(mod, p.get('workflow'))}")
             if a.dry_run:
                 continue
+            if p.get("type") == "cli":
+                _bulut_kip.yerel_yol_engelle(f"yerel video motoru ({a.motor})")  # prompt/take dosyasina dokunmadan once
             prm.mkdir(parents=True, exist_ok=True)
             takes.mkdir(parents=True, exist_ok=True)
             Path(d["prompt_file"]).write_text(prompt, encoding="utf-8")
             t0 = time.time()
             if p.get("type") == "cli":
-                _bulut_kip.yerel_yol_engelle(f"yerel video motoru ({a.motor})")
                 env = dict(os.environ, **{k_: v.format(**d) for k_, v in kom.get("env", {}).items()})
                 r = subprocess.run(argv, cwd=kom.get("cwd", "{engine_root}").format(**d), env=env)
                 kod = r.returncode

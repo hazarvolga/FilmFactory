@@ -474,3 +474,33 @@ def test_cekim_komutu_zorunlu_kipte_dosya_islemlerinden_once_engellenir(ortam, t
         monkeypatch.setattr(sys, "argv", ["cekim_kuyrugu.py", str(tmp_path / "yok-film"), *ek])
         with pytest.raises(_bulut_kip.YerelYolEngellendi):
             cekim_kuyrugu.main()
+
+
+def test_kuyruk_cli_zorunlu_kipte_h3_isiyle_durum_log_ve_dry_run_degismez(ortam, tmp_path, monkeypatch):
+    import argparse
+
+    import kuyruk
+
+    ortam.ayar_yaz(bulut_kip="zorunlu")
+    monkeypatch.setattr(kuyruk, "KL", tmp_path)
+    monkeypatch.setattr(kuyruk, "Q", tmp_path / "kuyruk.json")
+    monkeypatch.setattr(kuyruk, "LOG", tmp_path / "kuyruk_log")
+    monkeypatch.setattr(kuyruk, "DUR", tmp_path / "DUR")
+    (tmp_path / "kuyruk_log").mkdir()
+    (tmp_path / "kuyruk_log" / "001.log").write_text("eski", encoding="utf-8")
+    ilk = {"isler": [{"id": 1, "durum": "bekliyor", "tahmin_dk": 5, "komut": ["cekim", "x"]}]}
+    (tmp_path / "kuyruk.json").write_text(json.dumps(ilk), encoding="utf-8")
+    for dry in (True, False):
+        with pytest.raises(_bulut_kip.YerelYolEngellendi):
+            kuyruk.k_calistir(argparse.Namespace(bitis="08:00", hata_durdur=False, dry_run=dry))
+    assert json.loads((tmp_path / "kuyruk.json").read_text(encoding="utf-8")) == ilk
+    assert (tmp_path / "kuyruk_log" / "001.log").read_text(encoding="utf-8") == "eski"
+
+
+def test_motor_cli_zorunlu_kipte_prompt_dosyasina_dokunmadan_durur():
+    import inspect
+
+    import motor
+
+    kaynak = inspect.getsource(motor.main)
+    assert kaynak.index("yerel_yol_engelle") < kaynak.index("write_text(prompt")

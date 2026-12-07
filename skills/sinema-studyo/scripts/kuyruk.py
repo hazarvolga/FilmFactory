@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _bulut_kip  # noqa: E402
 import _ortak  # noqa: E402
 import _surec_agaci  # noqa: E402
 from _ortak import hata  # noqa: E402
@@ -114,6 +115,8 @@ def k_calistir(a):
     if not bekleyen:
         print("kuyruk bos")
         return
+    if any(str((i.get("komut") or [""])[0]) == "cekim" for i in bekleyen):
+        _bulut_kip.yerel_yol_engelle("yerel H3 çekimi (kuyruk)")  # dry-run dahil: durum/log/DUR degismeden once
     bitis = bitis_zamani(a.bitis)
     LOG.mkdir(parents=True, exist_ok=True)
     kafein = ["caffeinate", "-i"] if shutil.which("caffeinate") else []

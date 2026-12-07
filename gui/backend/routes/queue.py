@@ -206,6 +206,10 @@ def _yalniz_bulut_kapisi(q: dict[str, Any]) -> None:
     """`bulut_kip=zorunlu` iken yerel H3 `cekim` isi bekleyen kuyruk, belirtec/MLX/DUR/durum degisikligi oncesi 409 ile reddedilir."""
     if not any(str((i.get("komut") or [""])[0]) == "cekim" and i.get("durum") == "bekliyor" for i in q.get("items", [])):
         return
+    _yerel_h3_engeli()
+
+
+def _yerel_h3_engeli() -> None:
     if str(SINEMA_PY.parent) not in sys.path:
         sys.path.insert(0, str(SINEMA_PY.parent))
     import _bulut_kip
@@ -237,6 +241,8 @@ async def get_queue() -> dict[str, Any]:
 @router.post("/queue/items")
 async def add_queue_item(body: QueueAddRequest) -> dict[str, Any]:
     clean_komut = _validate_queue_command(body.komut)
+    if clean_komut and clean_komut[0] == "cekim":
+        _yerel_h3_engeli()  # zorunlu kipte yerel H3 isi kuyruga hic girmez
     film = _komut_filmi(clean_komut)
     if film:
         guards.get_project_dir(film)
