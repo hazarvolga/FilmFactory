@@ -598,11 +598,12 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
     sonuc["uyarilar"].extend(kesme_uyarilari)
     hikaye = f"{anlatim}\n{brief_md}"
     insan_yasak = bool(_INSAN_YOK_RE.search(hikaye))
-    adli_kisiler = [] if insan_yasak else _sureklilik_kalite.hikayedeki_kisi_adlari(anlatim=anlatim, brief_md=brief_md, shots=shots)
+    kayitli_karakter_var = bool(re.search(r"(?m)^\s*characters\s*:\s*\S", str(kayitli or "")))
+    adli_kisiler = [] if (insan_yasak or kayitli_karakter_var) else _sureklilik_kalite.hikayedeki_kisi_adlari(anlatim=anlatim, brief_md=brief_md, shots=shots)
     donem_ipucu = str(sonuc["oneri"].get("donem") or "")
     eksik_yaratik = eksik_yaratiklar(sonuc["oneri"], hikaye)
     eksik_ogeler = _sureklilik_kalite.eksik_hikaye_ogeleri(sonuc["oneri"], hikaye, donem=donem_ipucu)
-    bos_kadro = (not insan_yasak) and bool(adli_kisiler) and not (sonuc["oneri"].get("characters") or {})
+    bos_kadro = (not insan_yasak) and (not kayitli_karakter_var) and bool(adli_kisiler) and not (sonuc["oneri"].get("characters") or {})
     if eksik_yaratik or eksik_ogeler or bos_kadro:       # anlatimdaki yaratik, adli kisi, insan grubu, arac veya nesne atlandi: tek tur yeniden iste
         parcalar = []
         if bos_kadro:
@@ -767,6 +768,33 @@ _MUZIK_YASAK_RE = re.compile(
     r"|(?:\bm[uü]zik\s*:\s*yok\b|\byasaklar\s*:[^\n]*\bm[uü]zik\b)",
     re.IGNORECASE,
 )
+_YASAKLAR_BOLUM_RE = re.compile(r"(?im)^[ \t]*(?:#{1,4}[ \t]*yasaklar\b|[-*][ \t]*yasaklar\s*:|yasaklar\s*:)")
+_YASAK_MUZIK_KELIME_RE = re.compile(r"\b(?:m[uü]zik|music)\b", re.IGNORECASE)
+
+
+def _brief_muzik_yasak_mi(hikaye):
+    """Brief/anlatimda muzik yasagi (satir ici veya cok satirli '## Yasaklar\\n- Müzik') acikca yaziliysa True."""
+    metin = str(hikaye or "")
+    if _MUZIK_YASAK_RE.search(metin):
+        return True
+    satirlar = metin.splitlines()
+    for i, satir in enumerate(satirlar):
+        if not _YASAKLAR_BOLUM_RE.match(satir):
+            continue
+        baslik_mi = satir.lstrip().startswith("#")
+        for sonraki in satirlar[i + 1 : i + 12]:
+            s = sonraki.strip()
+            if not s:
+                if not baslik_mi:
+                    break
+                continue
+            if s.startswith("#"):
+                break
+            if not baslik_mi and re.match(r"^[-*]\s*[^:\n]{2,40}:", s) and not sonraki.startswith((" ", "\t")):
+                break
+            if _YASAK_MUZIK_KELIME_RE.search(s):
+                return True
+    return False
 _GOZ_TEMASI_RE = re.compile(
     r"\b(?:direct\s+eye\s+contact|eye\s+contact|g[oö]z\s+temas[ıi]\w*|kameraya\s+bak\w*)\b",
     re.IGNORECASE,
@@ -859,13 +887,13 @@ def _ornek_acikca_isteniyor_mu(alan, norm, hikaye):
         if norm == "insan hizli cevirme muzik":
             return insan_yasak
         if norm in ("no music", "muzik yok"):
-            return bool(_MUZIK_YASAK_RE.search(hikaye))
+            return _brief_muzik_yasak_mi(hikaye)
         return insan_yasak and bool(_WHIP_PAN_YASAK_RE.search(hikaye))
     if alan == "kacinilacaklar_en":
         if norm == "no people no humans no crew":
             return insan_yasak
         if norm == "no music":
-            return bool(_MUZIK_YASAK_RE.search(hikaye))
+            return _brief_muzik_yasak_mi(hikaye)
         return insan_yasak and bool(_WHIP_PAN_YASAK_RE.search(hikaye))
     if alan in ("capture_lock", "kurallar_tr.capture_lock"):
         if "sea level" in norm or "deniz seviyesinden" in norm:
@@ -876,7 +904,7 @@ def _ornek_acikca_isteniyor_mu(alan, norm, hikaye):
             return bool(_GOZ_TEMASI_RE.search(hikaye))
         return False
     if alan in ("audio_default", "kurallar_tr.audio_default"):
-        return bool(_MUZIK_YASAK_RE.search(hikaye))
+        return _brief_muzik_yasak_mi(hikaye)
     return False
 
 
@@ -954,7 +982,9 @@ def _insan_yasagi_temizle(metin, *, yalniz_olumsuz=False):
         parca = p.strip()
         if not parca:
             continue
-        if _TEKIL_INSAN_YASAK_RE.fullmatch(parca):
+        if (not yalniz_olumsuz and _TEKIL_INSAN_YASAK_RE.fullmatch(parca)) or (
+            yalniz_olumsuz and _ACIK_OLUMSUZ_INSAN_RE.fullmatch(parca)
+        ):
             degisti = True
             continue
         yeni_p = satir_re.sub("", parca)

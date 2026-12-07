@@ -570,11 +570,13 @@ def durum_hesapla(film):
     sfx_tamam = bool(oto.get("sfx_tamam")) or (bool(sfx_items) and sfx_hazir == len(sfx_items))
     # kisayol yalniz cekilmis (eski) filmler icin: denetimsiz "tamam" kayitsiz ogeleri gizliyordu (kok neden 4)
     baglanti_tamam = bool(oto.get("baglanti_tamam")) or (sen_onayli and plan_var and cekim_tamam)
+    cont = _json_oku_sessiz(film / "continuity.json", {}) or {}
     kimlikler = _sureklilik_kimlikleri(film)
+    karakterler_var = bool(isinstance(cont.get("characters"), dict) and cont.get("characters"))
     sureklilik_tamam = (
         len(kimlikler) > 0
-        and oto.get("sureklilik_tamam") is not False
         and _bos_kadro_engeli(film) is None
+        and (karakterler_var or oto.get("sureklilik_tamam") is not False)
     )
     refsiz = [k for k in kimlikler if not k["ref"]]
     # Kimlik referansi yalniz AI video (H3) icin gerekir: hic AI plani olmayan (yalniz kod ile uretilen) filmde
@@ -583,7 +585,6 @@ def durum_hesapla(film):
     # Yeni filmde referanslar plandan once (Karar A'nin girdisi): plan yokken kimliklerin hepsi referansli mi.
     referanslar_tamam = ((plan_var or _adim_durumu_kipi(film) == "engelle")
                          and (referans_gereksiz or (bool(kimlikler) and not refsiz)))
-    cont = _json_oku_sessiz(film / "continuity.json", {}) or {}
     karesiz = [s for s in ai_planlar if not _diskte_keyframe(film, s)]
     bayat_yenilenebilir = []
     bayat_korumali = []

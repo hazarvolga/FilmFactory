@@ -179,7 +179,21 @@ def test_sk10_ornek_sizintisi_turkce_normalize_ve_acik_istek_korunumu():
         anlatim=V04_ANLATIM,
     )
     assert (r2["oneri"].get("gorsel_kurallar") or {}).get("bakis_yonu") == "direct eye contact"
-    assert (r2["oneri"].get("kurallar_tr") or {}).get("audio_default") == "no music"
+    # Cok satirli "## Yasaklar\n- Müzik" brief'i de gercek muzik yasagi sayilir (P3-1)
+    cok_satirli_brief = V04_BRIEF + "\n## Yasaklar\n- Müzik\n- Neon ışık\n"
+    r3 = su.temizle(
+        _v04_leaked_ham(
+            kacinilacaklar="",
+            kacinilacaklar_en="",
+            capture_lock="",
+            gorsel_kurallar={"bakis_yonu": "", "anatomi": "", "fizik": ""},
+            kurallar_tr={"capture_lock": "", "grade_lock": "", "audio_default": "no music", "bakis_yonu": "", "anatomi": "", "fizik": ""},
+        ),
+        cok_satirli_brief,
+        set(),
+        anlatim=V04_ANLATIM,
+    )
+    assert (r3["oneri"].get("kurallar_tr") or {}).get("audio_default") == "no music"
 
 
 # ------------------------------------------------------------------ 2. Ters koruma
@@ -197,7 +211,7 @@ def test_sk10_ters_koruma_insan_gecen_hikayede_insan_yasaklarini_temizler_digerl
             "grade_lock": "düşük anahtar doğal gölgeler",
             "audio_default": "doğal deniz rüzgarı ve halat gıcırtısı",
             "bakis_yonu": "no crew, no humans",
-            "anatomi": "Doğal insan duruşu ve beş parmak",
+            "anatomi": "insan, doğal duruş",
             "fizik": "ahşap güverte temaslı",
         },
     )
@@ -208,7 +222,19 @@ def test_sk10_ters_koruma_insan_gecen_hikayede_insan_yasaklarini_temizler_digerl
     assert oneri["kacinilacaklar_en"] == "no neon lights, no modern cars"
     assert oneri["kurallar_tr"]["capture_lock"] == "35mm anamorfik kamera"
     assert "bakis_yonu" not in oneri["kurallar_tr"]
-    assert oneri["kurallar_tr"]["anatomi"] == "Doğal insan duruşu ve beş parmak"
+    # P2-2: yalniz_olumsuz=True iken olumlu "insan" parcasi silinmez; acik olumsuz "insan yok" silinir
+    assert oneri["kurallar_tr"]["anatomi"] == "insan, doğal duruş"
+    assert not any("kurallar_tr.anatomi" in u for u in r["uyarilar"])
+
+    r_olumsuz_an = su.temizle(
+        {**ham, "kurallar_tr": {**ham["kurallar_tr"], "anatomi": "insan yok, doğal duruş"}},
+        V04_BRIEF,
+        {s["id"] for s in V04_SHOTS},
+        anlatim=V04_ANLATIM,
+        shots=V04_SHOTS,
+    )
+    assert r_olumsuz_an["oneri"]["kurallar_tr"]["anatomi"] == "doğal duruş"
+    assert any("kurallar_tr.anatomi" in u for u in r_olumsuz_an["uyarilar"])
     assert any("kacinilacaklar" in u and "insan" in u.lower() for u in r["uyarilar"])
     assert any("kacinilacaklar_en" in u and "insan" in u.lower() for u in r["uyarilar"])
     assert any("kurallar_tr" in u and "insan" in u.lower() for u in r["uyarilar"])
@@ -268,17 +294,45 @@ def test_sk10_oner_bos_kadroda_tek_tekrar_dener_ve_kurtarir_kesilme_guvenli():
         V04_SHOTS,
         gonder=gonder,
         anlatim=V04_ANLATIM,
-        kayitli="characters: deli_marangoz = Deli Marangoz",
+        kayitli="locations: galata_sokak = Galata sokağı",
     )
     assert len(istekler) == 2
     tekrar_mesaji = istekler[1]["messages"][-1]["content"]
     assert "Diyavol Paşa" in tekrar_mesaji
     assert "Deli Marangoz" in tekrar_mesaji
     assert "Kırbaç Süleyman Reis" in tekrar_mesaji
-    assert "deli_marangoz" in tekrar_mesaji
+    assert "galata_sokak" in tekrar_mesaji
     assert {"diyavol_pasa", "deli_marangoz", "kirbac_suleyman_reis"} <= set(r["oneri"]["characters"])
     assert not any("Boş kadro" in u for u in r["uyarilar"])
     assert any("kesildi" in u for u in r["uyarilar"])
+
+
+def test_sk10_oner_kayitli_karakter_doluyken_gereksiz_tekrar_ve_bos_kadro_uyarisi_vermez():
+    """P3-2: kayitli icinde characters zaten doluyken model yalniz mekan/nesne onerirse bos kadro tekrari olmaz."""
+    sayac = []
+    yanit_ham = _v04_leaked_ham(
+        characters=[],
+        locations=[{"id": "galata_sokak", "tarif": "wet stone street in Galata", "tr": "Galata sokağı"}],
+        objects=[
+            {"id": "kalyon_amat", "tarif": "17th-century Ottoman war galleon", "tr": "AMAT kalyonu", "tur": "tasit"},
+            {"id": "harita", "tarif": "aged parchment nautical chart", "tr": "Harita", "tur": "donem_esya"},
+        ],
+        kacinilacaklar="",
+        kacinilacaklar_en="",
+        capture_lock="",
+        grade_lock="",
+        gorsel_kurallar={"bakis_yonu": "", "anatomi": "", "fizik": ""},
+        kurallar_tr={k: "" for k in su.KURALLAR_TR_ALANLARI},
+    )
+    r = su.oner(
+        V04_BRIEF,
+        V04_SHOTS,
+        gonder=lambda _g: sayac.append(1) or _yanit(yanit_ham),
+        anlatim=V04_ANLATIM,
+        kayitli="characters: deli_marangoz = Deli Marangoz; diyavol_pasa = Diyavol Paşa; suleyman_reis = Süleyman Reis",
+    )
+    assert len(sayac) == 1
+    assert not any("Boş kadro" in u for u in r["uyarilar"])
 
 
 def test_sk10_oner_ikinci_yanit_da_bossaysa_acik_uyari_ve_yeni_oneriler_ekler():
@@ -329,6 +383,14 @@ def test_sk10_oto_sureklilik_adimi_bos_kadroda_durur_sureklilik_tamam_yazmaz(tmp
     assert cont.get("characters") == {}
     adim = next(a for a in oto.durum_hesapla(film)["adimlar"] if a["id"] == "sureklilik")
     assert adim["durum"] == "bekliyor"
+
+    # P2-1: Yonetmen GUI/CLI ile continuity.json["characters"] doldurunca durum_hesapla bayat False'ta takilmaz -> "tamam"
+    cont["characters"] = {
+        "diyavol_pasa": {"description": "pale Ottoman pasha in dark wool kaftan", "tr": "Diyavol Paşa", "tur": "insan"}
+    }
+    (film / "continuity.json").write_text(json.dumps(cont, ensure_ascii=False), encoding="utf-8")
+    adim_sonra = next(a for a in oto.durum_hesapla(film)["adimlar"] if a["id"] == "sureklilik")
+    assert adim_sonra["durum"] == "tamam"
 
 
 def test_sk10_oto_senaryo_hatti_sureklilik_bos_kadroda_durur_gecis2_calismaz(tmp_path, monkeypatch):
@@ -424,8 +486,10 @@ def test_sk10_unvanli_adlar_kayitli_reddedilmis_ve_plan_mekan_ayrimi(tmp_path):
     anlatim = (
         "1. sc01_sh01 · Plan 1 · Sahne 1: Kasımpaşa Tersanesi önünde Kaptan Kamarası, Kaptan Kamarasında, "
         "Kaptan Köşkü, Kaptan Köşkünde, Kaptan Köprüsünde ve Paşa Konağı görünür.\n"
-        "2. sc01_sh02 · Deli Dalgalar, Deli Rüzgar, Kırbaç Darbesi ve Kırbaç Sesi altında Karanlık Ambarda Mumlu Süleyman Reis bekler.\n"
-        "3. sc02_sh01 · Solgun Kaptan\nMehmet değil, Diyavol Paşa, Deli Marangoz ve Kaptan Ali rıhtımda toplanır.\n"
+        "2. sc01_sh02 · Kaptan Yüzüğü, Kaptan Dürbünü, Kaptan Kaftanı, Kaptan Paltosu, Kaptan Şapkası, "
+        "Kaptan Koltuğu, Kaptan Silüeti, Kaptan Mührü, Kaptan Sandığı, Kaptan Çizmesi ve Deli Çay sahnede.\n"
+        "3. sc01_sh03 · Deli Dalgalar, Deli Rüzgar, Kırbaç Darbesi ve Kırbaç Sesi altında Karanlık Ambarda Mumlu Süleyman Reis bekler.\n"
+        "4. sc02_sh01 · Solgun Kaptan\nMehmet değil, Diyavol Paşa, Deli Marangozun çekici ve Kaptan Ali rıhtımda toplanır.\n"
     )
     shots = [
         {"id": "sc01_sh01", "kaynak_satir": "1. sc01_sh01 · Kaptan Kamarası ve Kasımpaşa."},
@@ -433,17 +497,25 @@ def test_sk10_unvanli_adlar_kayitli_reddedilmis_ve_plan_mekan_ayrimi(tmp_path):
         {"id": "sc02_sh01", "kaynak_satir": "3. sc02_sh01 · Diyavol Paşa, Deli Marangoz ve Kaptan Ali."},
     ]
 
-    # Bos continuity: yalniz gercek karakterler gelir, plan/mekan/sifat/satir sonu karismaz
+    # Bos continuity: yalniz gercek karakterler gelir, plan/mekan/nesne/kiyafet/cografya/kesmesiz ek karismaz (P2-3)
     oneriler_bos = pb.eksik_kimlik_onerileri(shots, {"characters": {}, "locations": {}, "objects": {}, "time_of_day": {}}, anlatim=anlatim)
     adlar_bos = {o["ad"] for o in oneriler_bos if o.get("tur") == "karakter"}
     assert {"Süleyman Reis", "Diyavol Paşa", "Deli Marangoz", "Kaptan Ali"} <= adlar_bos
     for yasak in (
         "sc01_sh01", "Plan 1", "Sahne 1", "Kaptan Kamarası", "Kaptan Kamarasında",
         "Kaptan Köşkü", "Kaptan Köşkünde", "Kaptan Köprüsünde", "Paşa Konağı",
+        "Kaptan Yüzüğü", "Kaptan Dürbünü", "Kaptan Kaftanı", "Kaptan Paltosu",
+        "Kaptan Şapkası", "Kaptan Koltuğu", "Kaptan Silüeti", "Kaptan Mührü",
+        "Kaptan Sandığı", "Kaptan Çizmesi", "Deli Çay", "Deli Marangozun",
         "Deli Dalgalar", "Deli Rüzgar", "Kırbaç Darbesi", "Kırbaç Sesi", "Kaptan Mehmet",
         "Mumlu Süleyman Reis", "Kasımpaşa",
     ):
         assert yasak not in adlar_bos
+
+    # Tek basina kesmesiz "Deli Marangozun çekici" metninde de kok "Deli Marangoz" doner, "Deli Marangozun" degil
+    tek_kesmesiz = pb.eksik_kimlik_onerileri([], {"characters": {}}, anlatim="Deli Marangozun çekici yere düşer.")
+    tek_adlar = [o["ad"] for o in tek_kesmesiz if o.get("tur") == "karakter"]
+    assert tek_adlar == ["Deli Marangoz"]
 
     # Kayitli (suleyman_reis + diyavol_pasa) ve yok_sayilmis (Kaptan Ali) tekrar onerilmez
     film = _film_kur(

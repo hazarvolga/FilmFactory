@@ -183,6 +183,27 @@ def test_sk10_backend_story_senaryo_bos_kadro_engeli(slug, monkeypatch):
     assert [c[0] for c in cagrilar] == ["durum", "sureklilik"]
 
 
+def test_sk10_backend_story_senaryo_sinopsis_onaysizsa_sahte_bos_kadro_409_atmaz(slug, monkeypatch):
+    """P3-3: _ensure_continuity sinopsis onaysiz diye hic calismadiysa sahte 409 Bos kadro engeli atilmaz."""
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
+    cagrilar: list[list[str]] = []
+
+    async def sahte_hikaye(args: list[str], **_: Any) -> dict[str, Any]:
+        cagrilar.append(list(args))
+        if args[0] == "durum":
+            return {"sinopsis": {"durum": "taslak"}}
+        return {}
+
+    async def sahte_state(_slug: str) -> dict[str, Any]:
+        return {"ok": True}
+
+    monkeypatch.setattr(story_route, "_hikaye", sahte_hikaye)
+    monkeypatch.setattr(story_route, "_state", sahte_state)
+    r = client.post(f"/api/projects/{slug}/story/senaryo", json={"sureklilik_oner": True})
+    assert r.status_code == 200, r.text
+    assert [c[0] for c in cagrilar] == ["durum", "senaryo"]
+
+
 def test_sk10_backend_continuity_suggest_unvanli_kopyayi_kayitli_sayar(slug, monkeypatch):
     film = ROOT / slug
     cont = json.loads((film / "continuity.json").read_text(encoding="utf-8"))

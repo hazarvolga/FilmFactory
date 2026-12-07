@@ -225,27 +225,29 @@ def _continuity_is_empty(slug: str) -> bool:
     return not any(cont.get(g) for g in ("characters", "locations", "objects", "time_of_day"))
 
 
-async def _ensure_continuity(slug: str) -> None:
-    """Manuel GUI akisinda (sahneler/senaryo oncesi) continuity.json 0 varliktaysa otomatik sureklilik onerisini calistirir."""
+async def _ensure_continuity(slug: str) -> bool:
+    """Manuel GUI akisinda (sahneler/senaryo oncesi) continuity.json 0 varliktaysa otomatik sureklilik onerisini calistirir.
+    Sureklilik komutu gercekten calistiysa True, erken donduyse False dondurur."""
     if not _continuity_is_empty(slug):
-        return
+        return False
     film_dir = get_project_dir(slug)
     if not (film_dir / "00_brief" / "brief.md").exists():
-        return
+        return False
     try:
         durum = await _hikaye(["durum", film_arg(slug), "--json"])
         sin_durum = str((durum.get("sinopsis") or {}).get("durum") or "")
         if sin_durum != "onayli" and not sin_durum.startswith("atlandi"):
-            return
+            return False
         await _hikaye(
             ["sureklilik", film_arg(slug), "--yaz", "--kaynak", "otomatik", "--json"],
             timeout=MODEL_TIMEOUT_SN,
             gpu_label=f"Sureklilik onerisi: {slug}",
             wait_timeout_s=15.0,
         )
+        return True
     except HTTPException:
         # Model kapali veya brief eksikse akisi kirma; asil sahneler/senaryo cagrisi kendi hatasini verir.
-        return
+        return False
 
 
 @router.post("/projects/{slug}/story/sahneler")
@@ -280,8 +282,8 @@ async def post_scenario(slug: str, body: ScenarioRequest) -> dict[str, Any]:
                 detail="Süreklilik boş: 2. geçiş önce kimlikleri otomatik önerip continuity.json'a yazar. "
                        "Bunu onaylayarak yeniden dene ya da yalnız eksikleri 1. geçişle yaz.",
             )
-        await _ensure_continuity(slug)
-        if bostu:
+        sureklilik_calisti = await _ensure_continuity(slug)
+        if sureklilik_calisti:
             bos_kadro_hata = _sureklilik.bos_kadro_uyarisi_film(get_project_dir(slug))
             if bos_kadro_hata:
                 raise HTTPException(status_code=409, detail=bos_kadro_hata)

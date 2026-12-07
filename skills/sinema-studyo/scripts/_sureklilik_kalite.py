@@ -453,19 +453,37 @@ _UNVAN_DISI_SOZCUKLER = frozenset({
     "plan", "sahne", "perde", "bolum", "sekans", "shot", "scene", "act", "brief", "sinopsis", "senaryo",
     "ozet", "baslik", "not", "revize", "final", "taslak", "kamera", "kadraj", "aci", "olcek", "isik",
     "ses", "muzik", "efekt", "ortam", "replik", "diyalog", "durum", "kural", "yasak", "yasaklar",
-    # Mekan, zaman, hava, nesne, eylem ve sifatlar (yanlis pozitif engeli)
+    # Mekan, zaman, hava, nesne, kiyafet, cografya, eylem ve sifatlar (yanlis pozitif engeli)
     "kamara", "kabin", "kosk", "kopru", "guverte", "ambar", "rihtim", "tersane", "iskele", "liman",
     "sokak", "cadde", "kule", "kale", "saray", "konak", "ev", "oda", "salon", "koridor", "bahce", "orman",
-    "dag", "deniz", "okyanus", "dalga", "firtina", "ruzgar", "yagmur", "kar", "sis", "bulut", "simsek",
+    "dag", "dagi", "tepe", "vadi", "ada", "burun", "burnu", "korfez", "koy", "koyu",
+    "cay", "cayi", "dere", "irmak", "irmagi", "nehir", "nehr", "nehri", "gol", "golu",
+    "deniz", "okyanus", "dalga", "firtina", "ruzgar", "yagmur", "kar", "sis", "bulut", "simsek",
     "ates", "alev", "duman", "gece", "sabah", "aksam", "gunduz", "ogle", "safak", "alacakaranlik", "dolunay",
-    "gemi", "kalyon", "tekne", "sandal", "harita", "masa", "defter", "kitap", "saat", "mum", "fener", "lamba",
-    "sancak", "bayrak", "boru", "civi", "cekic", "top", "fitil", "kilic", "silah", "darbe", "iz", "izi", "sesi", "saklama",
+    "gemi", "kalyon", "tekne", "sandal", "harita", "masa", "defter", "gunluk", "kitap", "saat", "mum", "fener", "lamba",
+    "sancak", "bayrak", "flama", "boru", "civi", "cekic", "top", "fitil", "kilic", "silah", "tufek", "tabanca", "hancer",
+    "pusula", "durbun", "yuzuk", "muhur", "muhr", "muhru", "sandik", "bavul", "canta", "anahtar", "mektup",
+    "koltuk", "taht", "ayna", "tablo", "fincan", "bardak", "kadeh", "sise", "kapi", "pencere", "merdiven",
+    "direk", "yelken", "halat", "palamar", "pruva", "dumen", "capa",
+    "kaftan", "palto", "sapka", "cizme", "ceket", "gomlek", "salvar", "kusak", "sarik", "kavuk", "aba", "entari", "yemeni", "pelerin", "cubbe", "maske",
+    "siluet", "darbe", "iz", "izi", "sesi", "saklama",
     "golge", "goz", "gozu", "el", "eli", "ayak", "yuz", "yuzu", "yol", "yolu", "rota", "bakis", "yuruyus", "binis", "cikis", "giris",
     "kacis", "hucum", "yaklasim", "gecis", "yok", "insan", "osmanli", "turk", "genc", "yasli", "buyuk",
     "kucuk", "mumlu", "karanlik", "islak", "solgun", "tarihi", "galata", "kasimpasa", "istanbul",
     # Unvan sozcuklerinin kendisi (iki unvan yan yana isim olmadan gelmesin)
     "kaptan", "deli", "kirbac", "pasa", "reis",
 })
+
+_ONEK_MESLEK_KOKLERI = frozenset({
+    "marangoz", "denizci", "balikci", "mimar", "doktor", "asker", "korsan",
+    "demirci", "terzi", "bekci", "hoca", "dervis", "cocuk", "oglan", "kadin", "adam",
+})
+_ONEK_MESLEK_EKLER = (
+    "larin", "lerin", "lara", "lere", "lari", "leri",
+    "nin", "nun", "dan", "den", "tan", "ten", "yla", "yle",
+    "un", "in", "da", "de", "ta", "te", "la", "le", "ya", "ye", "u", "i", "a", "e",
+)
+_KESMESIZ_ACIK_EKLER = ("ndan", "nden", "nin", "nun", "nın", "nün", "yla", "yle")
 
 _KATALOG_INSAN_DESENLERI: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Miço", (r"\bmi[cç]o\w*\b", r"\bcabin\s+boy\b")),
@@ -533,9 +551,30 @@ def _diacritic_puani(metin: str) -> int:
     return sum(1 for ch in metin if ch in _TR_DIACRITIC)
 
 
+def _onek_kesmesiz_ek_soy(unvan: str, isim: str) -> str:
+    """Kesme isaretsiz iyelik/hal eki alan onek unvanli adi ('Deli Marangozun' -> 'Deli Marangoz') koklestirir."""
+    kat = _kimlik_ad.katla(isim)
+    if not kat:
+        return f"{unvan} {isim}"
+    tok = kat[0]
+    for kok in _ONEK_MESLEK_KOKLERI:
+        if tok == kok:
+            return f"{unvan} {isim}"
+        if tok.startswith(kok):
+            ek = tok[len(kok):]
+            if ek in _ONEK_MESLEK_EKLER and len(isim) > len(ek):
+                return f"{unvan} {isim[:-len(ek)]}"
+    isim_low = isim.lower()
+    for ek in _KESMESIZ_ACIK_EKLER:
+        if isim_low.endswith(ek) and len(isim) - len(ek) >= 3:
+            return f"{unvan} {isim[:-len(ek)]}"
+    return f"{unvan} {isim}"
+
+
 def unvanli_adlari_tekillestir(adlar: list[str]) -> list[str]:
     """Unvanli ad listesini tekillestirir: bilesik ad ('Kırbaç Süleyman Reis') alt parcalarini
-    ('Süleyman Reis', 'Kırbaç Süleyman') yutar; ayni katlanmis adda Turkce harfli yazimi korur."""
+    ('Süleyman Reis', 'Kırbaç Süleyman') yutar; ayni onek unvanli cekimli ciftlerde ('Deli Marangoz' ~
+    'Deli Marangozun') kisa koku korur; ayni katlanmis adda Turkce harfli yazimi tercih eder."""
     kayitlar: list[tuple[tuple[str, ...], str]] = []
     indeks: dict[tuple[str, ...], int] = {}
     for ham in adlar:
@@ -556,6 +595,15 @@ def unvanli_adlari_tekillestir(adlar: list[str]) -> list[str]:
     sonuc: list[str] = []
     for kat, ad in kayitlar:
         if any(_alt_dizi_mi(kat, diger_kat) for diger_kat, _ in kayitlar if diger_kat != kat):
+            continue
+        if len(kat) == 2 and any(
+            len(diger_kat) == 2
+            and diger_kat != kat
+            and diger_kat[0] == kat[0]
+            and len(diger_kat[1]) < len(kat[1])
+            and _kimlik_ad.sozcuk_es(diger_kat[1], kat[1])
+            for diger_kat, _ in kayitlar
+        ):
             continue
         sonuc.append(ad)
     return sonuc
@@ -588,6 +636,7 @@ def unvanli_kisi_adlari(metin: str) -> list[str]:
             sozcukler = parca.split()
             if len(sozcukler) != 2 or _yasak_ad_parcasi_mi(sozcukler[1]):
                 continue
+            parca = _onek_kesmesiz_ek_soy(sozcukler[0], sozcukler[1])
         ham_adlar.append(parca)
     return unvanli_adlari_tekillestir(ham_adlar)
 
