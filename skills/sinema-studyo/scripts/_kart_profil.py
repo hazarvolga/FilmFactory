@@ -17,7 +17,13 @@ from typing import Any
 import _karakter
 
 TURKCE_HARF = re.compile(r"[çğıöşüÇĞİÖŞÜ]")      # Ingilizce alanda gorulurse model dili karistirmistir
-BOS_DEGERLER = frozenset({"", "none", "n/a", "na", "no clothing", "nothing", "-", "yok", "null"})
+BOS_DEGERLER = frozenset({
+    "", "none", "n/a", "na", "no clothing", "nothing", "-", "--", "yok", "(yok)", "null", "nil",
+    "not specified", "not visible", "not shown", "not mentioned", "not described", "not applicable",
+    "none specified", "none visible", "unspecified", "unknown", "undefined", "no data", "empty",
+    "(boş)", "(bos)", "boş", "bos", "belirtilmemiş", "belirtilmemis", "belirtilmedi",
+    "görünmüyor", "gorunmuyor", "görünmez", "gorunmez", "bilinmiyor", "tanımlanmamış", "tanimlanmamis",
+})
 
 KARAKTER_TURLERI: tuple[str, ...] = _karakter.TURLER
 KARAKTER_GORSEL_ALANLARI: tuple[str, ...] = (
@@ -285,8 +291,8 @@ def derle_karakter(
     for a in KARAKTER_GORSEL_ALANLARI:
         if a in dolu:
             alanlar_en[a] = en[a]
-            alanlar_tr[a] = tr[a]
-        elif a in atla or (a in serbest and en[a].lower() in BOS_DEGERLER):
+            alanlar_tr[a] = "" if tr[a].lower() in BOS_DEGERLER else tr[a]
+        elif a in atla or (a in serbest and en[a].lower() == "none"):
             alanlar_en[a] = "none"
             alanlar_tr[a] = ""
         else:
@@ -299,7 +305,7 @@ def derle_karakter(
         if a == "kiyafet" and not parca.lower().startswith("wearing "):
             parca = f"wearing {parca}"
         en_parca.append(parca)
-    tr_parca = [_kucuk_bas(tr[a], turkce=True) for a in dolu if tr[a]]
+    tr_parca = [_kucuk_bas(tr[a], turkce=True) for a in dolu if tr[a] and tr[a].lower() not in BOS_DEGERLER]
 
     desc_en = ", ".join(en_parca)
     desc_en = (desc_en[:1].upper() + desc_en[1:]) if desc_en else ""

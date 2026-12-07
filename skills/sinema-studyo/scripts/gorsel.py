@@ -1527,6 +1527,21 @@ def k_kare(a):
     s = next((x for x in sl.get("shots", []) if x["id"] == a.shot), None)
     if not s:
         hata(f"shot yok: {a.shot}")
+    # SK-9 EK: bayat prompt veya kilitli ref_bayat varsa --zorla olmadan uretimi engelle
+    bayat_durum = _plan_bagla.plan_bayatlik_durumu(film, s, cont)
+    if bayat_durum["prompt_bayat"] or bayat_durum["ref_bayat"]:
+        zorla_bayrak = bool(getattr(a, "zorla", False))
+        eski_dry_inceleme = (
+            bool(getattr(a, "dry_run", False))
+            and not hasattr(a, "zorla")
+            and not bayat_durum["ref_bayat"]
+            and (s.get("prompt_zengin") or {}).get("bayat") is not True
+        )
+        engel_mesaj = _plan_bagla.bayat_engel_mesaji(bayat_durum)
+        if not zorla_bayrak and not eski_dry_inceleme:
+            hata(engel_mesaj)
+        if zorla_bayrak:
+            print(f"UYARI (--zorla): {engel_mesaj}")
     roller = s.get("ref_roles") or {}
     loc_bagli = bool(str(s.get("location") or "").strip())
     loc = s.get("location")
@@ -2515,6 +2530,7 @@ def main():
     p.add_argument("--aday", type=int, default=2); p.add_argument("--seed", type=int, default=None)
     p.add_argument("--mod", choices=["foto", "eskiz"], default="foto"); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--hangi", choices=["baslangic", "bitis", "ikisi"], help="varsayilan: kartta iki_kare ise ikisi, yoksa baslangic")
+    p.add_argument("--zorla", action="store_true", help="bayat prompt veya referans engelini asarak yine de uret")
     p = alt.add_parser("duzelt"); p.add_argument("goruntu"); p.add_argument("--bolge"); p.add_argument("--maske")
     p.add_argument("--ref", action="append", default=[], help="ek sureklilik referans gorseli (en fazla 3)")
     p.add_argument("--talimat", required=True); p.add_argument("-o"); p.add_argument("--yumusak", type=float, default=8)

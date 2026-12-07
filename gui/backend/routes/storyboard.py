@@ -77,6 +77,7 @@ class KeyframeGenerateRequest(BaseModel):
     seed: int | None = None
     dry_run: bool = True
     confirm_token: str | None = None
+    zorla: bool = False
 
 
 class BoxModel(BaseModel):
@@ -371,6 +372,36 @@ def _ensure_shot_scene_context(slug: str, shot_id: str) -> None:
     atomic_write_json(sl_path, sl)
 
 
+def _plan_bayatlik_oku(slug: str, shot_id: str) -> dict[str, Any]:
+    """SK-9 EK: Tek bir plan icin ortak prompt + kilitli referans bayatlik durumunu okur."""
+    import _plan_bagla
+
+    bos = {
+        "prompt_bayat": False,
+        "prompt_bayat_neden": "",
+        "ref_bayat": False,
+        "ref_bayat_neden": "",
+        "bayat_refler": [],
+    }
+    film_dir = get_project_dir(slug)
+    sl_path = film_dir / "03_previz" / "shotlist.json"
+    if not sl_path.is_file():
+        return bos
+    try:
+        sl = json.loads(sl_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return bos
+    shot = next((s for s in (sl.get("shots") or []) if isinstance(s, dict) and s.get("id") == shot_id), None)
+    if not shot:
+        return bos
+    cont_path = film_dir / "continuity.json"
+    try:
+        cont = json.loads(cont_path.read_text(encoding="utf-8")) if cont_path.is_file() else {}
+    except (OSError, ValueError):
+        cont = {}
+    return _plan_bagla.plan_bayatlik_durumu(film_dir, shot, cont if isinstance(cont, dict) else {})
+
+
 @router.post("/projects/{slug}/keyframes/generate")
 async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[str, Any]:
     validate_slug(slug)
@@ -379,6 +410,29 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
         raise HTTPException(status_code=400, detail="katman taslak, orta veya kilit olmalidir.")
 
     eff_seed = body.seed if body.seed is not None else _default_shot_seed(slug, shot_id)
+    import _plan_bagla
+
+    bayat = _plan_bayatlik_oku(slug, body.shot_id)
+    engel_var = bool(bayat["prompt_bayat"] or bayat["ref_bayat"])
+    if engel_var and not body.zorla:
+        mesaj = _plan_bagla.bayat_engel_mesaji(bayat)
+        if body.dry_run:
+            return {
+                "dry_run": True,
+                "ok": False,
+                "stdout": "",
+                "stderr": mesaj,
+                "hata": mesaj,
+                "confirm_token": None,
+                "seed": eff_seed,
+                "bayat_engeli": True,
+                "prompt_bayat": bayat["prompt_bayat"],
+                "prompt_bayat_neden": bayat["prompt_bayat_neden"],
+                "ref_bayat": bayat["ref_bayat"],
+                "ref_bayat_neden": bayat["ref_bayat_neden"],
+                "bayat_refler": bayat["bayat_refler"],
+            }
+        raise HTTPException(status_code=409, detail=mesaj)
 
     if _shot_has_locked_refs(slug, body.shot_id):
         subcmd = "gorsel"
@@ -393,6 +447,7 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
             "1",
             "--seed",
             str(eff_seed),
+            *(["--zorla"] if body.zorla else []),
         ]
     else:
         subcmd = "medya"
@@ -408,10 +463,12 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
             str(eff_seed),
         ]
 
+    token_argv = [subcmd, *argv, *(["--zorla"] if (body.zorla and subcmd != "gorsel") else [])]
+
     if body.dry_run:
         code, out, err = await runner.run_capture(subcmd, [*argv, "--dry-run"], timeout=30.0)
-        token = dry_run_store.issue([subcmd, *argv]) if code == 0 else None
-        return {
+        token = dry_run_store.issue(token_argv) if code == 0 else None
+        yanit: dict[str, Any] = {
             "dry_run": True,
             "ok": code == 0,
             "stdout": out,
@@ -419,8 +476,18 @@ async def generate_keyframe(slug: str, body: KeyframeGenerateRequest) -> dict[st
             "confirm_token": token,
             "seed": eff_seed,
         }
+        if body.zorla or engel_var:
+            yanit.update({
+                "bayat_uyarilar": _plan_bagla.bayat_uyari_listesi(bayat),
+                "prompt_bayat": bayat["prompt_bayat"],
+                "prompt_bayat_neden": bayat["prompt_bayat_neden"],
+                "ref_bayat": bayat["ref_bayat"],
+                "ref_bayat_neden": bayat["ref_bayat_neden"],
+                "bayat_refler": bayat["bayat_refler"],
+            })
+        return yanit
 
-    dry_run_store.verify(body.confirm_token, [subcmd, *argv])
+    dry_run_store.verify(body.confirm_token, token_argv)
     _ensure_shot_scene_context(slug, body.shot_id)
     started_at = time.time()
 

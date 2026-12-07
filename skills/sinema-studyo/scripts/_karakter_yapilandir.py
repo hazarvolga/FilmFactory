@@ -60,7 +60,8 @@ KARAKTER_YAPILANDIR_SISTEM = (
     "describe concrete textures and shapes directly (e.g. 'tangled moss', 'cracked rough hide', 'sıska, solgun, çökük yanaklı'). "
     "English adjectives built on a comparison (leathery, ghostly, catlike) must become the plain trait in Turkish: "
     "'leathery skin' -> 'sertleşmiş, kalın dokulu ten', never 'deri gibi ten'.\n"
-    "2. Location, scene action (walking, running, emerging from the mist, ascending, tracing a course on a parchment map, struggling, standing in...) and weather/time words (raining, foggy, moonlit, at night) "
+    "2. Location, scene action (walking, running, emerging from the mist, ascending, tracing a course on a parchment map, holding a horn to lips, struggling, standing in...), "
+    "shot composition/camera/framing language (profile, silhouette against, against twilight mist, camera, framing, close-up) and weather/time words (raining, foggy, moonlit, at night) "
     "MUST NEVER enter any of the 12 character fields; place stripped Turkish fragments into ayiklanan. "
     "NEVER write non-neutral poses such as seated posture, sitting, kneeling, crouching or reclining in any field (turnaround sheets are strictly neutral standing). "
     "In `ten` and `yuz`, describe ONLY literal observable skin and facial traits: NEVER write metaphors (such as 'map of command') or unrequested objects, ink, tattoos or parchment. "
@@ -74,7 +75,7 @@ KARAKTER_YAPILANDIR_SISTEM = (
     "if the character is barefoot, write 'barefoot, ' plus the visible state of the feet in `ayakkabi` and NEVER invent shoes or boots. "
     "PRESERVE every concrete visual detail stated in this character's own director note (footwear state, garment condition, colours, fabrics and marks stated for THIS character ONLY). "
     "NEVER invent unmentioned age/build stock labels like 'lean, middle-aged', 'in his middle years', 'lean frame' or role-based fake ages like 'captain's age' (if age is unmentioned, write neutral 'adult man' / 'adult woman'). "
-    "NEVER write meaningless single-word category placeholders (like 'build', 'features') or unmentioned generic 'scars'/'beard' in `ayirt`. "
+    "NEVER write meaningless single-word category placeholders (like 'build', 'features'), filler placeholders ('Not specified', 'Not visible', 'unspecified', 'unknown', 'N/A', '(boş)', 'belirtilmemiş', 'görünmüyor') or unmentioned generic 'scars'/'beard' in `ayirt`. "
     "For 'hayvan': natural animal anatomy and coat only, set `kiyafet`, `ayakkabi`, `eller`, `tasinan` to 'none'. "
     "For 'yaratik': `kiyafet`, `ayakkabi`, `eller`, `tasinan` may be 'none' when not worn, while `yas`, `yapi`, `yuz`, `goz`, `sac`, `ten`, `palet`, `ayirt` MUST NEVER be empty or 'none' (describe hair, fur, mossy scalp or bare head surface in `sac`).\n"
     "5. Match the film era and region strictly: in historical Ottoman/Eastern eras, EVERY human MUST wear authentic period garments "
@@ -275,15 +276,28 @@ def ayristir_ve_denetle(
     eksik_tr = [
         a for a in _kart_profil.KARAKTER_GORSEL_ALANLARI
         if der["alanlar"].get(a, "").lower() not in _kart_profil.BOS_DEGERLER
-        and not str(der["alanlar_tr"].get(a) or "").strip()
+        and _tarif_denetim.dolgu_deger_mi(der["alanlar_tr"].get(a))
     ]
+    ham_dolgu = [
+        f"{k}={str(ham.get(k)).strip()!r}"
+        for k in _YAPILANDIR_ALANLARI
+        if _tarif_denetim.acik_dolgu_mu(ham.get(k))
+    ]
+    ek_sorunlar: list[dict[str, str]] = []
+    if ham_dolgu and not any(s.get("kural") == "dolgu_alan" for s in (denetim.get("sorunlar") or [])):
+        ek_sorunlar.append({
+            "kural": "dolgu_alan",
+            "mesaj_en": f"Placeholder filler values are forbidden in fields ({', '.join(ham_dolgu[:6])}). Replace with concrete visible traits or empty string ''.",
+            "mesaj_tr": f"Alanlarda dolgu yer-tutucu değer kullanıldı: {', '.join(ham_dolgu[:6])}",
+        })
     if eksik_tr:
-        tr_sorun = {
+        ek_sorunlar.append({
             "kural": "bos_alan_tr",
             "mesaj_en": f"Missing Turkish `_tr` twin for fields: {', '.join(eksik_tr)}. Fill every `_tr` field in natural Turkish.",
             "mesaj_tr": f"Eksik Türkçe karşılık alanları: {', '.join(eksik_tr)}",
-        }
-        sorunlar = [*denetim["sorunlar"], tr_sorun]
+        })
+    if ek_sorunlar:
+        sorunlar = [*denetim["sorunlar"], *ek_sorunlar]
         denetim = {
             "gecti": False,
             "sorunlar": sorunlar,

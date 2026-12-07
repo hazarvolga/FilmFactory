@@ -329,12 +329,23 @@ def girdi_imzasi(girdi: dict[str, Any]) -> str:
 
 
 def tazelik(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = None) -> str:
-    """'yok' | 'taze' | 'bayat'. Girdi kurulamiyorsa (kayitsiz kimlik) kayit bayat sayilir."""
+    """'yok' | 'taze' | 'bayat'. Girdi kurulamiyorsa (kayitsiz kimlik) veya `bayat=True` ise kayit bayat sayilir."""
     kayit = shot.get("prompt_zengin")
     if not isinstance(kayit, dict) or not str(kayit.get("metin") or "").strip():
         return "yok"
+    if kayit.get("bayat") is True:
+        return "bayat"
+    cont_etkin = _cont(film) if cont is None else cont
+    import _plan_bagla
+
+    plan_imza = _plan_bagla.prompt_zengin_girdi_imzasi(shot, cont_etkin)
+    kayitli_plan_imza = str(kayit.get("plan_girdi_imzasi") or "").strip()
+    if kayitli_plan_imza and kayitli_plan_imza != plan_imza:
+        return "bayat"
+    if kayit.get("girdi_imzasi") == plan_imza:
+        return "taze"
     try:
-        guncel = girdi_imzasi(girdi_kur(film, shot, cont))
+        guncel = girdi_imzasi(girdi_kur(film, shot, cont_etkin))
     except ZenginPromptHatasi:
         return "bayat"
     return "taze" if kayit.get("girdi_imzasi") == guncel else "bayat"
@@ -984,7 +995,11 @@ def uret(film: Path, shot_id: str, gonder=None, model: str | None = None) -> dic
         uyarilar.insert(0, f"Öz-denetim ilk turda düştü ({_prompt_denetim.tr_ozet(ilk_hatalar)}); model geri bildirimle yeniden yazdı.")
     if gonder is None and _prompt_saglayici.eksik_uyarisi():
         uyarilar.append(_prompt_saglayici.eksik_uyarisi())
-    return {"metin": metin, "bolumler": bolumler, "girdi_imzasi": girdi_imzasi(girdi), "model": secili,
+    import _plan_bagla
+
+    return {"metin": metin, "bolumler": bolumler, "girdi_imzasi": girdi_imzasi(girdi),
+            "plan_girdi_imzasi": _plan_bagla.prompt_zengin_girdi_imzasi(shot, _cont(film)),
+            "bayat": False, "bayat_neden": "", "model": secili,
             "tarih": _simdi(), "uyarilar": uyarilar, "kaynak": "model",
             "oz_denetim": {"tur": 2 if ilk_hatalar else 1, "ilk_tur_hatalari": [h["kural"] for h in ilk_hatalar]}}
 
@@ -995,6 +1010,8 @@ def kaydet(film: Path, shot_id: str, kayit: dict[str, Any], yeniden: bool = True
 
     elle_koru: (pilot ve toplu --bayat yolu) kilit altinda guncel kayit `kaynak: elle` ise yazmaz (ElleKorunduHatasi);
     hedefler model cagrisindan dakikalar once secildigi icin yonetmenin araya giren elle kaydi boylece korunur."""
+    import _plan_bagla
+
     yol = _shotlist_yolu(film)
     with _ortak.dosya_kilidi(yol):
         veri = _ortak.json_oku(yol, {"shots": []}) or {"shots": []}
@@ -1006,11 +1023,16 @@ def kaydet(film: Path, shot_id: str, kayit: dict[str, Any], yeniden: bool = True
             raise ElleKorunduHatasi(409, f"{shot_id}: model çağrısı sürerken plan elle kaydedildi; elle kayıt ezilmedi.")
         if var_olani_koru and hedef.get("prompt_zengin") and not yeniden:
             raise ZenginPromptHatasi(409, f"{shot_id}: zengin prompt zaten var; ezmek için --yeniden.")
+        kaydedilecek = dict(kayit)
+        if not str(kaydedilecek.get("plan_girdi_imzasi") or "").strip():
+            kaydedilecek["plan_girdi_imzasi"] = _plan_bagla.prompt_zengin_girdi_imzasi(hedef, _cont(film))
+        kaydedilecek.setdefault("bayat", False)
+        kaydedilecek.setdefault("bayat_neden", "")
         _senaryo.yedekle_v1(yol)
-        yeni = {**veri, "shots": [{**s, "prompt_zengin": dict(kayit)} if s.get("id") == shot_id else s
+        yeni = {**veri, "shots": [{**s, "prompt_zengin": kaydedilecek} if s.get("id") == shot_id else s
                                   for s in veri.get("shots") or []]}
         _ortak.json_yaz(yol, yeni)
-    return dict(kayit)
+    return dict(kaydedilecek)
 
 
 def bolumlere_ayir(metin: str) -> dict[str, str]:
@@ -1041,10 +1063,14 @@ def elle_kaydet(film: Path, shot_id: str, metin: str) -> dict[str, Any]:
                                       "yazın; H3 sarmalayıcısını çekim kendisi ekler.")
     if len(metin) > MAKS_KARAKTER:
         raise ZenginPromptHatasi(422, f"Prompt en fazla {MAKS_KARAKTER} karakter olabilir ({len(metin)}).")
+    import _plan_bagla
+
     film = Path(film)
-    girdi = girdi_kur(film, plan_bul(film, shot_id))
+    hedef_plan = plan_bul(film, shot_id)
+    girdi = girdi_kur(film, hedef_plan)
     kayit = {"metin": metin.strip(), "bolumler": bolumlere_ayir(metin), "girdi_imzasi": girdi_imzasi(girdi),
-             "model": "", "tarih": _simdi(), "uyarilar": [], "kaynak": "elle"}
+             "plan_girdi_imzasi": _plan_bagla.prompt_zengin_girdi_imzasi(hedef_plan, _cont(film)),
+             "bayat": False, "bayat_neden": "", "model": "", "tarih": _simdi(), "uyarilar": [], "kaynak": "elle"}
     return kaydet(film, shot_id, kayit)
 
 
