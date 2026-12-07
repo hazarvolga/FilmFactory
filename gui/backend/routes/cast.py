@@ -230,7 +230,10 @@ async def get_cast(slug: str) -> dict[str, Any]:
                 "tarif_onceki": str(e.get("tarif_onceki") or ""),
                 "tarif_kaynak": str(e.get("tarif_kaynak") or ""),
                 "kontrol_gerekli": bool(e.get("kontrol_gerekli")),
-                "ref": e.get("ref") or None, "candidates": _candidates(film, folder, ad),
+                "ref": e.get("ref") or None,
+                "ref_bayat": bool(e.get("ref_bayat")),
+                "ref_bayat_neden": str(e.get("ref_bayat_neden") or ""),
+                "candidates": _candidates(film, folder, ad),
                 "kritik": bool(e.get("kritik")),
                 "tur": _karakter.karakter_turu(e) if group == "characters" else str(e.get("tur") or ""),
                 "tur_acik": e.get("tur") in _karakter.TURLER if group == "characters" else None,
@@ -442,7 +445,8 @@ async def post_lock(slug: str, group: str, ad: str, body: LockRequest) -> dict[s
                                               timeout=60.0)
     if code != 0:
         raise HTTPException(status_code=500, detail=(err.strip() or out.strip() or "Kilitlenemedi.")[-600:])
-    return {"ref": _entry(slug, group, ad).get("ref"), "uyari": out.strip()}
+    entry = _entry(slug, group, ad)
+    return {"ref": entry.get("ref"), "ref_bayat": bool(entry.get("ref_bayat")), "uyari": out.strip()}
 
 
 @router.post("/projects/{slug}/cast/{group}/{ad}/unlock")

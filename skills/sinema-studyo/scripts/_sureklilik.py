@@ -2238,7 +2238,7 @@ def _donem_tarif_llm_yeniden_yaz(
             kardes_kaynaklar=kardes_kaynaklar,
             kaynak_tarif=kaynak_kar,
             item_id=kimlik,
-            etiket_tr=aday_tr,
+            etiket_tr=eski_tr,
             desc_tr=aday_tr,
         )
         ham_sorun = [s for s in (ham_denetim.get("sorunlar") or []) if s.get("kural") in kritik_kurallar]
@@ -2293,7 +2293,7 @@ def _donem_tarif_llm_yeniden_yaz(
             kardes_kaynaklar=kardes_kaynaklar,
             kaynak_tarif=kaynak_kar,
             item_id=kimlik,
-            etiket_tr=aday_tr,
+            etiket_tr=eski_tr,
             desc_tr=aday_tr,
         )
         kalan_sorun = [s for s in (denetim.get("sorunlar") or []) if s.get("kural") in kritik_kurallar]
@@ -2547,7 +2547,7 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
                 kardes_kaynaklar=kardes_kaynaklar,
                 kaynak_tarif=kaynak_kar,
                 item_id=kimlik_s,
-                etiket_tr=yeni_tr,
+                etiket_tr=eski["tr"],
                 desc_tr=yeni_tr,
             )
             donem_sorunlari = [
@@ -2705,7 +2705,7 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
                             kardes_kaynaklar=kardes_kaynaklar,
                             kaynak_tarif=kaynak_kar,
                             item_id=kimlik_s,
-                            etiket_tr=yeni_tr,
+                            etiket_tr=eski["tr"],
                             donem=donem,
                             tur=tur,
                         )
@@ -2719,7 +2719,7 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
                                 kardes_kaynaklar=kardes_kaynaklar,
                                 kaynak_tarif=kaynak_kar,
                                 item_id=kimlik_s,
-                                etiket_tr=yeni_tr,
+                                etiket_tr=eski["tr"],
                                 donem=donem,
                                 tur=tur,
                             )
@@ -2732,7 +2732,7 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
                                 kardes_kaynaklar=kardes_kaynaklar,
                                 kaynak_tarif=kaynak_kar,
                                 item_id=kimlik_s,
-                                etiket_tr=yeni_tr,
+                                etiket_tr=eski["tr"],
                                 donem=donem,
                                 tur=tur,
                             )
@@ -2747,7 +2747,7 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
                         kardes_kaynaklar=kardes_kaynaklar,
                         kaynak_tarif=kaynak_kar,
                         item_id=kimlik_s,
-                        etiket_tr=yeni_tr,
+                        etiket_tr=eski["tr"],
                         donem=donem,
                         tur=tur,
                     )
@@ -3126,7 +3126,7 @@ def kimlik_tarif_duzelt(
                 kardes_kaynaklar=kardes_kaynak_disk,
                 kaynak_tarif=kaynak_kar_disk,
                 item_id=kimlik_s,
-                etiket_tr=str(yeni_gorunum.get("tr") or ""),
+                etiket_tr=str(disk_eski.get("tr") or ""),
                 donem=donem_disk,
                 tur=disk_tur,
             )
@@ -3136,15 +3136,46 @@ def kimlik_tarif_duzelt(
                     409,
                     f"Önizleme adayında başka karaktere ait özellik sızıntısı tespit edildi ({ozet}); uygulanmadı, yeniden önizleyin.",
                 )
-            if (
-                disk_tur == "insan"
-                and _tarif_denetim._PLAN_KOMPOZISYON_RE.search(yeni_gorunum["description"])
-                and not _tarif_denetim._PLAN_KOMPOZISYON_RE.search(disk_eski["description"])
-            ):
-                raise OneriHatasi(
-                    409,
-                    "Önizleme adayında plan/kompozisyon dili tespit edildi; uygulanmadı, yeniden önizleyin.",
-                )
+            if disk_tur == "insan":
+                yeni_d_disk = str(yeni_gorunum.get("description") or "")
+                eski_d_disk = str(disk_eski.get("description") or "")
+                if (
+                    (
+                        _tarif_denetim._PLAN_KOMPOZISYON_RE.search(yeni_d_disk)
+                        and not _tarif_denetim._PLAN_KOMPOZISYON_RE.search(eski_d_disk)
+                    )
+                    or (
+                        _tarif_denetim._EYLEM_RE.search(yeni_d_disk)
+                        and not _tarif_denetim._EYLEM_RE.search(eski_d_disk)
+                    )
+                ):
+                    raise OneriHatasi(
+                        409,
+                        "Önizleme adayında plan/eylem veya kompozisyon dili tespit edildi; uygulanmadı, yeniden önizleyin.",
+                    )
+                if _kiyafet_katmani_dusmus_mu(eski_d_disk, disk_eski.get("alanlar"), yeni_d_disk, disk_tur):
+                    raise OneriHatasi(
+                        409,
+                        "Önizleme adayında mevcut geçerli kıyafet katmanı kayboldu; uygulanmadı, yeniden önizleyin.",
+                    )
+
+        # SK-9 P1-2: 4 yuzeyde (description, tr, alanlar, alanlar_tr) acik dolgu yer-tutucu savunma derinligi
+        dolgu_yuzeyler: list[str] = []
+        for yuzey_ad in ("description", "tr"):
+            yuzey_val = str(yeni_gorunum.get(yuzey_ad) or "")
+            if _tarif_denetim.acik_dolgu_mu(yuzey_val) or _tarif_denetim._DOLGU_IC_RE.search(yuzey_val):
+                dolgu_yuzeyler.append(yuzey_ad)
+        for tablo_ad in ("alanlar", "alanlar_tr"):
+            tablo_v = yeni_gorunum.get(tablo_ad)
+            if isinstance(tablo_v, dict):
+                for k_a, v_a in tablo_v.items():
+                    if _tarif_denetim.acik_dolgu_mu(v_a) or _tarif_denetim._DOLGU_IC_RE.search(str(v_a or "")):
+                        dolgu_yuzeyler.append(f"{tablo_ad}.{k_a}")
+        if dolgu_yuzeyler:
+            raise OneriHatasi(
+                409,
+                f"Önizleme adayında dolgu yer-tutucu değer tespit edildi ({', '.join(dolgu_yuzeyler[:4])}); uygulanmadı, yeniden önizleyin.",
+            )
 
         # Yalniz tarif alanlari guncellenir; ID, ref, stres, glb, tur, onay, kritik vb. korunur.
         yazilacak = _ortak.sureklilik_sozluk(disk_kayit)

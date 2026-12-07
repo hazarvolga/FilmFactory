@@ -877,3 +877,348 @@ def test_sk9_ek_gorsel_kare_cli_bayat_prompt_ve_ref_reddeder_zorla_gecer(tmp_pat
     monkeypatch.setattr(sys, "argv", ["gorsel.py", "kare", str(film), "--shot", "sc02_sh01", "--aday", "1", "--seed", "42", "--dry-run", "--zorla"])
     gorsel.main()
     assert len(cagrilar) == 1
+
+
+# =====================================================================
+# SK-9 FIX (P1-1 k_onayla ref_bayat, P1-2 apply savunma, P2 rol_havuzu)
+# =====================================================================
+
+
+def test_sk9_fix_p1_k_onayla_ref_bayat_temizler_ve_gorsel_kare_acilir(tmp_path, monkeypatch, capsys):
+    import argparse
+
+    import _plan_bagla as pb
+    import gorsel
+
+    film = _sk9_film_kur(tmp_path, "sk9_fix_k_onayla")
+    cont_yol = film / "continuity.json"
+    sl_yol = film / "03_previz" / "shotlist.json"
+    cont = json.loads(cont_yol.read_text(encoding="utf-8"))
+    sl = json.loads(sl_yol.read_text(encoding="utf-8"))
+    s0 = next(x for x in sl["shots"] if x["id"] == "sc02_sh01")
+    s0["action"] = "Captain traces route on map"
+    s0["start_state"] = "Captain at map table"
+    imza = pb.prompt_zengin_girdi_imzasi(s0, cont)
+    s0["prompt_zengin"] = {
+        "metin": "Fresh prompt",
+        "girdi_imzasi": imza,
+        "plan_girdi_imzasi": imza,
+        "bayat": False,
+        "bayat_neden": "",
+    }
+    _yaz_json(sl_yol, sl)
+    cont["characters"]["diyavol_pasa"]["ref_bayat"] = True
+    cont["characters"]["diyavol_pasa"]["ref_bayat_neden"] = "tarif duzeltildi"
+    _yaz_json(cont_yol, cont)
+
+    ref_dir = film / "01_bible" / "referans" / "karakter"
+    ref_dir.mkdir(parents=True, exist_ok=True)
+    yeni_ref = ref_dir / "diyavol_pasa__kart__s99.png"
+    yeni_ref.write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    monkeypatch.setattr(gorsel._ortak, "film_yolu", lambda _f: film)
+    cagrilar: list[str] = []
+    monkeypatch.setattr(gorsel, "calistir_motor", lambda islem, prompt, *a, **kw: cagrilar.append(prompt))
+
+    # Kilit yenilenmeden once gorsel kare engellenir
+    monkeypatch.setattr(sys, "argv", ["gorsel.py", "kare", str(film), "--shot", "sc02_sh01", "--aday", "1", "--seed", "42", "--dry-run"])
+    with pytest.raises(SystemExit) as exc_once:
+        gorsel.main()
+    assert exc_once.value.code != 0
+    capsys.readouterr()
+
+    # gorsel.k_onayla ile yeni ref kilitlenince ref_bayat ve ref_bayat_neden temizlenir!
+    gorsel.k_onayla(
+        argparse.Namespace(
+            film=str(film),
+            dosya=str(yeni_ref),
+            karakter="diyavol_pasa",
+            mekan=None,
+            nesne=None,
+            saat=None,
+            stres=[],
+            kaynak="yonetmen",
+        )
+    )
+    capsys.readouterr()
+
+    cont_sonra = json.loads(cont_yol.read_text(encoding="utf-8"))
+    pasa_sonra = cont_sonra["characters"]["diyavol_pasa"]
+    assert pasa_sonra["ref"] == "01_bible/referans/karakter/diyavol_pasa__kart__s99.png"
+    assert "ref_bayat" not in pasa_sonra
+    assert "ref_bayat_neden" not in pasa_sonra
+
+    durum = pb.plan_bayatlik_durumu(film, s0, cont_sonra)
+    assert durum["ref_bayat"] is False
+    assert durum["bayat_refler"] == []
+
+    # Artik --zorla OLMADAN gorsel kare basariyla gecer!
+    monkeypatch.setattr(sys, "argv", ["gorsel.py", "kare", str(film), "--shot", "sc02_sh01", "--aday", "1", "--seed", "42", "--dry-run"])
+    gorsel.main()
+    assert len(cagrilar) == 1
+
+
+def test_sk9_fix_p1_apply_savunma_derinligi_eylem_kiyafet_kaybi_ve_dolgu_409_reddeder(tmp_path):
+    film = _sk9_film_kur(tmp_path, "sk9_fix_apply_savunma")
+    cont_yol = film / "continuity.json"
+    cont = json.loads(cont_yol.read_text(encoding="utf-8"))
+    mico = cont["characters"]["mico"]
+    imza = su.kimlik_imzasi("characters", "mico", mico)
+    eski_g = su._kayit_gorunumu(mico)
+    cont_once = cont_yol.read_bytes()
+
+    temiz_yeni = {
+        "description": MICO_ESKI_DESC,
+        "tr": "Genç miço, kaba koyu keten entari, dokuma yün kuşak ve bol koyu şalvar giyer.",
+        "alanlar": {
+            "yas": "young cabin boy",
+            "yapi": "slender youthful build",
+            "kiyafet": "coarse dark linen entari tunic, woven woolen waist sash, loose dark salvar",
+            "ayakkabi": "weathered bare feet or worn leather yemeni",
+        },
+        "alanlar_tr": {
+            "yas": "genç miço",
+            "yapi": "ince genç yapı",
+            "kiyafet": "kaba koyu keten entari, dokuma yün kuşak, bol koyu şalvar",
+            "ayakkabi": "yıpranmış çıplak ayaklar veya eski deri yemeni",
+        },
+    }
+
+    kotu_adaylar = (
+        (
+            "eylem_dili",
+            {
+                **temiz_yeni,
+                "description": (
+                    "Young cabin boy wearing coarse dark linen entari tunic, "
+                    "holding the brass horn to his lips"
+                ),
+            },
+        ),
+        (
+            "kiyafet_kaybi",
+            {
+                **temiz_yeni,
+                "description": "Young cabin boy, slender youthful build, weathered young face, dark attentive eyes, short dark brown hair",
+            },
+        ),
+        (
+            "dolgu_alanlar",
+            {
+                **temiz_yeni,
+                "alanlar": {**temiz_yeni["alanlar"], "ayakkabi": "Not visible"},
+            },
+        ),
+        (
+            "dolgu_alanlar_tr",
+            {
+                **temiz_yeni,
+                "alanlar_tr": {**temiz_yeni["alanlar_tr"], "yapi": "(boş)"},
+            },
+        ),
+        (
+            "dolgu_description",
+            {
+                **temiz_yeni,
+                "description": f"{MICO_ESKI_DESC}, Not specified",
+            },
+        ),
+        (
+            "dolgu_tr",
+            {
+                **temiz_yeni,
+                "tr": "Genç miço, kıyafet belirtilmemiş.",
+            },
+        ),
+    )
+
+    for etiket, kotu_yeni in kotu_adaylar:
+        tok = su._aday_token_hesapla("characters", "mico", imza, kotu_yeni)
+        su._aday_kaydet(
+            film,
+            "characters",
+            "mico",
+            onceki_imza=imza,
+            aday_token=tok,
+            degisti=True,
+            eski=eski_g,
+            yeni_gorunum=kotu_yeni,
+            duzeltmeler=["test"],
+        )
+        with pytest.raises(su.OneriHatasi) as exc:
+            su.kimlik_tarif_duzelt(
+                film,
+                "mico",
+                grup="characters",
+                onizle=False,
+                aday_token=tok,
+                if_match=imza,
+            )
+        assert exc.value.kod == 409, (etiket, exc.value.kod, exc.value.mesaj)
+        assert cont_yol.read_bytes() == cont_once, etiket
+        assert list(film.glob("continuity.json.*.v1.bak")) == [], etiket
+
+
+def test_sk9_fix_p2_siradan_karakter_llm_halusinasyonla_kendini_muaf_kilamaz(tmp_path):
+    film = _sk9_film_kur(tmp_path, "sk9_fix_p2_muaf_yok")
+    cont_yol = film / "continuity.json"
+    cont = json.loads(cont_yol.read_text(encoding="utf-8"))
+    # Ust-rutbe unvani tasimayan siradan karakter (kaynaginda koylu/mico/tayfa/yalinayak YOK)
+    cont["characters"]["demirci_hasan"] = {
+        "description": "Adult man, broad shoulders, wearing charcoal hoodie over dark linen shirt and worn leather boots",
+        "tr": "Hasan, koyu keten gömlek giyen adam.",
+        "tur": "insan",
+        "alanlar": {
+            "yas": "adult man",
+            "yapi": "broad shoulders",
+            "kiyafet": "charcoal hoodie over dark linen shirt",
+            "ayakkabi": "worn leather boots",
+        },
+        "alanlar_tr": {
+            "yas": "yetişkin adam",
+            "yapi": "geniş omuzlar",
+            "kiyafet": "koyu keten gömlek üzerine kapüşonlu",
+            "ayakkabi": "eski deri botlar",
+        },
+    }
+    _yaz_json(cont_yol, cont)
+    anlatim_yol = film / "00_brief" / "anlatim.md"
+    anlatim_yol.write_text(
+        anlatim_yol.read_text(encoding="utf-8")
+        + "\nHasan ambar başında durur, koyu keten gömlek ve deri bot giyer.\n",
+        encoding="utf-8",
+    )
+
+    kardes = td.diger_karakter_kaynaklari(
+        "demirci_hasan",
+        cont,
+        anlatim=anlatim_yol.read_text(encoding="utf-8"),
+        senaryo=json.loads((film / "02_senaryo" / "senaryo.json").read_text(encoding="utf-8")),
+        shots=json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))["shots"],
+    )
+    kaynak = td.karakter_kaynagi_topla(
+        "demirci_hasan",
+        cont["characters"]["demirci_hasan"],
+        anlatim=anlatim_yol.read_text(encoding="utf-8"),
+    )
+
+    # 1) Aday desc_en icine "peasant barefoot" yazilsa bile kendini muaf kilamaz!
+    bulgu_en = td.karakter_sizintilari(
+        {"description": "Peasant barefoot man wearing dark linen shirt", "tr": "Hasan, koyu keten gömlek giyen adam."},
+        kardes_kaynaklar=kardes,
+        kaynak_tarif=kaynak,
+        item_id="demirci_hasan",
+        etiket_tr="Hasan, koyu keten gömlek giyen adam.",
+        donem=cont["donem"],
+        tur="insan",
+    )
+    assert any(b["etiket_tr"] == "yalınayak" for b in bulgu_en), bulgu_en
+
+    # 2) LLM 1. turda aday desc_en="cabin boy barefoot..." ve tr="Yalınayak tayfa Hasan..." dondururse
+    #    oz-denetim 1. turda reddedip 2. turu ister!
+    cagrilar: list[list[dict]] = []
+
+    def _sahte_llm(mesajlar):
+        cagrilar.append(list(mesajlar))
+        if len(cagrilar) == 1:
+            return {
+                "choices": [{
+                    "message": {
+                        "content": json.dumps({
+                            "description": "Cabin boy barefoot man, broad shoulders, wearing coarse dark linen entari, weathered bare feet",
+                            "tr": "Yalınayak tayfa Hasan, kaba koyu keten entari giyer.",
+                            "alanlar": {
+                                "yas": "adult man",
+                                "yapi": "broad shoulders",
+                                "yuz": "weathered face",
+                                "gozler": "dark eyes",
+                                "sac": "short dark hair",
+                                "ten": "sun-tanned skin",
+                                "kiyafet": "coarse dark linen entari",
+                                "ayakkabi": "barefoot",
+                                "eller": "calloused hands",
+                                "tasinan": "",
+                                "renk_paleti": "charcoal and dark linen",
+                                "ayirt": "",
+                            },
+                            "alanlar_tr": {
+                                "yas": "yetişkin adam",
+                                "yapi": "geniş omuzlar",
+                                "kiyafet": "kaba koyu keten entari",
+                                "ayakkabi": "yalınayak",
+                            },
+                        }, ensure_ascii=False)
+                    }
+                }]
+            }
+        return {
+            "choices": [{
+                "message": {
+                    "content": json.dumps({
+                        "description": (
+                            "Adult man, broad shoulders, weathered face, dark eyes, short dark hair, "
+                            "sun-tanned skin, wearing coarse dark linen entari over dark wool vest, "
+                            "worn leather boots, calloused hands, charcoal and dark linen palette"
+                        ),
+                        "tr": "Hasan, kaba koyu keten entari, koyu yün yelek ve eski deri botlar giyer.",
+                        "alanlar": {
+                            "yas": "adult man",
+                            "yapi": "broad shoulders",
+                            "yuz": "weathered face",
+                            "gozler": "dark eyes",
+                            "sac": "short dark hair",
+                            "ten": "sun-tanned skin",
+                            "kiyafet": "coarse dark linen entari over dark wool vest",
+                            "ayakkabi": "worn leather boots",
+                            "eller": "calloused hands",
+                            "tasinan": "",
+                            "renk_paleti": "charcoal and dark linen",
+                            "ayirt": "",
+                        },
+                        "alanlar_tr": {
+                            "yas": "yetişkin adam",
+                            "yapi": "geniş omuzlar",
+                            "kiyafet": "kaba koyu keten entari ve koyu yün yelek",
+                            "ayakkabi": "eski deri botlar",
+                        },
+                    }, ensure_ascii=False)
+                }
+            }]
+        }
+
+    res = su.kimlik_tarif_duzelt(film, "demirci_hasan", grup="characters", onizle=True, gonder=_sahte_llm)
+    assert len(cagrilar) == 2, f"Halusinasyonlu 1. tur reddedilmeliydi: {res['yeni']}"
+    assert "barefoot" not in res["yeni"]["description"].lower()
+    assert "yalınayak" not in res["yeni"]["tr"].lower()
+    assert "yalınayak" not in (res["yeni"].get("alanlar_tr") or {}).get("ayakkabi", "").lower()
+
+    # 3) Uygula savunma derinligi: sahte token icinde tr="Yalınayak tayfa Hasan" da 409 ile reddedilir!
+    imza_h = su.kimlik_imzasi("characters", "demirci_hasan", cont["characters"]["demirci_hasan"])
+    eski_h = su._kayit_gorunumu(cont["characters"]["demirci_hasan"])
+    kotu_h = {
+        **res["yeni"],
+        "tr": "Yalınayak tayfa Hasan, kaba koyu keten entari giyer.",
+    }
+    tok_h = su._aday_token_hesapla("characters", "demirci_hasan", imza_h, kotu_h)
+    su._aday_kaydet(
+        film,
+        "characters",
+        "demirci_hasan",
+        onceki_imza=imza_h,
+        aday_token=tok_h,
+        degisti=True,
+        eski=eski_h,
+        yeni_gorunum=kotu_h,
+        duzeltmeler=["test"],
+    )
+    with pytest.raises(su.OneriHatasi) as exc_h:
+        su.kimlik_tarif_duzelt(
+            film,
+            "demirci_hasan",
+            grup="characters",
+            onizle=False,
+            aday_token=tok_h,
+            if_match=imza_h,
+        )
+    assert exc_h.value.kod == 409
+

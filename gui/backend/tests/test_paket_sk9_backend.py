@@ -483,3 +483,131 @@ def test_sk9_ek_backend_bayat_zincir_meta_links_storyboard_ve_keyframe_engeli(mo
         assert mock_start.await_count == 2
     finally:
         _geri_yukle(yedek, onceki_baklar)
+
+
+def test_sk9_fix_p1_cast_lock_ref_bayat_temizler_ve_keyframe_engeli_kalkar(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    import _plan_bagla as pb
+
+    from gui.backend.routes import storyboard as sb_route
+
+    cont_yol = FILM / "continuity.json"
+    sl_yol = FILM / "03_previz" / "shotlist.json"
+    sen_yol = FILM / "02_senaryo" / "senaryo.json"
+    ref_dir = FILM / "01_bible" / "referans" / "karakter"
+    yeni_ref = ref_dir / "diyavol_pasa__kart__s99.png"
+    yedek = _yedekle([cont_yol, sl_yol, sen_yol])
+    onceki_baklar = set(FILM.glob("continuity.json.*.v1.bak"))
+
+    try:
+        ref_dir.mkdir(parents=True, exist_ok=True)
+        yeni_ref.write_bytes(b"\x89PNG\r\n\x1a\n")
+        cont = {
+            "donem": "17th Century Ottoman setting",
+            "characters": {
+                "diyavol_pasa": {
+                    "description": "Adult man, dark wool Ottoman kaftan over coarse linen entari",
+                    "tr": "Diyavol Paşa",
+                    "tur": "insan",
+                    "ref": "01_bible/referans/karakter/diyavol_pasa__kart__s42.png",
+                    "ref_bayat": True,
+                    "ref_bayat_neden": "tarif duzeltildi",
+                },
+            },
+            "locations": {
+                "captain_cabin": {"description": "Dark oak captain cabin, no people", "tr": "Kaptan kamarası"},
+            },
+            "objects": {},
+            "time_of_day": {
+                "gece": {"description": "Cold moonlight over dark sea", "tr": "Gece"},
+            },
+        }
+        sh1 = {
+            "id": "sc01_sh01",
+            "engine": "h3",
+            "location": "captain_cabin",
+            "time": "gece",
+            "characters": ["diyavol_pasa"],
+            "props": [],
+            "action": "Captain examines sea chart",
+            "start_state": "Captain at map table",
+        }
+        imza1 = pb.prompt_zengin_girdi_imzasi(sh1, cont)
+        sh1["prompt_zengin"] = {
+            "metin": "Rich prompt 1",
+            "girdi_imzasi": imza1,
+            "plan_girdi_imzasi": imza1,
+            "bayat": False,
+            "bayat_neden": "",
+        }
+        _yaz_json(cont_yol, cont)
+        _yaz_json(sl_yol, {"shots": [sh1]})
+        _yaz_json(sen_yol, {"sahneler": []})
+
+        orig_capture = sb_route.runner.run_capture
+
+        async def _fake_capture(subcmd: str, args: list[str], *a, **kw):
+            # "gorsel onayla" ve "onay" gercekten calissin; yalniz kare/medya dry-run sahte olsun!
+            if subcmd == "medya" or (subcmd == "gorsel" and args and args[0] == "kare"):
+                return (0, "dry ok", "")
+            return await orig_capture(subcmd, args, *a, **kw)
+
+        mock_capture = AsyncMock(side_effect=_fake_capture)
+        mock_start = AsyncMock(return_value=type("J", (), {"job_id": "job-sk9-lock"})())
+        monkeypatch.setattr(sb_route.runner, "run_capture", mock_capture)
+        monkeypatch.setattr(sb_route.runner, "start_job", mock_start)
+
+        # 1) Kilit yenilenmeden once: GET /storyboard ref_bayat=True, keyframes/generate engellenir
+        r_sb_once = client.get(f"/api/projects/{LEGACY_FILM}/storyboard")
+        assert r_sb_once.status_code == 200
+        s1_once = next(s for s in r_sb_once.json()["shots"] if s["id"] == "sc01_sh01")
+        assert s1_once["ref_bayat"] is True
+
+        r_dry_once = client.post(
+            f"/api/projects/{LEGACY_FILM}/keyframes/generate",
+            json={"shot_id": "sc01_sh01", "katman": "taslak", "dry_run": True},
+        )
+        assert r_dry_once.status_code == 200 and r_dry_once.json()["bayat_engeli"] is True
+
+        # 2) SPA "Kilitle" yolu: POST /cast/characters/diyavol_pasa/lock -> gorsel.py onayla calisir ve ref_bayat temizlenir!
+        r_lock = client.post(
+            f"/api/projects/{LEGACY_FILM}/cast/characters/diyavol_pasa/lock",
+            json={"dosya": "01_bible/referans/karakter/diyavol_pasa__kart__s99.png"},
+        )
+        assert r_lock.status_code == 200, r_lock.text
+        assert r_lock.json()["ref"] == "01_bible/referans/karakter/diyavol_pasa__kart__s99.png"
+        assert r_lock.json().get("ref_bayat") is False
+
+        disk_pasa = json.loads(cont_yol.read_text(encoding="utf-8"))["characters"]["diyavol_pasa"]
+        assert "ref_bayat" not in disk_pasa
+        assert "ref_bayat_neden" not in disk_pasa
+
+        # 3) Kilit sonrasi: GET /storyboard ref_bayat=False ve keyframes/generate zorla OLMADAN gecer!
+        r_sb_sonra = client.get(f"/api/projects/{LEGACY_FILM}/storyboard")
+        s1_sonra = next(s for s in r_sb_sonra.json()["shots"] if s["id"] == "sc01_sh01")
+        assert s1_sonra["ref_bayat"] is False
+        assert s1_sonra["bayat_refler"] == []
+
+        r_dry_sonra = client.post(
+            f"/api/projects/{LEGACY_FILM}/keyframes/generate",
+            json={"shot_id": "sc01_sh01", "katman": "taslak", "dry_run": True},
+        )
+        assert r_dry_sonra.status_code == 200, r_dry_sonra.text
+        d_s = r_dry_sonra.json()
+        assert d_s["ok"] is True and d_s["confirm_token"] and not d_s.get("bayat_engeli")
+
+        r_run_sonra = client.post(
+            f"/api/projects/{LEGACY_FILM}/keyframes/generate",
+            json={
+                "shot_id": "sc01_sh01",
+                "katman": "taslak",
+                "dry_run": False,
+                "confirm_token": d_s["confirm_token"],
+            },
+        )
+        assert r_run_sonra.status_code == 200 and r_run_sonra.json()["ok"] is True
+        assert mock_start.await_count == 1
+    finally:
+        yeni_ref.unlink(missing_ok=True)
+        _geri_yukle(yedek, onceki_baklar)

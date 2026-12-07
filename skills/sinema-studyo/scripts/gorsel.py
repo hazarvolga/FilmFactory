@@ -1051,7 +1051,6 @@ def k_onayla(a):
     p = Path(a.dosya) if Path(a.dosya).exists() else film / a.dosya
     if not p.exists():
         hata(f"dosya yok: {a.dosya}")
-    cont = json_oku(film / "continuity.json", {})
     saat = getattr(a, "saat", None)
     alan, ad = (("characters", a.karakter) if a.karakter else ("objects", a.nesne) if getattr(a, "nesne", None)
                 else ("time_of_day", saat) if saat else ("locations", a.mekan))
@@ -1062,20 +1061,26 @@ def k_onayla(a):
         _karakter_sayfa.kilit_denetle(film, alan, ad, p)
     except ValueError as exc:
         hata(f"karakter sayfasi kilitlenemez: {exc}")
-    grup = dict(cont.get(alan) or {})
-    kayit = _ortak.sureklilik_sozluk(grup.get(ad))  # duz metin kayit sozluge doner, tarif korunur
-    kayit["ref"] = str(p.resolve().relative_to(film))
-    kayit["kaynak"] = getattr(a, "kaynak", None) or "yonetmen"   # yonetmen onayi eski "otomatik" kaydi ezer
     stres = []
     for x in a.stres or []:
         sp = Path(x) if Path(x).exists() else film / x
         if not sp.exists():
             hata(f"stres karesi yok: {x}")
         stres.append(str(sp.resolve().relative_to(film)))
-    if stres:
-        kayit["stres"] = stres
-    cont = {**cont, alan: {**grup, ad: kayit}}
-    json_yaz(film / "continuity.json", cont)
+    cont_yol = film / "continuity.json"
+    with _ortak.dosya_kilidi(cont_yol):
+        cont = json_oku(cont_yol, {})
+        grup = dict(cont.get(alan) or {})
+        kayit = _ortak.sureklilik_sozluk(grup.get(ad))  # duz metin kayit sozluge doner, tarif korunur
+        kayit["ref"] = str(p.resolve().relative_to(film))
+        kayit["kaynak"] = getattr(a, "kaynak", None) or "yonetmen"   # yonetmen onayi eski "otomatik" kaydi ezer
+        # SK-9 EK: yeni referans kilitlendiginde eski bayatlik bayraklari temizlenir
+        kayit.pop("ref_bayat", None)
+        kayit.pop("ref_bayat_neden", None)
+        if stres:
+            kayit["stres"] = stres
+        cont = {**cont, alan: {**grup, ad: kayit}}
+        json_yaz(cont_yol, cont)
     print(f"continuity.json {alan}.{ad}.ref = {kayit['ref']}")
     import _gramer
     _gramer.yazdir(_gramer.stres_uyarilari({alan: {ad: kayit}}))

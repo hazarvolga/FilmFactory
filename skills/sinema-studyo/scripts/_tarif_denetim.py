@@ -331,11 +331,12 @@ def _donem_veya_sablon_izinli_mi(
     item_id: str = "",
     etiket_tr: str = "",
     kaynak_metin: str = "",
-    desc_en: str = "",
     donem: str = "",
 ) -> bool:
-    """SK-9 P2: Hedefin kendi terfi sablonundan veya rol+donem kostum katmanindan gelen makul ozellik
-    kardes sizintisi sayilmaz (ornegin mico icin 'weathered bare feet or worn leather yemeni')."""
+    """SK-9 P2: Hedefin kendi terfi sablonundan veya guvenilir rol+donem kostum katmanindan gelen makul ozellik
+    kardes sizintisi sayilmaz (ornegin mico icin 'weathered bare feet or worn leather yemeni').
+    rol_havuzu YALNIZ kimligin guvenilir kaynagindan (item_id, disk etiketi, kaynak_metin) kurulur;
+    denetlenen guvenilmez aday ciktisi (desc_en / aday tr) bu havuza ASLA girmez."""
     sablon = _terfi_sablon_metni(item_id)
     if sablon and k_re.search(_tr_normalle(sablon)):
         return True
@@ -346,7 +347,6 @@ def _donem_veya_sablon_izinli_mi(
                     str(item_id or "").replace("_", " "),
                     str(etiket_tr or ""),
                     str(kaynak_metin or ""),
-                    str(desc_en or ""),
                 )
                 if p
             )
@@ -528,7 +528,6 @@ def karakter_sizintilari(
             item_id=item_id,
             etiket_tr=etiket_tr,
             kaynak_metin=kendi_kanit_norm,
-            desc_en=kanallar.get("en", ""),
             donem=donem,
         ):
             continue
