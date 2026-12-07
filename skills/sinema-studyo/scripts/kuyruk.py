@@ -48,6 +48,10 @@ def k_ekle(a):
     if not a.komut:
         hata("komut yok: kuyruk.py ekle --tahmin 30 -- <sinema komutu>")
     kom = a.komut[1:] if a.komut[0] == "--" else a.komut
+    if kom and kom[0] == "cekim":
+        _bulut_kip.yerel_yol_engelle("yerel H3 çekimi (kuyruk)")  # zorunlu kipte yerel is kuyruga hic girmez
+    if kom and kom[0] == "cekim":
+        _bulut_kip.yerel_yol_engelle("yerel H3 çekimi (kuyruk)")  # zorunlu kipte yerel is kuyruga hic girmez
     if getattr(a, "bellek_devri", False):
         if not kom or kom[0] != "cekim":
             hata("--bellek-devri yalniz cekim islerinde gecerli (kuyruk.py ekle --bellek-devri -- cekim <film> ...)")
@@ -142,6 +146,8 @@ def k_calistir(a):
                 print(f"#{is_['id']} atlandi (bitise sigmiyor)")
                 continue
             is_komut = list(is_["komut"])
+            if is_komut and is_komut[0] == "cekim":  # kip kuyruk calisirken degismis olabilir: log/durum acilmadan once
+                _bulut_kip.yerel_yol_engelle("yerel H3 çekimi (kuyruk)")
             if a.hata_durdur and is_komut and is_komut[0] == "cekim" and "--hata-durdur" not in is_komut:
                 is_komut.append("--hata-durdur")
             cmd = kafein + [sys.executable, str(_ortak.SCRIPTS / "sinema.py"), *is_komut]

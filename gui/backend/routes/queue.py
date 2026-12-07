@@ -315,6 +315,7 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
     dry_run_store.verify(body.confirm_token, ["kuyruk", *argv])
 
     async def _pre_start() -> None:
+        _yalniz_bulut_kapisi(_kuyruk_gorunumu())  # RAM beklerken eklenen H3 isi: DUR/belirtec/MLX'e dokunmadan once yeniden denetle
         await asyncio.to_thread(unload_mlx_and_wait)
         telemetry = await collect_telemetry()
         check_ram_preflight(telemetry)

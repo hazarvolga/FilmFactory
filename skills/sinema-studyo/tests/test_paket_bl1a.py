@@ -504,3 +504,61 @@ def test_motor_cli_zorunlu_kipte_prompt_dosyasina_dokunmadan_durur():
 
     kaynak = inspect.getsource(motor.main)
     assert kaynak.index("yerel_yol_engelle") < kaynak.index("write_text(prompt")
+
+
+def _kuyruk_ortami(ortam, monkeypatch, tmp_path, isler):
+    import kuyruk
+
+    monkeypatch.setattr(kuyruk, "KL", tmp_path)
+    monkeypatch.setattr(kuyruk, "Q", tmp_path / "kuyruk.json")
+    monkeypatch.setattr(kuyruk, "LOG", tmp_path / "kuyruk_log")
+    monkeypatch.setattr(kuyruk, "DUR", tmp_path / "DUR")
+    (tmp_path / "kuyruk_log").mkdir(exist_ok=True)
+    (tmp_path / "kuyruk.json").write_text(json.dumps({"isler": isler}), encoding="utf-8")
+    return kuyruk
+
+
+def test_kuyruk_ekle_zorunlu_kipte_h3_isini_kabul_etmez(ortam, monkeypatch, tmp_path):
+    import argparse
+
+    kuyruk = _kuyruk_ortami(ortam, monkeypatch, tmp_path, [])
+    ortam.ayar_yaz(bulut_kip="zorunlu")
+    a = argparse.Namespace(komut=["--", "cekim", "x"], tahmin=5, ad="", bellek_devri=False)
+    with pytest.raises(_bulut_kip.YerelYolEngellendi):
+        kuyruk.k_ekle(a)
+    assert json.loads((tmp_path / "kuyruk.json").read_text(encoding="utf-8")) == {"isler": []}
+
+
+def test_kuyruk_calisirken_kip_degisirse_siradaki_h3_logu_ezmez(ortam, monkeypatch, tmp_path):
+    import argparse
+
+    isler = [{"id": 1, "durum": "bekliyor", "tahmin_dk": 1, "komut": ["durum", "x"]},
+             {"id": 2, "durum": "bekliyor", "tahmin_dk": 1, "komut": ["cekim", "x"]}]
+    kuyruk = _kuyruk_ortami(ortam, monkeypatch, tmp_path, isler)
+    (tmp_path / "kuyruk_log" / "002.log").write_text("eski", encoding="utf-8")
+
+    class SahtePopen:
+        def __init__(self, *a, **k):
+            pass
+
+        def wait(self):
+            ortam.ayar_yaz(bulut_kip="zorunlu")
+            return 0
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr(kuyruk.subprocess, "Popen", SahtePopen)
+    with pytest.raises(_bulut_kip.YerelYolEngellendi):
+        kuyruk.k_calistir(argparse.Namespace(bitis=None, hata_durdur=False, dry_run=False))
+    assert (tmp_path / "kuyruk_log" / "002.log").read_text(encoding="utf-8") == "eski"
+    son = json.loads((tmp_path / "kuyruk.json").read_text(encoding="utf-8"))["isler"]
+    assert son[1]["durum"] == "bekliyor"
+
+
+def test_motor_yerel_comfyui_zorunlu_kipte_yerel_sayilir():
+    import motor
+
+    assert motor._yerel_motor_mu({"type": "cli"})
+    assert motor._yerel_motor_mu({"type": "comfyui_api", "server": "http://127.0.0.1:8188"})
+    assert not motor._yerel_motor_mu({"type": "comfyui_api", "server": "https://comfy.example.com"})

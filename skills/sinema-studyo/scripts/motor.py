@@ -118,6 +118,14 @@ def comfy_calistir(p, kok, d, hedef):
     hata("ComfyUI cikti uretmedi")
 
 
+def _yerel_motor_mu(p):
+    """cli profili yerel surectir; ComfyUI API'si yalniz loopback sunucuyu gosteriyorsa yereldir."""
+    if p.get("type") == "cli":
+        return True
+    host = (urllib.parse.urlparse(str(p.get("server") or "")).hostname or "").lower()
+    return host in ("127.0.0.1", "localhost", "::1", "0.0.0.0", "")
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "liste":
         return k_liste()
@@ -201,7 +209,7 @@ def main():
                 print(f"  ComfyUI {p.get('server')} workflow={p.get('workflows', {}).get(mod, p.get('workflow'))}")
             if a.dry_run:
                 continue
-            if p.get("type") == "cli":
+            if _yerel_motor_mu(p):
                 _bulut_kip.yerel_yol_engelle(f"yerel video motoru ({a.motor})")  # prompt/take dosyasina dokunmadan once
             prm.mkdir(parents=True, exist_ok=True)
             takes.mkdir(parents=True, exist_ok=True)

@@ -94,7 +94,7 @@ def test_zorunlu_kipte_kuyruk_start_dur_dosyasina_ve_mlx_e_dokunmadan_409(monkey
 
     monkeypatch.setattr(queue.runner, "start_job", yasak)
     monkeypatch.setattr(queue.dry_run_store, "verify", lambda *a, **k: (_ for _ in ()).throw(AssertionError("belirtec")))
-    r = client.post("/api/queue/start", json={"confirm_token": "x"})
+    r = client.post("/api/queue/start", json={"confirm_token": "x", "dry_run": False})
     assert r.status_code == 409 and "bulut_kip" in r.json()["detail"]
 
 
@@ -109,3 +109,30 @@ def test_zorunlu_kipte_kuyruga_h3_isi_eklenmez_409(monkeypatch):
     monkeypatch.setattr(queue.runner, "run_capture", yasak)
     r = client.post("/api/queue/items", json={"ad": "c", "tahmin_dk": 5, "komut": ["cekim", "deneme-film"]})
     assert r.status_code == 409 and "bulut_kip" in r.json()["detail"]
+
+
+def test_zorunlu_kipte_ram_beklerken_eklenen_h3_isi_dur_ve_belirtece_dokunmaz(monkeypatch):
+    from gui.backend.routes import queue
+
+    client.put("/api/settings/cloud-mode", json={"kip": "zorunlu"})
+    cagri = {"n": 0}
+
+    def okuyucu():
+        cagri["n"] += 1
+        isler = [] if cagri["n"] <= 2 else [{"id": 1, "komut": ["cekim", "Filmler/x"], "durum": "bekliyor"}]
+        return {"items": isler}
+
+    monkeypatch.setattr(queue, "read_queue", okuyucu)
+    monkeypatch.setattr(queue.dry_run_store, "verify", lambda *a, **k: None)
+    consumed = []
+    monkeypatch.setattr(queue.dry_run_store, "consume", lambda t: consumed.append(t))
+    monkeypatch.setattr(queue, "unload_mlx_and_wait", lambda: (_ for _ in ()).throw(AssertionError("mlx")))
+
+    async def sahte_baslat(*a, pre_start=None, **k):
+        await pre_start()
+        raise AssertionError("is baslatildi")
+
+    monkeypatch.setattr(queue.runner, "start_job", sahte_baslat)
+    r = client.post("/api/queue/start", json={"confirm_token": "x", "dry_run": False})
+    assert r.status_code == 409 and "bulut_kip" in r.json()["detail"]
+    assert consumed == []
