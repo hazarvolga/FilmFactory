@@ -471,3 +471,144 @@ def test_kr1_ek2_backend_runner_env_ve_iki_film_kirilimi(
     assert "(genel)" not in kirilim
     assert kirilim["film-alfa"]["harcanan_tahmini"] == pytest.approx(1.25)
     assert kirilim["film-beta"]["harcanan_tahmini"] == pytest.approx(2.50)
+
+
+def test_kr1_ek2_sureklilik_draft_fix_ve_cli_iki_film_baglami(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import argparse
+
+    import _prompt_saglayici as ps
+    import _sureklilik
+    import _yorumcu
+    import sureklilik as sureklilik_cli
+
+    from gui.backend import continuity_draft
+    from gui.backend.routes import projects as projects_routes
+    from gui.backend.tests.film_root import NEW_FILM, ORDER_FILM, ROOT
+
+    _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor"})
+    bk.fiyatlar_yaz(
+        {
+            "openai_uyumlu": {
+                "para_birimi": "USD",
+                "token_girdi_1m": 1000.0,
+                "token_cikti_1m": 2000.0,
+            }
+        }
+    )
+
+    cfg = tmp_path / "sinema_cfg.json"
+    cfg.write_text(json.dumps({"niyet_modeli": "m/gemma-4b", "hikaye_modeli": ps.BYOK_ID}), encoding="utf-8")
+    monkeypatch.setenv("SINEMA_CONFIG", str(cfg))
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "https://ornek.invalid/v1")
+    monkeypatch.setenv("FF_PROMPT_API_KEY", "sk-test-kr1-gizli")
+    monkeypatch.setenv("FF_PROMPT_MODEL", "ornek/buyuk")
+    monkeypatch.setattr(projects_routes, "unload_model", lambda: None)
+    monkeypatch.setattr(projects_routes, "enrich_draft", lambda _film, sonuc: sonuc)
+
+    ham_taslak = {
+        "characters": [],
+        "locations": [{"id": "wet_alley", "tarif": "narrow cobblestone alley under drizzle", "tr": "Islak sokak"}],
+        "objects": [],
+        "time_of_day": [{"id": "dawn_mist", "tarif": "cool pale dawn light", "tr": "Şafak"}],
+        "donem": "",
+        "capture_lock": "35mm natural lens",
+        "grade_lock": "neutral film contrast",
+        "gorsel_kurallar": {"bakis_yonu": "", "anatomi": "", "fizik": ""},
+        "kurallar_tr": {
+            "capture_lock": "",
+            "grade_lock": "",
+            "audio_default": "",
+            "bakis_yonu": "",
+            "anatomi": "",
+            "fizik": "",
+        },
+        "kacinilacaklar": "",
+        "kacinilacaklar_en": "",
+        "plan_baglari": [],
+    }
+
+    class _SahteYanit:
+        def __init__(self, body: bytes):
+            self._body = body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+        def read(self) -> bytes:
+            return self._body
+
+    def _sahte_ac(_req, _t):
+        govde = {
+            "choices": [{"message": {"content": json.dumps(ham_taslak)}}],
+            "usage": {"prompt_tokens": 1000, "completion_tokens": 500},
+        }
+        return _SahteYanit(json.dumps(govde).encode("utf-8"))
+
+    monkeypatch.setattr(ps, "_ac", _sahte_ac)
+
+    client = TestClient(app)
+
+    # 1. GUI POST /projects/{slug}/continuity/draft -> iki ayri film slug'iyla yazilir
+    r_draft_a = client.post(f"/api/projects/{NEW_FILM}/continuity/draft")
+    assert r_draft_a.status_code == 200
+    r_draft_b = client.post(f"/api/projects/{ORDER_FILM}/continuity/draft")
+    assert r_draft_b.status_code == 200
+
+    # 2. GUI POST /projects/{slug}/continuity/fix + dogrudan continuity_draft.fix_continuity + CLI sureklilik.py
+    gorulen_filmler: list[str] = []
+
+    def _sahte_fix(film, kimlik, **_kw):
+        gorulen_filmler.append(bk.aktif_film())
+        _yorumcu.hikaye_sohbet({"messages": [{"role": "user", "content": f"fix {kimlik}"}]})
+        return {
+            "grup": "locations",
+            "kimlik": kimlik,
+            "onizleme": True,
+            "yazildi": False,
+            "degisti": False,
+            "onceki_imza": "a" * 64,
+            "aday_token": "",
+            "duzeltmeler": [],
+            "_llm_kullanildi": True,
+        }
+
+    monkeypatch.setattr(_sureklilik, "kimlik_tarif_duzelt", _sahte_fix)
+
+    r_fix_a = client.post(
+        f"/api/projects/{NEW_FILM}/continuity/fix",
+        json={"kimlik": "wet_alley", "grup": "locations", "onizle": True},
+    )
+    assert r_fix_a.status_code == 200
+
+    continuity_draft.fix_continuity(ROOT / ORDER_FILM, "wet_alley", grup="locations", onizle=True)
+
+    sureklilik_cli.k_duzelt(
+        argparse.Namespace(
+            film=str(ROOT / ORDER_FILM),
+            id="wet_alley",
+            grup="locations",
+            onizle=True,
+            if_match=None,
+            aday_token=None,
+            json=True,
+        )
+    )
+
+    assert gorulen_filmler == [NEW_FILM, ORDER_FILM, ORDER_FILM]
+    assert bk.aktif_film() == ""
+
+    r_usage = client.get("/api/system/cloud-usage")
+    assert r_usage.status_code == 200
+    kirilim = {x["film"]: x for x in r_usage.json()["film_kirilimi"]}
+    assert "(genel)" not in kirilim
+    assert kirilim[NEW_FILM]["kayit_sayisi"] == 2
+    assert kirilim[ORDER_FILM]["kayit_sayisi"] == 3
+    assert kirilim[NEW_FILM]["harcanan_tahmini"] == pytest.approx(4.0)
+    assert kirilim[ORDER_FILM]["harcanan_tahmini"] == pytest.approx(6.0)
