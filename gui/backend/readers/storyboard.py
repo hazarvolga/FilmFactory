@@ -255,6 +255,9 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             reverse=True,
         ) if takes_dir.is_dir() and str(shot.get("engine") or "").lower() == "blender" else []
         latest_blender_mp4 = str(blender_mp4s[0].relative_to(film_dir)).replace("\\", "/") if blender_mp4s else None
+        import _plan_bagla
+
+        bayat_durum = _plan_bagla.plan_bayatlik_durumu(film_dir, shot, cont)
         shots_out.append({
             "id": sid,
             "scene": shot.get("scene"),
@@ -298,6 +301,11 @@ def read_storyboard(slug: str) -> dict[str, Any]:
             "keyframe_layer": kf_layer,
             "candidates": cands,
             "gates": gates,
+            "prompt_bayat": bayat_durum["prompt_bayat"],
+            "prompt_bayat_neden": bayat_durum["prompt_bayat_neden"],
+            "ref_bayat": bayat_durum["ref_bayat"],
+            "ref_bayat_neden": bayat_durum["ref_bayat_neden"],
+            "bayat_refler": bayat_durum["bayat_refler"],
         })
 
     previz_dir = film_dir / "03_previz"

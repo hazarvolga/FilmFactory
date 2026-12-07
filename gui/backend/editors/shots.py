@@ -225,8 +225,26 @@ def link_shots(slug: str, links: list[dict[str, Any]]) -> list[str]:
         if upd:
             changes[sid] = upd
     if changes:
+        import _plan_bagla
+
+        yeni_shots: list[dict[str, Any]] = []
+        for s in sl["shots"]:
+            upd = changes.get(s.get("id"))
+            if not upd:
+                yeni_shots.append(s)
+                continue
+            eski_imza = _plan_bagla.prompt_zengin_girdi_imzasi(s, cont)
+            guncel = {**s, **upd}
+            yeni_imza = _plan_bagla.prompt_zengin_girdi_imzasi(guncel, cont)
+            guncel, _ = _plan_bagla.prompt_zengin_bayat_isaretle(
+                guncel,
+                eski_imza=eski_imza,
+                yeni_imza=yeni_imza,
+                neden="plan baglari degisti",
+            )
+            yeni_shots.append(guncel)
         shutil.copy2(sl_path, sl_path.with_name("shotlist.json.bak"))
-        atomic_write_json(sl_path, {**sl, "shots": [{**s, **changes.get(s.get("id"), {})} for s in sl["shots"]]})
+        atomic_write_json(sl_path, {**sl, "shots": yeni_shots})
         # Plan listesi girdisinde sahne kartlari bos kimlik tasir: baglanan kimlikleri bos alanlara yay (dolu alana dokunmaz).
         _senaryo.kimlikleri_sahnelere_yay(film_dir, [{"shot": sid, **upd} for sid, upd in changes.items()])
     return sorted(changes)
@@ -358,6 +376,9 @@ def update_shot_meta(
     cont = json.loads(cont_path.read_text(encoding="utf-8")) if cont_path.exists() else {}
     known_locations = set((cont.get("locations") or {}).keys())
     known_objects = set((cont.get("objects") or {}).keys())
+    import _plan_bagla
+
+    eski_pz_imza = _plan_bagla.prompt_zengin_girdi_imzasi(target, cont)
 
     if engine is not None:
         if engine not in VALID_ENGINES:
@@ -440,6 +461,16 @@ def update_shot_meta(
             target["gecis"] = gecis
 
     kuyruk_alanlarini_uygula(target, film_dir, chain_tail_s=chain_tail_s, chain_tail_ref=chain_tail_ref, ref_video=ref_video)
+
+    yeni_pz_imza = _plan_bagla.prompt_zengin_girdi_imzasi(target, cont)
+    guncel_hedef, pz_bayatladi = _plan_bagla.prompt_zengin_bayat_isaretle(
+        target,
+        eski_imza=eski_pz_imza,
+        yeni_imza=yeni_pz_imza,
+        neden="plan baglari veya meta degisti",
+    )
+    if pz_bayatladi:
+        target["prompt_zengin"] = guncel_hedef["prompt_zengin"]
 
     atomic_write_json(sl_path, sl)
     return {

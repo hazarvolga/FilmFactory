@@ -55,6 +55,7 @@ class EndKeyframeGenerateRequest(BaseModel):
     seed: int = 42
     dry_run: bool = True
     confirm_token: str | None = None
+    zorla: bool = False
 
 
 class EndKeyframeSelectRequest(BaseModel):
@@ -254,14 +255,66 @@ async def revoke_intent(slug: str, shot_id: str) -> dict[str, Any]:
 async def generate_end_keyframe(slug: str, shot_id: str, body: EndKeyframeGenerateRequest) -> dict[str, Any]:
     validate_slug(slug)
     _check_id(shot_id, "plan")
+    import _plan_bagla
+
+    from .storyboard import _plan_bayatlik_oku
+
+    bayat = _plan_bayatlik_oku(slug, shot_id)
+    engel_var = bool(bayat["prompt_bayat"] or bayat["ref_bayat"])
+    if engel_var and not body.zorla:
+        mesaj = _plan_bagla.bayat_engel_mesaji(bayat)
+        if body.dry_run:
+            return {
+                "dry_run": True,
+                "ok": False,
+                "stdout": "",
+                "stderr": mesaj,
+                "hata": mesaj,
+                "confirm_token": None,
+                "bayat_engeli": True,
+                "prompt_bayat": bayat["prompt_bayat"],
+                "prompt_bayat_neden": bayat["prompt_bayat_neden"],
+                "ref_bayat": bayat["ref_bayat"],
+                "ref_bayat_neden": bayat["ref_bayat_neden"],
+                "bayat_refler": bayat["bayat_refler"],
+            }
+        raise HTTPException(status_code=409, detail=mesaj)
+
     aday = max(1, min(4, body.aday))
-    argv = ["kare", film_arg(slug), "--shot", shot_id, "--hangi", "bitis", "--aday", str(aday), "--seed", str(body.seed)]
+    argv = [
+        "kare",
+        film_arg(slug),
+        "--shot",
+        shot_id,
+        "--hangi",
+        "bitis",
+        "--aday",
+        str(aday),
+        "--seed",
+        str(body.seed),
+        *(["--zorla"] if body.zorla else []),
+    ]
     if body.dry_run:
         code, out, err = await runner.run_capture("gorsel", [*argv, "--dry-run"], timeout=30.0)
         if code != 0:
             raise HTTPException(status_code=409, detail=skill_error(out, err))
-        return {"dry_run": True, "stdout": out, "confirm_token": dry_run_store.issue(["gorsel", *argv]),
-                "estimate": f"{aday} bitis karesi adayi; gorsel modeliyle aday basina yaklasik 30-60 sn"}
+        yanit: dict[str, Any] = {
+            "dry_run": True,
+            "ok": True,
+            "stdout": out,
+            "confirm_token": dry_run_store.issue(["gorsel", *argv]),
+            "estimate": f"{aday} bitis karesi adayi; gorsel modeliyle aday basina yaklasik 30-60 sn",
+        }
+        if body.zorla or engel_var:
+            yanit.update({
+                "bayat_uyarilar": _plan_bagla.bayat_uyari_listesi(bayat),
+                "prompt_bayat": bayat["prompt_bayat"],
+                "prompt_bayat_neden": bayat["prompt_bayat_neden"],
+                "ref_bayat": bayat["ref_bayat"],
+                "ref_bayat_neden": bayat["ref_bayat_neden"],
+                "bayat_refler": bayat["bayat_refler"],
+            })
+        return yanit
     dry_run_store.verify(body.confirm_token, ["gorsel", *argv])
     job = await runner.start_job("gorsel", argv, label=f"Bitis karesi: {slug} / {shot_id}", slug=slug, is_gpu=True)
     dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir

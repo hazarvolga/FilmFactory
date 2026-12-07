@@ -1099,6 +1099,190 @@ def keyframe_girdi_imzasi(shot: dict[str, Any], cont: dict[str, Any] | None = No
     return hashlib.sha256(ham.encode("utf-8")).hexdigest()[:16]
 
 
+PROMPT_BAYAT_MESAJ = "Prompt bayat: önce zengin promptu yenile"
+REF_BAYAT_MESAJ = "Karakter sayfası bayat: önce kadro sayfasını yeniden üret ve kilitle"
+
+
+def prompt_zengin_girdi_imzasi(shot: dict[str, Any], cont: dict[str, Any] | None = None) -> str:
+    """SK-9 EK: Planin `prompt_zengin` girdilerinin (bagli kimliklerin description/tr/alanlar/alanlar_tr,
+    donem, plan baglari ve plan sahne metinleri) deterministik 64 karakterlik sha256 imzasi."""
+    s = shot if isinstance(shot, dict) else {}
+    c = cont if isinstance(cont, dict) else {}
+    chars = [str(x).strip() for x in (s.get("characters") or []) if str(x).strip()]
+    start_chars = [str(x).strip() for x in (s.get("start_characters") or []) if str(x).strip()]
+    end_chars = [str(x).strip() for x in (s.get("end_characters") or []) if str(x).strip()]
+    all_chars = sorted(set(chars) | set(start_chars) | set(end_chars))
+    props = [str(x).strip() for x in (s.get("props") or []) if str(x).strip()]
+    loc = str(s.get("location") or "").strip()
+    zaman = str(s.get("time") or "").strip()
+
+    def _kimlik_tarif_alanlari(grup: str, kid: str) -> dict[str, Any]:
+        kayit = (c.get(grup) or {}).get(kid) if isinstance(c.get(grup), dict) else None
+        if isinstance(kayit, dict):
+            return {
+                "description": _ortak.sureklilik_tarifi(kayit).strip(),
+                "tr": str(kayit.get("tr") or "").strip(),
+                "alanlar": dict(kayit.get("alanlar") or {}) if isinstance(kayit.get("alanlar"), dict) else {},
+                "alanlar_tr": dict(kayit.get("alanlar_tr") or {}) if isinstance(kayit.get("alanlar_tr"), dict) else {},
+                "tur": str(kayit.get("tur") or "").strip(),
+            }
+        return {
+            "description": _ortak.sureklilik_tarifi(kayit).strip(),
+            "tr": "",
+            "alanlar": {},
+            "alanlar_tr": {},
+            "tur": "",
+        }
+
+    payload = {
+        "characters": chars,
+        "start_characters": start_chars,
+        "end_characters": end_chars,
+        "location": loc,
+        "time": zaman,
+        "props": props,
+        "action": str(s.get("action") or "").strip(),
+        "start_state": str(s.get("start_state") or "").strip(),
+        "end_state": str(s.get("end_state") or "").strip(),
+        "purpose": str(s.get("purpose") or "").strip(),
+        "notes_tr": str(s.get("notes_tr") or "").strip(),
+        "emotion": str(s.get("emotion") or "").strip(),
+        "lighting": str(s.get("lighting") or "").strip(),
+        "size": str(s.get("size") or "").strip(),
+        "angle": str(s.get("angle") or "").strip(),
+        "move": str(s.get("move") or "").strip(),
+        "duration_s": s.get("duration_s"),
+        "slices": s.get("slices") if isinstance(s.get("slices"), list) else [],
+        "asset_state": s.get("asset_state") if s.get("asset_state") is not None else "",
+        "donem": str(_ortak.donem(c) or "").strip(),
+        "kimlikler": {
+            "characters": {k: _kimlik_tarif_alanlari("characters", k) for k in all_chars},
+            "locations": ({loc: _kimlik_tarif_alanlari("locations", loc)} if loc else {}),
+            "time_of_day": ({zaman: _kimlik_tarif_alanlari("time_of_day", zaman)} if zaman else {}),
+            "objects": {k: _kimlik_tarif_alanlari("objects", k) for k in sorted(set(props))},
+        },
+    }
+    ham = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(ham.encode("utf-8")).hexdigest()
+
+
+def prompt_zengin_bayat_isaretle(
+    shot: dict[str, Any],
+    *,
+    eski_imza: str,
+    yeni_imza: str,
+    neden: str,
+) -> tuple[dict[str, Any], bool]:
+    """Imza degistiyse plandaki mevcut `prompt_zengin` kaydini `bayat=True` isaretler; esitse dokunmaz."""
+    if eski_imza == yeni_imza:
+        return shot, False
+    pz = shot.get("prompt_zengin")
+    if not isinstance(pz, dict) or not str(pz.get("metin") or "").strip():
+        return shot, False
+    yeni_pz = {
+        **pz,
+        "bayat": True,
+        "bayat_neden": str(neden or "girdi degisti").strip(),
+    }
+    return {**shot, "prompt_zengin": yeni_pz}, True
+
+
+def plan_bayatlik_durumu(
+    film: Path | str | None,
+    shot: dict[str, Any],
+    cont: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """SK-9 EK: Tek bir plan icin ortak prompt + kilitli referans bayatlik durumu.
+    Donus: {prompt_bayat, prompt_bayat_neden, ref_bayat, ref_bayat_neden, bayat_refler}."""
+    s = shot if isinstance(shot, dict) else {}
+    c = cont if isinstance(cont, dict) else {}
+    if not c and film is not None:
+        c = _ortak.json_oku(Path(film) / "continuity.json", {}) or {}
+
+    prompt_bayat = False
+    prompt_bayat_neden = ""
+    pz = s.get("prompt_zengin")
+    if isinstance(pz, dict) and str(pz.get("metin") or "").strip():
+        plan_imza = prompt_zengin_girdi_imzasi(s, c)
+        kayitli_plan_imza = str(pz.get("plan_girdi_imzasi") or "").strip()
+        kayitli_imza = str(pz.get("girdi_imzasi") or "").strip()
+        if pz.get("bayat") is True:
+            prompt_bayat = True
+            prompt_bayat_neden = str(pz.get("bayat_neden") or "").strip() or "Bağlı kimlik tarifi veya plan bağları değişti."
+        elif kayitli_plan_imza:
+            if kayitli_plan_imza != plan_imza:
+                prompt_bayat = True
+                prompt_bayat_neden = "Bağlı kimlik tarifi veya plan bağları değişti."
+        elif kayitli_imza and kayitli_imza != plan_imza:
+            if film is not None:
+                try:
+                    import _prompt_zengin
+
+                    if _prompt_zengin.tazelik(Path(film), s, c) == "bayat":
+                        prompt_bayat = True
+                        prompt_bayat_neden = "Zengin prompt girdi imzası güncel değil."
+                except Exception:  # noqa: BLE001
+                    prompt_bayat = True
+                    prompt_bayat_neden = "Zengin prompt girdi imzası güncel değil."
+            else:
+                prompt_bayat = True
+                prompt_bayat_neden = "Zengin prompt girdi imzası güncel değil."
+
+    bayat_refler: list[dict[str, str]] = []
+    gorulen_ref: set[tuple[str, str]] = set()
+    kontroller = (
+        (
+            "characters",
+            list(
+                dict.fromkeys(
+                    str(x).strip()
+                    for alan in ("characters", "start_characters", "end_characters")
+                    for x in (s.get(alan) or [])
+                    if str(x).strip()
+                )
+            ),
+        ),
+        ("locations", [str(s.get("location")).strip()] if str(s.get("location") or "").strip() else []),
+        ("objects", list(dict.fromkeys(str(x).strip() for x in (s.get("props") or []) if str(x).strip()))),
+        ("time_of_day", [str(s.get("time")).strip()] if str(s.get("time") or "").strip() else []),
+    )
+    for grup, ids in kontroller:
+        tablo = c.get(grup) if isinstance(c.get(grup), dict) else {}
+        for kid in ids:
+            kayit = tablo.get(kid)
+            if isinstance(kayit, dict) and kayit.get("ref_bayat") is True:
+                anahtar = (grup, kid)
+                if anahtar not in gorulen_ref:
+                    gorulen_ref.add(anahtar)
+                    neden = str(kayit.get("ref_bayat_neden") or "").strip() or "tarif duzeltildi"
+                    bayat_refler.append({"grup": grup, "kimlik": kid, "neden": neden})
+
+    ref_bayat = bool(bayat_refler)
+    ref_bayat_neden = ", ".join(f"{r['kimlik']} ({r['neden']})" for r in bayat_refler) if bayat_refler else ""
+    return {
+        "prompt_bayat": prompt_bayat,
+        "prompt_bayat_neden": prompt_bayat_neden,
+        "ref_bayat": ref_bayat,
+        "ref_bayat_neden": ref_bayat_neden,
+        "bayat_refler": bayat_refler,
+    }
+
+
+def bayat_uyari_listesi(bayat: dict[str, Any]) -> list[str]:
+    """Bayat durum sozlugunden standart Turkce uyari listesini dondurur."""
+    out: list[str] = []
+    if bayat.get("prompt_bayat"):
+        out.append(PROMPT_BAYAT_MESAJ)
+    if bayat.get("ref_bayat"):
+        out.append(REF_BAYAT_MESAJ)
+    return out
+
+
+def bayat_engel_mesaji(bayat: dict[str, Any]) -> str:
+    """Keyframe uretim engeli icin tek satir standart Turkce mesaj."""
+    return "; ".join(bayat_uyari_listesi(bayat))
+
+
 # Plan/senaryo metninde gecip continuity.json'da kaydi olmayan ozne/yaratik/nesne katalogu (PV-3).
 # (id_en, tr_ad, tur, alt_tur, metin_desenleri, kapsama_anahtarlari)
 _EKSIK_OZNE_KATALOG: tuple[tuple[str, str, str, str, tuple[str, ...], tuple[str, ...]], ...] = (
