@@ -248,7 +248,7 @@ _RENK_HARITA: dict[str, str] = {w: k for k, ws in _RENK_GRUPLARI for w in ws}
 _HAYALET_SOZCUKLER = frozenset({"hayalet", "ghost", "phantom"})
 _UNVAN_SOZCUKLER = frozenset({
     "kaptan", "captain", "reis", "pasa", "pasha", "usta", "master", "efendi", "bey", "hanim",
-    "deli", "genc", "yasli", "kucuk", "buyuk", "solgun",
+    "deli", "kirbac", "genc", "yasli", "kucuk", "buyuk", "solgun",
 })
 _NITELEYICI_SOZCUKLER = frozenset({
     "a", "an", "the", "and", "or", "of", "in", "on", "at", "to", "for", "from", "by", "with", "into", "onto",

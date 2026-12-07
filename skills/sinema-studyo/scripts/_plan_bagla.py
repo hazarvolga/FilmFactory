@@ -252,7 +252,7 @@ GENEL_SOZCUKLER = frozenset({
 
 UNVAN_SOZCUKLER = frozenset({
     "kaptan", "captain", "reis", "pasa", "pasha", "usta", "master", "efendi", "bey", "hanim", "bay", "bayan",
-    "doktor", "doctor", "profesor", "mimar", "deli", "kara", "genc", "yasli", "kucuk", "buyuk", "solgun",
+    "doktor", "doctor", "profesor", "mimar", "deli", "kirbac", "kara", "genc", "yasli", "kucuk", "buyuk", "solgun",
 })
 
 # Sinematografi kamera ifadeleri (_sureklilik_kalite tek kaynagi).
@@ -1713,6 +1713,50 @@ def eksik_kimlik_onerileri(
             **({"planlar": eslesen_planlar} if eslesen_planlar else {}),
             **({"sahneler": eslesen_sahneler, "sahne_id": eslesen_sahneler[0]} if eslesen_sahneler else {}),
         })
+
+    if not insansiz:
+        plan_unvan_map = [(sid, [tuple(_kimlik_ad.katla(x)) for x in _sureklilik_kalite.unvanli_kisi_adlari(pm)]) for sid, pm in plan_metin_map]
+        sahne_unvan_map = [(sc_id, [tuple(_kimlik_ad.katla(x)) for x in _sureklilik_kalite.unvanli_kisi_adlari(sm)]) for sc_id, sm in sahne_metin_map if sc_id]
+        for ad in _sureklilik_kalite.unvanli_kisi_adlari(tum_metin):
+            kat = tuple(_kimlik_ad.katla(ad))
+            if not kat:
+                continue
+            id_en = _kimlik_ad.kimlik_kes("_".join(kat), 40)
+            if not id_en or _kimlik_ad.plan_kimligi_mi(id_en):
+                continue
+            if id_en in chars or _kimlik_ad.kayitli_esini_bul("characters", ad, chars):
+                continue
+            es_id, _ = _kimlik_eslestir.eslesen_kimlik(
+                "characters",
+                id_en,
+                chars,
+                tr=ad,
+                description=ad,
+                tur="insan",
+            )
+            if es_id:
+                continue
+            anahtar = ("karakter", id_en)
+            if anahtar in gorulen:
+                continue
+            gorulen.add(anahtar)
+            eslesen_planlar = [
+                sid for sid, ad_katlari in plan_unvan_map
+                if any(k == kat or _sureklilik_kalite._alt_dizi_mi(k, kat) for k in ad_katlari)
+            ]
+            eslesen_sahneler = [
+                sc_id for sc_id, ad_katlari in sahne_unvan_map
+                if any(k == kat or _sureklilik_kalite._alt_dizi_mi(k, kat) for k in ad_katlari)
+            ]
+            oneriler.append({
+                "id_en": id_en,
+                "tur": "karakter",
+                "alt_tur": "insan",
+                "ad": ad,
+                "neden": f"Anlatım/plan metninde geçen '{ad}' karakteri için continuity.json kaydı yok.",
+                **({"planlar": eslesen_planlar} if eslesen_planlar else {}),
+                **({"sahneler": eslesen_sahneler, "sahne_id": eslesen_sahneler[0]} if eslesen_sahneler else {}),
+            })
     return oneriler
 
 

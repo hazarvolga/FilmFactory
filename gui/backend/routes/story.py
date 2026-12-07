@@ -25,6 +25,7 @@ import _hazirlik  # skill module  # isort: skip
 import _prompt_saglayici  # skill module  # isort: skip
 import _sahne_zengin  # skill module  # isort: skip
 import _sosyal_profil  # skill module  # isort: skip
+import _sureklilik  # skill module  # isort: skip
 import _tarif_denetim  # skill module  # isort: skip
 import _yorumcu  # skill module  # isort: skip
 
@@ -271,7 +272,8 @@ async def post_scenario(slug: str, body: ScenarioRequest) -> dict[str, Any]:
     """Writes the details of the scenes that have none (or one scene with a Turkish note); ids stay within continuity."""
     validate_slug(slug)
     if body.gecis != 1:
-        if (not body.sureklilik_oner and _continuity_is_empty(slug)
+        bostu = _continuity_is_empty(slug)
+        if (not body.sureklilik_oner and bostu
                 and (get_project_dir(slug) / "00_brief" / "brief.md").exists()):
             raise HTTPException(
                 status_code=409,
@@ -279,6 +281,10 @@ async def post_scenario(slug: str, body: ScenarioRequest) -> dict[str, Any]:
                        "Bunu onaylayarak yeniden dene ya da yalnız eksikleri 1. geçişle yaz.",
             )
         await _ensure_continuity(slug)
+        if bostu:
+            bos_kadro_hata = _sureklilik.bos_kadro_uyarisi_film(get_project_dir(slug))
+            if bos_kadro_hata:
+                raise HTTPException(status_code=409, detail=bos_kadro_hata)
     args = ["senaryo", film_arg(slug), "--json"]
     if body.gecis is not None:
         args += ["--gecis", str(body.gecis)]

@@ -10,6 +10,7 @@ import re
 from typing import Any
 
 import _karakter
+import _kimlik_ad
 import _muhendislik
 
 _INSAN_YOK_RE = re.compile(
@@ -419,3 +420,227 @@ def sablon_celiski_temizle(
                     uyarilar.append(f"gorsel_kurallar.{alan}: şablon varsayılanı taşınmadı")
         if not gk:
             oneri.pop("gorsel_kurallar", None)
+
+
+# =============================================================================
+# SK-10: Unvanli kisi adi taramasi ve insan kaniti (sifir LLM, TR harf uyumlu)
+# =============================================================================
+
+_TR_BUYUK = "A-ZÇĞİÖŞÜ"
+_TR_KUCUK = "a-zçğıöşü"
+_TR_DIACRITIC = set("çğıöşüÇĞİÖŞÜ")
+_AD_KELIME = rf"(?:[{_TR_BUYUK}][{_TR_KUCUK}]{{1,}}|[{_TR_BUYUK}]{{2,}})"
+_ONEK_UNVAN = r"(?:K[ıiİI]rba[çc]|K[Iİ]RBA[ÇC]|Kaptan|KAPTAN|Deli|DEL[İI])"
+_SONEK_UNVAN = r"(?:Pa[şs]a|PA[ŞS]A|Reis|RE[İI]S)"
+_SONEK_EK = r"(?:(?:['’][a-zçğıöşüA-ZÇĞİÖŞÜ]+)|(?:n[ıi]n|y[ıi]|ya|yla|da|dan|la|in|i|e|te|ten|le))?"
+
+_UNVANLI_AD_RE = re.compile(
+    rf"(?<![{_TR_BUYUK}{_TR_KUCUK}0-9_])"
+    rf"(?:"
+    rf"(?P<bilesik>{_ONEK_UNVAN}[ \t]+{_AD_KELIME}[ \t]+{_SONEK_UNVAN}){_SONEK_EK}"
+    rf"|(?P<sonek>{_AD_KELIME}[ \t]+{_SONEK_UNVAN}){_SONEK_EK}"
+    rf"|(?P<onek>{_ONEK_UNVAN}[ \t]+{_AD_KELIME})(?:['’][{_TR_KUCUK}{_TR_BUYUK}]+)?"
+    rf")"
+    rf"(?![{_TR_BUYUK}{_TR_KUCUK}0-9_])"
+)
+
+_UNVAN_DISI_SOZCUKLER = frozenset({
+    # Baglac, zamir, belirtec, sayi
+    "ve", "ile", "bir", "bu", "su", "ama", "fakat", "ancak", "icin", "gibi", "daha", "cok", "her", "tum",
+    "hep", "son", "ilk", "tek", "iki", "uc", "dort", "bes", "bazi", "diger", "baska", "kendi", "yeni", "eski",
+    "olan", "olarak", "uzere", "gore", "sonra", "once", "simdi", "burada", "orada", "nasil", "neden", "kim",
+    # Yapisal / senaryo / SK-9 plan kimligi sozcukleri
+    "plan", "sahne", "perde", "bolum", "sekans", "shot", "scene", "act", "brief", "sinopsis", "senaryo",
+    "ozet", "baslik", "not", "revize", "final", "taslak", "kamera", "kadraj", "aci", "olcek", "isik",
+    "ses", "muzik", "efekt", "ortam", "replik", "diyalog", "durum", "kural", "yasak", "yasaklar",
+    # Mekan, zaman, hava, nesne, eylem ve sifatlar (yanlis pozitif engeli)
+    "kamara", "kabin", "kosk", "kopru", "guverte", "ambar", "rihtim", "tersane", "iskele", "liman",
+    "sokak", "cadde", "kule", "kale", "saray", "konak", "ev", "oda", "salon", "koridor", "bahce", "orman",
+    "dag", "deniz", "okyanus", "dalga", "firtina", "ruzgar", "yagmur", "kar", "sis", "bulut", "simsek",
+    "ates", "alev", "duman", "gece", "sabah", "aksam", "gunduz", "ogle", "safak", "alacakaranlik", "dolunay",
+    "gemi", "kalyon", "tekne", "sandal", "harita", "masa", "defter", "kitap", "saat", "mum", "fener", "lamba",
+    "sancak", "bayrak", "boru", "civi", "cekic", "top", "fitil", "kilic", "silah", "darbe", "iz", "izi", "sesi", "saklama",
+    "golge", "goz", "gozu", "el", "eli", "ayak", "yuz", "yuzu", "yol", "yolu", "rota", "bakis", "yuruyus", "binis", "cikis", "giris",
+    "kacis", "hucum", "yaklasim", "gecis", "yok", "insan", "osmanli", "turk", "genc", "yasli", "buyuk",
+    "kucuk", "mumlu", "karanlik", "islak", "solgun", "tarihi", "galata", "kasimpasa", "istanbul",
+    # Unvan sozcuklerinin kendisi (iki unvan yan yana isim olmadan gelmesin)
+    "kaptan", "deli", "kirbac", "pasa", "reis",
+})
+
+_KATALOG_INSAN_DESENLERI: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Miço", (r"\bmi[cç]o\w*\b", r"\bcabin\s+boy\b")),
+)
+
+_INSAN_IFADE_ANAHTARLARI: tuple[str, ...] = (
+    "insan*", "kişi*", "kisi*", "adam*", "kadın*", "kadin*", "çocuk*", "cocuk*",
+    "oğlan*", "oglan*", "kız*", "anne*", "baba*", "aile*", "çift*", "cift*",
+    "kalabalık*", "kalabalik*", "tayfa*", "mürettebat*", "murettebat*",
+    "kaptan*", "marangoz*", "miço*", "mico*", "asker*", "denizci*", "balıkçı*", "balikci*",
+    "mimar*", "mühendis*", "muhendis*", "doktor*", "polis*", "şoför*", "sofor*",
+    "işçi*", "isci*", "köylü*", "koylu*", "figüran*", "figuran*", "sürücü*", "surucu*",
+    "yaya*", "yolcu*", "öğrenci*", "ogrenci*", "öğretmen*", "ogretmen*", "sahibi",
+    "human", "humans", "person", "people", "man", "men", "woman", "women",
+    "boy", "girl", "child", "children", "couple", "family", "crowd", "crew",
+    "sailor", "sailors", "captain", "carpenter", "soldier", "architect", "doctor",
+    "police", "driver", "owner", "cabin boy", "pasha",
+)
+
+
+def _yasak_ad_parcasi_mi(kelime: str) -> bool:
+    """Kelime unvanli kisi adinin isim kismi olamazsa True (plan/mekan/zaman/nesne/baglac)."""
+    kat = _kimlik_ad.katla(kelime)
+    if not kat:
+        return True
+    tok = kat[0]
+    if len(tok) < 2 or tok.isdigit() or _kimlik_ad.plan_kimligi_mi(tok):
+        return True
+    if tok in _UNVAN_DISI_SOZCUKLER:
+        return True
+    return any(_kimlik_ad.sozcuk_es(y, tok) for y in _UNVAN_DISI_SOZCUKLER if len(y) >= 3)
+
+
+def _alt_dizi_mi(kisa: tuple[str, ...], uzun: tuple[str, ...]) -> bool:
+    if not kisa or len(kisa) >= len(uzun):
+        return False
+    n = len(kisa)
+    return any(uzun[i:i + n] == kisa for i in range(len(uzun) - n + 1))
+
+
+def _diacritic_puani(metin: str) -> int:
+    return sum(1 for ch in metin if ch in _TR_DIACRITIC)
+
+
+def unvanli_adlari_tekillestir(adlar: list[str]) -> list[str]:
+    """Unvanli ad listesini tekillestirir: bilesik ad ('Kırbaç Süleyman Reis') alt parcalarini
+    ('Süleyman Reis', 'Kırbaç Süleyman') yutar; ayni katlanmis adda Turkce harfli yazimi korur."""
+    kayitlar: list[tuple[tuple[str, ...], str]] = []
+    indeks: dict[tuple[str, ...], int] = {}
+    for ham in adlar:
+        ad = re.sub(r"\s+", " ", str(ham or "").strip())
+        if not ad:
+            continue
+        kat = tuple(_kimlik_ad.katla(ad))
+        if not kat:
+            continue
+        if kat in indeks:
+            i = indeks[kat]
+            if _diacritic_puani(ad) > _diacritic_puani(kayitlar[i][1]):
+                kayitlar[i] = (kat, ad)
+        else:
+            indeks[kat] = len(kayitlar)
+            kayitlar.append((kat, ad))
+
+    sonuc: list[str] = []
+    for kat, ad in kayitlar:
+        if any(_alt_dizi_mi(kat, diger_kat) for diger_kat, _ in kayitlar if diger_kat != kat):
+            continue
+        sonuc.append(ad)
+    return sonuc
+
+
+def unvanli_kisi_adlari(metin: str) -> list[str]:
+    """Metindeki 'X Paşa'/'X Pasa', 'X Reis', 'Deli X', 'Kaptan X', 'Kırbaç X'/'Kirbac X' ve
+    bilesik ('Kırbaç Süleyman Reis', 'Kaptan Diyavol Paşa') kisi adlarini tekil olarak cikarir."""
+    s = str(metin or "")
+    if not s.strip():
+        return []
+    ham_adlar: list[str] = []
+    for m in _UNVANLI_AD_RE.finditer(s):
+        once = s[max(0, m.start() - 36):m.start()]
+        sonra = s[m.end():m.end() + 36]
+        if _OLUMSUZ_ONCE.search(once) or _OLUMSUZ_SONRA.search(sonra):
+            continue
+        if m.group("bilesik"):
+            parca = re.sub(r"\s+", " ", m.group("bilesik").strip())
+            sozcukler = parca.split()
+            if len(sozcukler) != 3 or _yasak_ad_parcasi_mi(sozcukler[1]):
+                continue
+        elif m.group("sonek"):
+            parca = re.sub(r"\s+", " ", m.group("sonek").strip())
+            sozcukler = parca.split()
+            if len(sozcukler) != 2 or _yasak_ad_parcasi_mi(sozcukler[0]):
+                continue
+        else:
+            parca = re.sub(r"\s+", " ", m.group("onek").strip())
+            sozcukler = parca.split()
+            if len(sozcukler) != 2 or _yasak_ad_parcasi_mi(sozcukler[1]):
+                continue
+        ham_adlar.append(parca)
+    return unvanli_adlari_tekillestir(ham_adlar)
+
+
+def _plan_satir_metinleri(shots: Any) -> list[str]:
+    parcalar: list[str] = []
+    for s in shots or []:
+        if not isinstance(s, dict) or sablon_plan_mi(s):
+            continue
+        satir = " ".join(
+            str(s.get(k) or "").strip()
+            for k in ("kaynak_satir", "purpose", "notes_tr", "action", "start_state", "end_state")
+            if str(s.get(k) or "").strip()
+        )
+        if satir:
+            parcalar.append(satir)
+    return parcalar
+
+
+def _senaryo_satir_metinleri(senaryo: Any) -> list[str]:
+    if not isinstance(senaryo, dict):
+        return []
+    parcalar: list[str] = []
+    for sc in senaryo.get("sahneler") or []:
+        if not isinstance(sc, dict):
+            continue
+        satir = " ".join(
+            str(sc.get(k) or "").strip()
+            for k in ("baslik", "ozet", "olay", "aksiyon", "gorsel", "metin", "kaynak_satir")
+            if str(sc.get(k) or "").strip()
+        )
+        if satir:
+            parcalar.append(satir)
+    return parcalar
+
+
+def hikayedeki_kisi_adlari(
+    anlatim: str = "",
+    brief_md: str = "",
+    shots: Any = None,
+    senaryo: Any = None,
+) -> list[str]:
+    """Brief/anlatim insani yasaklamiyorsa anlatim/plan/senaryoda adi gecen unvanli ve katalog kisilerini dondurur."""
+    if _INSAN_YOK_RE.search(f"{brief_md or ''}\n{anlatim or ''}"):
+        return []
+    parcalar = [
+        str(anlatim or ""),
+        *_senaryo_satir_metinleri(senaryo),
+        *_plan_satir_metinleri(shots),
+        str(brief_md or ""),
+    ]
+    tum = "\n".join(p for p in parcalar if p.strip())
+    if not tum.strip():
+        return []
+    bulunan = unvanli_kisi_adlari(tum)
+    mevcut_kat = {tuple(_kimlik_ad.katla(a)) for a in bulunan}
+    for tr_ad, desenler in _KATALOG_INSAN_DESENLERI:
+        kat = tuple(_kimlik_ad.katla(tr_ad))
+        if kat in mevcut_kat:
+            continue
+        if any(
+            not _OLUMSUZ_ONCE.search(tum[max(0, m.start() - 36):m.start()])
+            and not _OLUMSUZ_SONRA.search(tum[m.end():m.end() + 36])
+            for d in desenler
+            for m in re.finditer(d, tum, flags=re.IGNORECASE)
+        ):
+            mevcut_kat.add(kat)
+            bulunan.append(tr_ad)
+    return bulunan
+
+
+def metinde_insan_geciyor_mu(metin: str) -> bool:
+    """Metinde (olumsuzlanmamis) unvanli kisi adi veya insan/rol ifadesi geciyorsa True."""
+    s = str(metin or "")
+    if not s.strip():
+        return False
+    if unvanli_kisi_adlari(s):
+        return True
+    return any(_olumlu_geciyor_mu(k, s) for k in _INSAN_IFADE_ANAHTARLARI)

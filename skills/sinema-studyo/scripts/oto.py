@@ -571,7 +571,11 @@ def durum_hesapla(film):
     # kisayol yalniz cekilmis (eski) filmler icin: denetimsiz "tamam" kayitsiz ogeleri gizliyordu (kok neden 4)
     baglanti_tamam = bool(oto.get("baglanti_tamam")) or (sen_onayli and plan_var and cekim_tamam)
     kimlikler = _sureklilik_kimlikleri(film)
-    sureklilik_tamam = len(kimlikler) > 0
+    sureklilik_tamam = (
+        len(kimlikler) > 0
+        and oto.get("sureklilik_tamam") is not False
+        and _bos_kadro_engeli(film) is None
+    )
     refsiz = [k for k in kimlikler if not k["ref"]]
     # Kimlik referansi yalniz AI video (H3) icin gerekir: hic AI plani olmayan (yalniz kod ile uretilen) filmde
     # referans onizlemesi uretilmez ve adim tamam sayilir (keyframe adimi da ayni kuralla gecer).
@@ -1008,6 +1012,13 @@ def _baglanti_yurut(film, runner_fn, calistirilan, uyarilar):
             if rc != 0:
                 return (err2 or out2 or f"sureklilik cikis {rc}").strip()[-400:]
             j2 = _json_satiri(out2)
+            for u in (j2.get("uyarilar") or []):
+                _uyari_ekle(uyarilar, str(u))
+            bos_kadro_hata = _bos_kadro_engeli(film)
+            if bos_kadro_hata:
+                _uyari_ekle(uyarilar, bos_kadro_hata)
+                _oto_bayrak(film, sureklilik_tamam=False, baglanti_tamam=False)
+                return bos_kadro_hata
             ipucu2 = (j2.get("oneri") or {}).get("plan_baglari") if isinstance(j2.get("oneri"), dict) else None
             _pilot_onerileri_terfi_ve_bagla(film, uyarilar, plan_baglari_ipucu=ipucu2)
         else:
@@ -1163,6 +1174,12 @@ def _uyari_ekle(uyarilar, mesaj):
     """Tekrar etmeyen uyari ekler."""
     if uyarilar is not None and mesaj and mesaj not in uyarilar:
         uyarilar.append(mesaj)
+
+
+def _bos_kadro_engeli(film):
+    """SK-10: Anlatim/planlarda kisi geciyor, brief insani yasaklamiyor ve continuity.json['characters'] bossa
+    acik Turkce durdurma mesaji dondurur; aksi halde None."""
+    return _sureklilik.bos_kadro_uyarisi_film(film)
 
 
 def _planlari_bagla_pilot(film, uyarilar, plan_baglari_ipucu=None, yalniz_bagsizsa=False):
@@ -1970,6 +1987,11 @@ def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyari
             _uyari_ekle(uyarilar, str(u))
         sonraki_kar = set(((_json_oku_sessiz(Path(film) / "continuity.json", {}) or {}).get("characters") or {}).keys())
         _sureklilik.donem_doldur(film, yaz=True)
+        bos_kadro_hata = _bos_kadro_engeli(film)
+        if bos_kadro_hata:
+            _uyari_ekle(uyarilar, bos_kadro_hata)
+            _oto_bayrak(film, sureklilik_tamam=False)
+            return bos_kadro_hata
         yeni_kar = sorted(sonraki_kar - onceki_kar)
         if yeni_kar:
             _karakter_alan_on_doldur(film, yeni_kar, uyarilar)
@@ -2012,6 +2034,11 @@ def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyari
                 _uyari_ekle(uyarilar, str(u))
             sonraki_kar_cmd = set(((_json_oku_sessiz(Path(film) / "continuity.json", {}) or {}).get("characters") or {}).keys())
             _sureklilik.donem_doldur(film, yaz=True)
+            bos_kadro_hata = _bos_kadro_engeli(film)
+            if bos_kadro_hata:
+                _uyari_ekle(uyarilar, bos_kadro_hata)
+                _oto_bayrak(film, sureklilik_tamam=False)
+                return bos_kadro_hata
             yeni_kar_cmd = sorted(sonraki_kar_cmd - onceki_kar_cmd)
             if yeni_kar_cmd:
                 _karakter_alan_on_doldur(film, yeni_kar_cmd, uyarilar)
