@@ -53,6 +53,8 @@ VARSAYILAN = {
     "karakter_sayfasi_pilot": True,   # pilot karakter referansi 10 panelli karakter sayfasi (gorsel sayfa); false: tek goruntulu aday
     "h3_mlx_rss_gb_max": 4,   # H3 cekimi oncesi MLX-Serve'in tutabilecegi en fazla bellek (GB), _kapi.mlx_bellek_sorunu
     "h3_bos_ram_gb_min": 24,  # H3 cekimi oncesi en az bos RAM (GB), _kapi.bos_ram_sorunu; GUI H3_MIN_FREE_GB ile ayni
+    "bulut_kip": "kapali",    # "zorunlu": yerel model yollari acik hatayla durur (_bulut_kip); "kapali": yerel ana hat
+    "bulut_dusunme": "low",   # Google (Gemini) metin rolleri reasoning_effort: minimal|low|medium|high
 }
 
 

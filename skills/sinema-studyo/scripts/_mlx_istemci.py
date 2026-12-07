@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import _bulut_kip
 import _ortak
 
 _ORIJINAL_URLOPEN = urllib.request.urlopen
@@ -323,6 +324,7 @@ def istek_yap(
     bosalt_urlopen_fn=None,
 ):
     """Dayanikli MLX-Serve POST istegi: kilit + 503 siniflandirma + bosaltma + kademeli yeniden deneme."""
+    _bulut_kip.yerel_yol_engelle("MLX-Serve")
     url_taban = (taban or _ortak.mlx_url()).rstrip("/")
     cap = _toplam_bekleme_sn(toplam_bekleme_sn)
     adimlar = tuple(BEKLEME_ADIMLARI if bekleme_adimlari is None else bekleme_adimlari)

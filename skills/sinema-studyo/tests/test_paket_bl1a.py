@@ -1,0 +1,253 @@
+"""PAKET BL-1a TDD testleri: metin rolleri icin Google (Gemini OpenAI uyumlu uc) secenegi + `bulut_kip` yalniz-bulut kilidi.
+
+Sahte HTTP, gecici HOME/SINEMA_CONFIG; canli anahtar ve ag yok.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import _bulut_kullanim  # noqa: E402
+import _modeller  # noqa: E402
+import _prompt_saglayici  # noqa: E402
+import _prompt_zengin  # noqa: E402
+import _yorumcu  # noqa: E402
+
+PRO = "google:gemini-3.1-pro-preview"
+FLASH = "google:gemini-3-flash-preview"
+SAHTE_ANAHTAR = "AIzaSAHTE-test-anahtari-0000"
+
+
+@pytest.fixture()
+def ortam(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    ev = tmp_path / "home"
+    (ev / ".filmfactory").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(ev))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: ev))
+    cfg = tmp_path / "config.json"
+    monkeypatch.setenv("SINEMA_CONFIG", str(cfg))
+    for ad in ("FF_PROMPT_BASE_URL", "FF_PROMPT_API_KEY", "FF_PROMPT_MODEL", "GEMINI_API_KEY"):
+        monkeypatch.delenv(ad, raising=False)
+    import bulut_motor
+
+    monkeypatch.setattr(bulut_motor, "CLOUD_APIS_PATH", ev / ".filmfactory" / "cloud_apis.json")
+    monkeypatch.setattr(bulut_motor, "_BASLANGIC_CLOUD_APIS_PATH", ev / ".filmfactory" / "cloud_apis.json")
+
+    def anahtar_yaz(deger: str = SAHTE_ANAHTAR) -> None:
+        (ev / ".filmfactory" / "cloud_apis.json").write_text(json.dumps({"google_ai": deger}), encoding="utf-8")
+
+    def ayar_yaz(**kw) -> None:
+        cfg.write_text(json.dumps(kw), encoding="utf-8")
+
+    class O:
+        pass
+
+    o = O()
+    o.ev, o.cfg, o.anahtar_yaz, o.ayar_yaz = ev, cfg, anahtar_yaz, ayar_yaz
+    return o
+
+
+def _sahte_gonder(monkeypatch: pytest.MonkeyPatch, icerik: str = "tamam"):
+    cagrilar: list[dict] = []
+
+    def gonder(ayar_, veri: bytes) -> bytes:
+        cagrilar.append({"ayar": ayar_, "govde": json.loads(veri)})
+        return json.dumps({
+            "choices": [{"message": {"role": "assistant", "content": icerik}}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 50},
+        }).encode("utf-8")
+
+    monkeypatch.setattr(_prompt_saglayici, "_gonder", gonder)
+    return cagrilar
+
+
+# ------------------------------------------------------------------ seçenekler
+
+
+def test_google_secenekleri_dort_metin_rolunde_gorunur_anahtar_yoksa_devre_disi(ortam):
+    kartlar = {c["role"]: c for c in _modeller.scan()["roles"]}
+    for rol in ("metin", "hikaye", "prompt", "kod"):
+        google = [o for o in kartlar[rol]["options"] if o["id"].startswith("google:")]
+        assert {o["id"] for o in google} == {PRO, FLASH}, rol
+        assert all(o["installed"] is False for o in google), rol
+        assert all("Kurulum" in o["note"] for o in google), rol
+
+    ortam.anahtar_yaz()
+    kartlar = {c["role"]: c for c in _modeller.scan()["roles"]}
+    google = [o for o in kartlar["hikaye"]["options"] if o["id"].startswith("google:")]
+    assert all(o["installed"] is True for o in google)
+    flash = next(o for o in google if o["id"] == FLASH)
+    assert "Türkçe" in flash["note"]  # Flash TR harflerini bozuyor uyarisi
+    pro = next(o for o in google if o["id"] == PRO)
+    assert "önerilen" in pro["note"].lower()
+    assert SAHTE_ANAHTAR not in json.dumps(kartlar)  # anahtar tarama ciktisina sizmaz
+
+
+def test_kaydet_anahtarsiz_google_secimini_reddeder_anahtarliyi_yazar(ortam):
+    with pytest.raises(_modeller.ModelHatasi):
+        _modeller.kaydet({"hikaye": PRO})
+    ortam.anahtar_yaz()
+    _modeller.kaydet({"hikaye": PRO, "kod": PRO})
+    cfg = json.loads(ortam.cfg.read_text(encoding="utf-8"))
+    assert cfg["hikaye_modeli"] == PRO and cfg["kod_modeli"] == PRO
+
+
+# ------------------------------------------------------------------ dispatcher
+
+
+def test_yorumcu_post_google_modeli_gemini_ucuna_yonlendirir_defter_film_baglamiyla(ortam, monkeypatch):
+    ortam.anahtar_yaz()
+    cagrilar = _sahte_gonder(monkeypatch, "merhaba")
+    with _bulut_kullanim.film_baglami("film-alfa"):
+        yanit = _yorumcu._post("/v1/chat/completions", {"model": PRO, "messages": [{"role": "user", "content": "x"}]})
+    assert yanit["choices"][0]["message"]["content"] == "merhaba"
+    (c,) = cagrilar
+    assert c["ayar"].base_url == "https://generativelanguage.googleapis.com/v1beta/openai"
+    assert c["ayar"].model == "gemini-3.1-pro-preview"
+    assert c["ayar"].anahtar == SAHTE_ANAHTAR
+    assert c["govde"]["model"] == "gemini-3.1-pro-preview"  # google: oneki uca gitmez
+    assert c["govde"].get("reasoning_effort") in ("low", "minimal", "none")  # dusunme butcesi sinirli
+    kayit = _bulut_kullanim.kayitlari_oku()
+    assert kayit and kayit[-1]["saglayici"] == "google_ai" and kayit[-1]["film"] == "film-alfa"
+
+
+def test_reasoning_effort_ayardan_okunur_ve_kullanici_govdesi_ezilmez(ortam, monkeypatch):
+    ortam.anahtar_yaz()
+    ortam.ayar_yaz(bulut_dusunme="medium")
+    cagrilar = _sahte_gonder(monkeypatch)
+    _yorumcu._post("/v1/chat/completions", {"model": PRO, "messages": []})
+    assert cagrilar[-1]["govde"]["reasoning_effort"] == "medium"
+    _yorumcu._post("/v1/chat/completions", {"model": PRO, "messages": [], "reasoning_effort": "high"})
+    assert cagrilar[-1]["govde"]["reasoning_effort"] == "high"
+
+
+def test_google_anahtari_yoksa_acik_hata_sessiz_yerel_dusus_yok(ortam, monkeypatch):
+    cagrilar = _sahte_gonder(monkeypatch)
+    with pytest.raises(Exception) as ei:
+        _yorumcu._post("/v1/chat/completions", {"model": PRO, "messages": []})
+    assert "Kurulum" in str(ei.value) and "Bulut API" in str(ei.value)
+    assert not cagrilar
+
+
+def test_hikaye_sohbet_google_secimi_google_ucuna_gider(ortam, monkeypatch):
+    ortam.anahtar_yaz()
+    ortam.ayar_yaz(hikaye_modeli=PRO)
+    cagrilar = _sahte_gonder(monkeypatch, "{}")
+    assert _yorumcu.hikaye_modeli() == PRO
+    _yorumcu.hikaye_sohbet({"model": _yorumcu.hikaye_modeli(), "messages": []}, film="film-beta")
+    assert cagrilar[-1]["ayar"].model == "gemini-3.1-pro-preview"
+    assert _bulut_kullanim.kayitlari_oku()[-1]["film"] == "film-beta"
+
+
+def test_prompt_zengin_google_modeli_secilince_llm_cagir_google_ucuna_gider(ortam, monkeypatch):
+    ortam.anahtar_yaz()
+    ortam.ayar_yaz(prompt_modeli=PRO)
+    cagrilar = _sahte_gonder(monkeypatch)
+    assert _prompt_zengin.model_durumu() == (PRO, True)
+    assert _prompt_zengin.saglayici_adi() == "google"
+    _prompt_zengin.llm_cagir({"model": PRO, "messages": []})
+    assert cagrilar[-1]["ayar"].model == "gemini-3.1-pro-preview"
+
+
+def test_kod_serbest_modeli_google_ise_ayni_dispatcher_kullanilir(ortam, monkeypatch):
+    import _kod_serbest
+
+    ortam.anahtar_yaz()
+    ortam.ayar_yaz(kod_modeli=FLASH)
+    cagrilar = _sahte_gonder(monkeypatch)
+    assert _kod_serbest._kod_modeli(None) == FLASH
+    _yorumcu._post("/v1/chat/completions", {"model": _kod_serbest._kod_modeli(None), "messages": []})
+    assert cagrilar[-1]["ayar"].model == "gemini-3-flash-preview"
+
+
+# ------------------------------------------------------------------ bulut_kip kilidi
+
+
+def test_bulut_kip_varsayilan_kapali_ve_gecersiz_deger_kapali(ortam):
+    import _bulut_kip
+
+    assert _bulut_kip.kip() == "kapali"
+    ortam.ayar_yaz(bulut_kip="zorunlu ")
+    assert _bulut_kip.kip() == "zorunlu"
+    ortam.ayar_yaz(bulut_kip="belki")
+    assert _bulut_kip.kip() == "kapali"
+
+
+def test_zorunlu_kipte_yerel_mlx_istemcisi_acik_hatayla_durur(ortam, monkeypatch):
+    import _bulut_kip
+    import _mlx_istemci
+
+    ortam.ayar_yaz(bulut_kip="zorunlu")
+    cagrildi = []
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: cagrildi.append(1))
+    with pytest.raises(_bulut_kip.YerelYolEngellendi) as ei:
+        _mlx_istemci.post_json("/v1/chat/completions", {"model": "mlx-community/x", "messages": []}, urlopen_fn=lambda *a, **k: cagrildi.append(1))
+    assert "bulut_kip" in str(ei.value) and "zorunlu" in str(ei.value)
+    assert not cagrildi
+
+
+def test_zorunlu_kipte_metin_post_yerel_modelde_durur_google_modelinde_gecer(ortam, monkeypatch):
+    import _bulut_kip
+
+    ortam.anahtar_yaz()
+    ortam.ayar_yaz(bulut_kip="zorunlu")
+    cagrilar = _sahte_gonder(monkeypatch)
+    with pytest.raises(_bulut_kip.YerelYolEngellendi):
+        _yorumcu._post("/v1/chat/completions", {"model": "mlx-community/gemma-4-e4b-it-4bit", "messages": []})
+    _yorumcu._post("/v1/chat/completions", {"model": PRO, "messages": []})
+    assert len(cagrilar) == 1
+
+
+def test_zorunlu_kipte_openai_uyumlu_byok_ve_yerel_byok_ayrimi(ortam, monkeypatch):
+    """BYOK uzak uc buluttur (gecer); yerel (loopback) uc yerel sayilir (durur)."""
+    import _bulut_kip
+
+    ortam.ayar_yaz(bulut_kip="zorunlu")
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "http://127.0.0.1:9999/v1")
+    monkeypatch.setenv("FF_PROMPT_API_KEY", "k" * 12)
+    monkeypatch.setenv("FF_PROMPT_MODEL", "yerel-m")
+    with pytest.raises(_bulut_kip.YerelYolEngellendi):
+        _prompt_zengin.llm_cagir({"model": "yerel-m", "messages": []})
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "https://uzak.example.com/v1")
+    cagrilar = _sahte_gonder(monkeypatch)
+    _prompt_zengin.llm_cagir({"model": "yerel-m", "messages": []})
+    assert len(cagrilar) == 1
+
+
+@pytest.mark.parametrize(
+    "modul,islev",
+    [
+        ("_mlx_istemci", "istek_yap"),
+        ("gorsel", "calistir_motor"),
+        ("ses", "tts_chatterbox"),
+        ("ses", "tts_kokoro"),
+        ("ses", "tts_voxcpm2"),
+        ("ses", "k_dudak"),
+        ("dublaj", "whisper"),
+        ("motor", "main"),
+    ],
+)
+def test_zorunlu_kipte_bilinen_yerel_calistirici_giris_noktalari_korumalidir(ortam, modul, islev):
+    """Yerel model calistiran her bilinen giris noktasi `_bulut_kip.yerel_yol_engelle` cagirir (kayit testi)."""
+    import importlib
+    import inspect
+
+    mod = importlib.import_module(modul)
+    kaynak = inspect.getsource(getattr(mod, islev))
+    assert "yerel_yol_engelle" in kaynak, f"{modul}.{islev} kilit korumasi icermiyor"
+
+
+def test_kilit_kapaliyken_hicbir_yol_degismez(ortam, monkeypatch):
+    """Yerel varsayilan ana hat: bulut_kip kapali iken yerel model yolu eskisi gibi calisir."""
+    import _bulut_kip
+
+    _bulut_kip.yerel_yol_engelle("deneme")  # kapali: hata yok
+    ortam.ayar_yaz(bulut_kip="kapali")
+    _bulut_kip.yerel_yol_engelle("deneme")

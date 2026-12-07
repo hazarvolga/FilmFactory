@@ -405,7 +405,7 @@ def test_pt2_tum_uclar_tek_ortak_canli_yoklama_ve_no_store_kullanir(monkeypatch)
     mod_off = r_mod_off.json()
     assert mod_off["server_online"] is False
     metin_role = next(c for c in mod_off["roles"] if c["role"] == "metin")
-    assert metin_role["options"] == []
+    assert [o for o in metin_role["options"] if not o.get("bulut")] == []  # BL-1a: Google secenekleri ayri
 
 
 def test_pt2_telemetry_hub_eski_abonelik_sonrasi_bayat_payload_gondermez(monkeypatch):

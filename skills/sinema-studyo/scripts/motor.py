@@ -31,6 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _kapi  # noqa: E402
+import _bulut_kip  # noqa: E402
 import _ortak  # noqa: E402
 from _ortak import hata  # noqa: E402
 
@@ -205,6 +206,7 @@ def main():
             Path(d["prompt_file"]).write_text(prompt, encoding="utf-8")
             t0 = time.time()
             if p.get("type") == "cli":
+                _bulut_kip.yerel_yol_engelle(f"yerel video motoru ({a.motor})")
                 env = dict(os.environ, **{k_: v.format(**d) for k_, v in kom.get("env", {}).items()})
                 r = subprocess.run(argv, cwd=kom.get("cwd", "{engine_root}").format(**d), env=env)
                 kod = r.returncode

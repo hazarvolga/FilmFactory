@@ -1,0 +1,45 @@
+"""PAKET BL-1a arka uc: bulut kipi ayari ve Google secenekleri API uzerinden."""
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from gui.backend import models_scan
+from gui.backend.app import app
+from gui.backend.tests.film_root import ROOT
+
+client = TestClient(app)
+CONFIG = ROOT / "yok.json"
+
+
+@pytest.fixture(autouse=True)
+def sahte(monkeypatch):
+    monkeypatch.setattr(models_scan._modeller, "fetch_server_models", lambda: ([], {}))
+    monkeypatch.setattr(models_scan._modeller, "hf_cache_names", list)
+    monkeypatch.setattr(models_scan._modeller._google_bulut, "_anahtar", lambda: "")
+    CONFIG.unlink(missing_ok=True)
+    yield
+    CONFIG.unlink(missing_ok=True)
+
+
+def test_tarama_bulut_kip_varsayilan_kapali_ve_anahtar_yok_bilgisi():
+    d = client.get("/api/models").json()
+    assert d["bulut"] == {"kip": "kapali", "dusunme": "low", "google_anahtar_var": False}
+    google = [o for c in d["roles"] if c["role"] == "hikaye" for o in c["options"] if o["id"].startswith("google:")]
+    assert len(google) == 2 and all(o["installed"] is False for o in google)
+
+
+def test_bulut_kip_yazilir_ve_gecersiz_deger_422():
+    d = client.put("/api/settings/cloud-mode", json={"kip": "zorunlu", "dusunme": "medium"}).json()
+    assert d["bulut"]["kip"] == "zorunlu" and d["bulut"]["dusunme"] == "medium"
+    assert json.loads(CONFIG.read_text(encoding="utf-8"))["bulut_kip"] == "zorunlu"
+    assert client.put("/api/settings/cloud-mode", json={"kip": "belki"}).status_code == 422
+    assert client.put("/api/settings/cloud-mode", json={"dusunme": "asiri"}).status_code == 422
+    # yalniz verilen alan yazilir
+    d2 = client.put("/api/settings/cloud-mode", json={"kip": "kapali"}).json()
+    assert d2["bulut"] == {"kip": "kapali", "dusunme": "medium", "google_anahtar_var": False}
+
+
+def test_anahtarsiz_google_secimi_kaydedilmez_422():
+    r = client.put("/api/settings/models", json={"secimler": {"hikaye": "google:gemini-3.1-pro-preview"}})
+    assert r.status_code == 422 and "Google anahtarı" in r.json()["detail"]

@@ -32,6 +32,7 @@ _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
+import _bulut_kip  # noqa: E402
 import _bulut_kullanim  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -288,6 +289,8 @@ def sohbet(
     saglayici: str | None = None,
 ) -> dict[str, Any]:
     """OpenAI uyumlu /chat/completions cagrisi; govdedeki model uc modeliyle degistirilir."""
+    if _yerel_uc_mu(ayar_.base_url):
+        _bulut_kip.yerel_yol_engelle(f"yerel OpenAI uyumlu uç ({ayar_.host})")
     veri = json.dumps({**govde, "model": ayar_.model}).encode("utf-8")
     try:
         ham = _gonder(ayar_, veri)

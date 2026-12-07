@@ -35,7 +35,7 @@ def test_kod_rolu_secenekleri_sohbet_modelleri(monkeypatch, tmp_path):
     monkeypatch.setattr(_modeller, "fetch_server_models", lambda: (sunucu, {}))
     monkeypatch.setattr(_modeller, "hf_cache_names", lambda: [])
     kart = next(c for c in _modeller.scan()["roles"] if c["role"] == "kod")
-    assert [o["id"] for o in kart["options"]] == [KOD_MODELI]
+    assert [o["id"] for o in kart["options"] if not o.get("bulut")] == [KOD_MODELI]  # BL-1a: Google ayri
     assert kart["current"] == KOD_MODELI
     _modeller.kaydet({"kod": KOD_MODELI})
     assert json.loads((tmp_path / "c.json").read_text())["kod_modeli"] == KOD_MODELI

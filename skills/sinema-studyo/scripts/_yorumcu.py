@@ -14,6 +14,7 @@ import urllib.error
 import urllib.request
 
 import _bulut_kullanim
+import _google_bulut
 import _mlx_istemci
 import _niyet
 import _ortak
@@ -145,6 +146,8 @@ def hikaye_modeli(model=None):
 
 def hikaye_sohbet(govde, timeout=None, film=""):
     """Hikaye zinciri sohbet cagrisi: hikaye_modeli BYOK ise _prompt_saglayici, degilse yerel MLX-Serve."""
+    if isinstance(govde, dict) and _google_bulut.secim_mi(govde.get("model")):
+        return _google_bulut.sohbet(govde, govde["model"], is_turu="hikaye", film=_bulut_kullanim.aktif_film(film))
     uc = hikaye_uc()
     if uc is not None:
         return _prompt_saglayici.sohbet(govde, uc, is_turu="hikaye", film=_bulut_kullanim.aktif_film(film))
@@ -172,6 +175,8 @@ def _gecici_ag_hatasi_mi(exc):
 def _post(yol, govde, timeout=None):
     zaman_asimi = ZAMAN_ASIMI_SN if timeout is None else timeout
     hedef = govde.get("model") if isinstance(govde, dict) else None
+    if _google_bulut.secim_mi(hedef) and yol == "/v1/chat/completions":
+        return _google_bulut.sohbet(govde, hedef)  # google: modeli yerel MLX-Serve'e hic gitmez
     gercek_ag = urllib.request.urlopen is _mlx_istemci._ORIJINAL_URLOPEN
     adimlar = _mlx_istemci.BEKLEME_ADIMLARI[: max(0, UC_DENEME - 1)]
     veri, _ = _mlx_istemci.post_json(

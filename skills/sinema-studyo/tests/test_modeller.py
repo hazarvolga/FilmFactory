@@ -32,7 +32,7 @@ def _kart(d, rol):
 
 def test_tarama_rollere_esler(cfg):
     d = _modeller.scan()
-    assert [o["id"] for o in _kart(d, "metin")["options"]] == ["m/gemma"] and [o["id"] for o in _kart(d, "muzik")["options"]] == ["d/ace"]
+    assert [o["id"] for o in _kart(d, "metin")["options"] if not o.get("bulut")] == ["m/gemma"] and [o["id"] for o in _kart(d, "muzik")["options"]] == ["d/ace"]
     assert d["server_online"] is True and d["free_gb"] == 20.0 and _kart(d, "video")["current"] == "h3"
 
 

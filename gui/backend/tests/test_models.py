@@ -34,7 +34,8 @@ def _card(data, role):
 
 def test_scan_maps_models_to_roles_and_marks_fit():
     d = client.get("/api/models").json()
-    assert [o["id"] for o in _card(d, "metin")["options"]] == ["m/gemma-4b", "m/qwen-30b"]
+    # BL-1a: metin rollerine Google ("bulut": True) secenekleri eklendi; yerel liste degismez
+    assert [o["id"] for o in _card(d, "metin")["options"] if not o.get("bulut")] == ["m/gemma-4b", "m/qwen-30b"]
     assert [o["id"] for o in _card(d, "gorsel")["options"]] == ["r/flux-klein"]
     assert [o["id"] for o in _card(d, "muzik")["options"]] == ["d/ace-step"]
     assert [o["id"] for o in _card(d, "sfx")["options"]] == ["d/stable-audio"]
@@ -63,7 +64,7 @@ def test_save_refuses_unknown_roles_and_models_that_are_not_installed():
 def test_hikaye_role_local_and_byok_via_api(monkeypatch):
     d = client.get("/api/models").json()
     hikaye = _card(d, "hikaye")
-    assert [o["id"] for o in hikaye["options"]] == ["m/gemma-4b", "m/qwen-30b"]
+    assert [o["id"] for o in hikaye["options"] if not o.get("bulut")] == ["m/gemma-4b", "m/qwen-30b"]
     d2 = client.put("/api/settings/models", json={"secimler": {"hikaye": "m/qwen-30b"}}).json()
     assert _card(d2, "hikaye")["current"] == "m/qwen-30b"
     assert json.loads(CONFIG.read_text(encoding="utf-8"))["hikaye_modeli"] == "m/qwen-30b"

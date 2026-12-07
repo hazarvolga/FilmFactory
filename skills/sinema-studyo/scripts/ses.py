@@ -39,6 +39,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _diyalog_kilidi  # noqa: E402
+import _bulut_kip  # noqa: E402
 import _ortak  # noqa: E402
 import _voxcpm2  # noqa: E402
 from _ortak import hata  # noqa: E402
@@ -78,6 +79,7 @@ def tts_chatterbox(metin, dil, ref, out, dry):
         if dry:
             print("DRY-RUN $ " + " ".join(argv))
             return
+        _bulut_kip.yerel_yol_engelle("yerel TTS (chatterbox)")
         r = subprocess.run(argv, capture_output=True, text=True)
         wavs = sorted(Path(klasor).rglob("*.wav"), key=lambda p: p.stat().st_mtime)
         if r.returncode or not wavs:
@@ -90,6 +92,8 @@ def tts_chatterbox(metin, dil, ref, out, dry):
 def tts_kokoro(metin, ses, out, dry):
     argv = [sys.executable, str(_ortak.SCRIPTS / "mlx_medya.py"), "ses", "--metin", metin, "--voice", ses or "am_michael",
             "--out", str(out)] + (["--dry-run"] if dry else [])
+    if not dry:
+        _bulut_kip.yerel_yol_engelle("yerel TTS (kokoro)")
     subprocess.run(argv, check=not dry)
 
 
@@ -121,6 +125,7 @@ def tts_voxcpm2(metin, dil, ses, out, dry):
         if dry:
             print("DRY-RUN $ " + " ".join(argv))
             return None
+        _bulut_kip.yerel_yol_engelle("yerel TTS (voxcpm2)")
         r = subprocess.run(argv, capture_output=True, text=True, cwd=str(k))
         if r.returncode:
             hata(f"VoxCPM2 basarisiz (rc={r.returncode}; kod icin vendor/voxcpm2/docs/SIK_HATALAR.md):\n"
@@ -352,6 +357,7 @@ def k_dudak(a):
     print("$ " + " ".join(argv))
     if a.dry_run:
         return
+    _bulut_kip.yerel_yol_engelle("yerel MuseTalk (dudak senkronu)")
     r = subprocess.run(argv, cwd=cfg.get("musetalk_root") or None)
     if r.returncode:
         hata("MuseTalk basarisiz: config.json musetalk_root ve musetalk_argv'yi kurulumuna gore ayarla.")

@@ -30,6 +30,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _altyazi  # noqa: E402
 import _diyalog_kilidi  # noqa: E402
+import _bulut_kip  # noqa: E402
 import _ortak  # noqa: E402
 from _ortak import hata, json_oku, json_yaz  # noqa: E402
 
@@ -69,6 +70,7 @@ def k_hazirla(a):
 
 
 def whisper(ses, dil, kelime=False):
+    _bulut_kip.yerel_yol_engelle("yerel whisper (transkripsiyon)")
     cfg = _ortak.ayarlar()
     klasor = tempfile.mkdtemp(prefix="whisper_")
     d = {"ses": str(Path(ses).resolve()), "model": cfg.get("whisper_model", "mlx-community/whisper-large-v3-turbo"),
