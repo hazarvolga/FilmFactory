@@ -11,6 +11,8 @@ Defter yazim hatasi asil bulut/yerel isini asla bozmaz; yalniz logging.warning y
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import datetime as dt
 import json
 import logging
@@ -159,14 +161,28 @@ IZINLI_HATA_SINIFLARI: frozenset[str] = frozenset(
     }
 )
 _HTTP_KOD_RE = re.compile(r"\bHTTP\s+(\d{3})\b", re.IGNORECASE)
-_COLAB_SAYI_RE = re.compile(r"(\d+(?:[.,]\d+)?)")
+_COLAB_HESAP_SATIR_RE = re.compile(
+    r"^\s*(?:account|user|email|e-?posta|hesap|kullanici|kullanıcı)\s*:",
+    re.IGNORECASE,
+)
+_COLAB_SAYI_RE = re.compile(r"(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)")
 _COLAB_BAKIYE_RE = re.compile(
     r"\b(?:compute\s*units?(?:\s*(?:balance|remaining))?|balance|remaining|bakiye|kalan)\b",
     re.IGNORECASE,
 )
 _COLAB_TUKETIM_RE = re.compile(r"\b(?:burn\s*rate|consumption\s*rate|rate|t[uü]ketim)\b", re.IGNORECASE)
 _COLAB_OTURUM_RE = re.compile(r"\b(?:active\s*sessions?|sessions?|oturum(?:lar)?)\b", re.IGNORECASE)
-_COLAB_HIZ_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:/\s*(?:hr|h|hour|sa|saat)|units?\s*/\s*(?:hr|h|sa))?", re.IGNORECASE)
+_COLAB_HIZ_RE = re.compile(
+    r"(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)\s*(?:/\s*(?:hr|h|hour|sa|saat)|units?\s*/\s*(?:hr|h|sa))?",
+    re.IGNORECASE,
+)
+_AKTIF_FILM: contextvars.ContextVar[str] = contextvars.ContextVar("ff_aktif_film", default="")
+IZINLI_TAHMINI_NOTLARI: frozenset[str] = frozenset(
+    {
+        "ffprobe ölçülemedi; istenen süre kullanıldı",
+    }
+)
+TARIFE_PARA_BIRIMI_HATASI = "tarife kalemleri aynı para biriminde olmalı"
 _YASAKLI_ANAHTAR_ADLARI = frozenset(
     {
         "__proto__",
@@ -357,6 +373,29 @@ def _film_slug(film: Any) -> str:
     return s
 
 
+def aktif_film(film: str | Path | None = "") -> str:
+    """Film baglamini cozer: acik film argumani > ContextVar > FF_AKTIF_FILM ortam degiskeni."""
+    for aday in (film, _AKTIF_FILM.get(), os.environ.get("FF_AKTIF_FILM", "")):
+        slug = _film_slug(aday)
+        if slug:
+            return slug
+    return ""
+
+
+@contextlib.contextmanager
+def film_baglami(film: str | Path | None):
+    """BYOK metin/hikaye/prompt cagri zincirinde film slug'ini ContextVar uzerinden tasir."""
+    slug = _film_slug(film)
+    if not slug:
+        yield ""
+        return
+    token = _AKTIF_FILM.set(slug)
+    try:
+        yield slug
+    finally:
+        _AKTIF_FILM.reset(token)
+
+
 def _birim_normalle(birim: dict[str, Any] | None) -> dict[str, int | float]:
     """Yalniz gercekten saglanan birim alanlarini korur; gonderilmeyen/bilinmeyen sureyi uydurmaz."""
     b = birim if isinstance(birim, dict) else {}
@@ -447,18 +486,59 @@ def fiyatlar_oku() -> dict[str, dict[str, Any]]:
     return dict(fiyat_dosyasi_oku().get("fiyatlar") or {})
 
 
+_SKALER_FIYAT_ALANLARI = ("para_birimi", "token_girdi_1m", "token_cikti_1m", "saniye", "adet")
+
+
+def _fiyat_para_birimi_denetle(pid: str, giris: dict[str, Any]) -> None:
+    """Bir saglayici altindaki tum model tarifelerinin saglayici para birimiyle uyumlu olmasini zorunlu kilar."""
+    modeller = giris.get("modeller")
+    if not isinstance(modeller, dict) or not modeller:
+        return
+    sag_pb = str(giris.get("para_birimi") or "").strip().upper() or _varsayilan_para_birimi(pid)
+    for mod_val in modeller.values():
+        if not isinstance(mod_val, dict):
+            continue
+        mod_pb = str(mod_val.get("para_birimi") or "").strip().upper()
+        if mod_pb and mod_pb != sag_pb:
+            raise ValueError(TARIFE_PARA_BIRIMI_HATASI)
+
+
+def _fiyat_tablo_birlestir(
+    mevcut: dict[str, dict[str, Any]],
+    fiyatlar: dict[str, dict[str, Any]],
+    *,
+    birlestir: bool = False,
+) -> dict[str, dict[str, Any]]:
+    tablo = {k: dict(v) for k, v in mevcut.items()} if birlestir else {}
+    for pid, val in (fiyatlar or {}).items():
+        if not isinstance(pid, str) or not isinstance(val, dict):
+            continue
+        eski = tablo.get(pid) if isinstance(tablo.get(pid), dict) else {}
+        yeni = _fiyat_girisi_temizle(val)
+        if birlestir:
+            skaler_geldi = any(alan in val for alan in _SKALER_FIYAT_ALANLARI)
+            if not skaler_geldi:
+                for alan in _SKALER_FIYAT_ALANLARI:
+                    if alan in eski and alan not in yeni:
+                        yeni[alan] = eski[alan]
+            if "modeller" not in val and isinstance(eski.get("modeller"), dict):
+                yeni["modeller"] = dict(eski["modeller"])
+        _fiyat_para_birimi_denetle(pid, yeni)
+        tablo[pid] = yeni
+    return tablo
+
+
+def fiyat_tarife_dogrula(fiyatlar: dict[str, dict[str, Any]], *, birlestir: bool = True) -> None:
+    """Yazim oncesi mevcut fiyatlar.json ile birlesecek nihai tabloda para birimi celiskisi olup olmadigini denetler."""
+    mevcut = fiyatlar_oku() if birlestir else {}
+    _fiyat_tablo_birlestir(mevcut, fiyatlar, birlestir=birlestir)
+
+
 def fiyatlar_yaz(fiyatlar: dict[str, dict[str, Any]], *, birlestir: bool = False) -> dict[str, dict[str, Any]]:
     yol = fiyatlar_yolu()
     with _ortak.dosya_kilidi(yol):
-        tablo = dict(_fiyat_dosyasi_oku_yol(yol).get("fiyatlar") or {}) if birlestir else {}
-        for pid, val in (fiyatlar or {}).items():
-            if not isinstance(pid, str) or not isinstance(val, dict):
-                continue
-            eski = tablo.get(pid) if isinstance(tablo.get(pid), dict) else {}
-            yeni = _fiyat_girisi_temizle(val)
-            if birlestir and "modeller" not in val and isinstance(eski.get("modeller"), dict):
-                yeni["modeller"] = dict(eski["modeller"])
-            tablo[pid] = yeni
+        mevcut = dict(_fiyat_dosyasi_oku_yol(yol).get("fiyatlar") or {}) if birlestir else {}
+        tablo = _fiyat_tablo_birlestir(mevcut, fiyatlar, birlestir=birlestir)
         _atomik_json_yaz_0600_kilitsiz(yol, {"fiyatlar": tablo})
     return tablo
 
@@ -537,18 +617,19 @@ def maliyet_hesapla(
     modeller = sag_fiyat.get("modeller") if isinstance(sag_fiyat.get("modeller"), dict) else {}
     mod_fiyat = modeller.get(model) if (model and isinstance(modeller.get(model), dict)) else {}
 
+    sag_pb = str(sag_fiyat.get("para_birimi") or "").strip().upper() or _varsayilan_para_birimi(saglayici)
+    mod_pb = str(mod_fiyat.get("para_birimi") or "").strip().upper()
+    farkli_pb = bool(mod_fiyat and mod_pb and mod_pb != sag_pb)
+
     def _oran(alan: str) -> float:
-        for kaynak in (mod_fiyat, sag_fiyat):
+        kaynaklar = (mod_fiyat,) if farkli_pb else (mod_fiyat, sag_fiyat)
+        for kaynak in kaynaklar:
             v = _gecerli_oran(kaynak.get(alan))
             if v is not None:
                 return v
         return 0.0
 
-    para_birimi = (
-        str(mod_fiyat.get("para_birimi") or "").strip().upper()
-        or str(sag_fiyat.get("para_birimi") or "").strip().upper()
-        or _varsayilan_para_birimi(saglayici)
-    )
+    para_birimi = mod_pb if farkli_pb else (mod_pb or sag_pb)
 
     b = _birim_normalle(birim)
     maliyet = (
@@ -573,6 +654,7 @@ def kaydet(
     basarili: bool = True,
     hata: Any = "",
     http_kod: int | None = None,
+    tahmini_notu: str = "",
     zaman: str | None = None,
     gizliler: Iterable[str] = (),
 ) -> dict[str, Any] | None:
@@ -614,13 +696,15 @@ def kaydet(
             else dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         )
         hata_sinifi = "" if basarili else (hata_siniflandir(hata, http_kod=http_kod) or "islem_hatasi")
+        not_str = str(tahmini_notu or "").strip()
+        not_temiz = not_str if not_str in IZINLI_TAHMINI_NOTLARI else ""
 
         satir: dict[str, Any] = {
             "zaman": zaman_str,
             "saglayici": sag_id,
             "model": mod_ad,
             "is": is_ad,
-            "film": _gizli_temizle(_film_slug(film), gizliler=gizliler, sinir=120),
+            "film": _gizli_temizle(aktif_film(film), gizliler=gizliler, sinir=120),
             "birim": birim_temiz,
             "tahmini_maliyet": maliyet,
             "para_birimi": pb,
@@ -629,6 +713,8 @@ def kaydet(
             "hata": hata_sinifi,
             "hata_sinifi": hata_sinifi,
         }
+        if not_temiz:
+            satir["tahmini_notu"] = not_temiz
 
         yol = dizin / "kullanim.jsonl"
         yol.parent.mkdir(parents=True, exist_ok=True)
@@ -672,22 +758,24 @@ def kayitlari_oku() -> list[dict[str, Any]]:
             basarili = bool(veri.get("basarili", True))
             ham_hata = veri.get("hata_sinifi") or veri.get("hata") or ""
             hata_kodu = "" if basarili else (hata_siniflandir(ham_hata) or "islem_hatasi")
-            out.append(
-                {
-                    "zaman": str(veri.get("zaman") or ""),
-                    "saglayici": _gizli_temizle(str(veri.get("saglayici") or "bilinmeyen"), sinir=64),
-                    "model": _gizli_temizle(str(veri.get("model") or ""), sinir=120),
-                    "is": str(veri.get("is") or "prompt") if str(veri.get("is") or "") in IS_TURLERI else "prompt",
-                    "film": _gizli_temizle(_film_slug(veri.get("film") or ""), sinir=120),
-                    "birim": _birim_normalle(veri.get("birim")),
-                    "tahmini_maliyet": round(_sayi(veri.get("tahmini_maliyet")), 6),
-                    "para_birimi": str(veri.get("para_birimi") or "USD").strip().upper() or "USD",
-                    "kaynak": str(veri.get("kaynak") or "tahmin") if str(veri.get("kaynak") or "") in KAYNAKLAR else "tahmin",
-                    "basarili": basarili,
-                    "hata": hata_kodu,
-                    "hata_sinifi": hata_kodu,
-                }
-            )
+            ham_not = str(veri.get("tahmini_notu") or "").strip()
+            kayit_out: dict[str, Any] = {
+                "zaman": str(veri.get("zaman") or ""),
+                "saglayici": _gizli_temizle(str(veri.get("saglayici") or "bilinmeyen"), sinir=64),
+                "model": _gizli_temizle(str(veri.get("model") or ""), sinir=120),
+                "is": str(veri.get("is") or "prompt") if str(veri.get("is") or "") in IS_TURLERI else "prompt",
+                "film": _gizli_temizle(_film_slug(veri.get("film") or ""), sinir=120),
+                "birim": _birim_normalle(veri.get("birim")),
+                "tahmini_maliyet": round(_sayi(veri.get("tahmini_maliyet")), 6),
+                "para_birimi": str(veri.get("para_birimi") or "USD").strip().upper() or "USD",
+                "kaynak": str(veri.get("kaynak") or "tahmin") if str(veri.get("kaynak") or "") in KAYNAKLAR else "tahmin",
+                "basarili": basarili,
+                "hata": hata_kodu,
+                "hata_sinifi": hata_kodu,
+            }
+            if ham_not in IZINLI_TAHMINI_NOTLARI:
+                kayit_out["tahmini_notu"] = ham_not
+            out.append(kayit_out)
     return out
 
 
@@ -709,12 +797,21 @@ def _colab_bilinmiyor() -> dict[str, Any]:
     return {"durum": "bilinmiyor", "ozet": "bilinmiyor", "bakiye": None, "tuketim": None, "oturum": None}
 
 
+def _colab_sayi_normalle(ham: str) -> str:
+    """'1,500.50' -> '1500.50', '1,500' -> '1500', '142,5' -> '142.5'."""
+    if "," in ham and "." in ham:
+        return ham.replace(",", "")
+    if re.fullmatch(r"\d{1,3}(?:,\d{3})+", ham):
+        return ham.replace(",", "")
+    return ham.replace(",", ".")
+
+
 def _colab_float_oku(metin: str) -> float | None:
     m = _COLAB_SAYI_RE.search(metin)
     if not m:
         return None
     try:
-        val = float(m.group(1).replace(",", "."))
+        val = float(_colab_sayi_normalle(m.group(1)))
     except ValueError:
         return None
     return val if math.isfinite(val) and 0.0 <= val <= float(_MAX_SAYI) else None
@@ -728,12 +825,12 @@ def _colab_alanlari_ayristir(metin: str) -> dict[str, Any]:
     oturum: int | None = None
     for ham in temiz.splitlines():
         s = ham.strip()
-        if not s or s.startswith("[colab]"):
+        if not s or s.startswith("[colab]") or "@" in s or _COLAB_HESAP_SATIR_RE.match(s):
             continue
         if _COLAB_TUKETIM_RE.search(s) and tuketim is None:
             m_hiz = _COLAB_HIZ_RE.search(s)
             if m_hiz:
-                sayi_str = m_hiz.group(1).replace(",", ".")
+                sayi_str = _colab_sayi_normalle(m_hiz.group(1))
                 try:
                     v = float(sayi_str)
                 except ValueError:

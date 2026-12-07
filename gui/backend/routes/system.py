@@ -723,17 +723,27 @@ async def put_cloud_credits(request: Request) -> JSONResponse:
         return JSONResponse(status_code=422, content={"detail": hatalar}, headers=_NO_STORE_HEADERS)
 
     def _uygula() -> dict[str, Any]:
+        fiyat_payload = (
+            {pid: item.model_dump(exclude_none=True) for pid, item in body.fiyatlar.items()}
+            if body.fiyatlar is not None
+            else None
+        )
+        if fiyat_payload is not None:
+            bk.fiyat_tarife_dogrula(fiyat_payload, birlestir=True)
         if body.krediler is not None:
             bk.krediler_yaz({pid: item.model_dump() for pid, item in body.krediler.items()}, birlestir=True)
-        if body.fiyatlar is not None:
-            fiyat_payload = {
-                pid: item.model_dump(exclude_none=True)
-                for pid, item in body.fiyatlar.items()
-            }
+        if fiyat_payload is not None:
             bk.fiyatlar_yaz(fiyat_payload, birlestir=True)
         return bk.ozet_hesapla()
 
-    ozet = await asyncio.to_thread(_uygula)
+    try:
+        ozet = await asyncio.to_thread(_uygula)
+    except ValueError as exc:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": bk._gizli_temizle(str(exc))},
+            headers=_NO_STORE_HEADERS,
+        )
     return JSONResponse(content=ozet, headers=_NO_STORE_HEADERS)
 
 

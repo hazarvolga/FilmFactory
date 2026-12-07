@@ -46,6 +46,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _brief_temel  # noqa: E402
+import _bulut_kullanim  # noqa: E402
 import _dramaturji_yuvasi  # noqa: E402
 import _girdi_turu  # noqa: E402
 import _ortak  # noqa: E402
@@ -376,7 +377,8 @@ def k_sinopsis(a, gonder=None):
     if d != "yok" and not a.yeniden:
         _ortak.hata(f"sinopsis zaten var (durum: {d}); ezmek icin --yeniden (eskisi sinopsis.md.bak olur)", 2)
     tur = (anlatim_tur_kaydi(film) or {}).get("tur", "fikir")
-    metin, model = uret(_oku(anlatim_p), gonder, bilinenler(film), tur)
+    with _bulut_kullanim.film_baglami(film):
+        metin, model = uret(_oku(anlatim_p), gonder, bilinenler(film), tur)
     _sinopsis_yaz(film, metin)
     _yaz_durum(film, metin, "taslak", model, turetilmis=tur in TUREV_TURLER)
     if gonder is None:
@@ -438,8 +440,14 @@ def k_sahneler(a, gonder=None):
     sin, ust = _onayli_sinopsis(film)
     if durum_hesapla(film)["senaryo"]["durum"] != "yok" and not a.yeniden:
         _ortak.hata("senaryo zaten var; ezmek icin --yeniden (eskisi senaryo.json.bak olur)", 2)
-    liste, model = _senaryo.sahne_listesi_uret(sin, _oku(yollar(film)[0]), bilinenler(film), gonder,
-                                               olcek={"sure_sn": _senaryo.brief_hedef_sure(film), "plan_sayisi": _brief_temel.brief_plan_sayisi(film)})
+    with _bulut_kullanim.film_baglami(film):
+        liste, model = _senaryo.sahne_listesi_uret(
+            sin,
+            _oku(yollar(film)[0]),
+            bilinenler(film),
+            gonder,
+            olcek={"sure_sn": _senaryo.brief_hedef_sure(film), "plan_sayisi": _brief_temel.brief_plan_sayisi(film)},
+        )
     sahneler = [{"id": f"s{i:02d}", "no": i, "baslik": x["baslik"].strip(), "ozet": str(x.get("ozet", "")).strip(), "detay": False,
                  "planlar": [], "yeni_oneriler": []} for i, x in enumerate(liste, 1)]
     _senaryo_yaz(film, {"sahneler": sahneler, "model": model or _varsayilan_senaryo_modeli("uretim")})
@@ -476,7 +484,8 @@ def k_senaryo(a, gonder=None):
         sahne = dict(s)
         if a.not_:
             sahne["ozet"] = f"{s.get('ozet', '')} (Yonetmen notu: {a.not_.strip()})"
-        detay, model = _senaryo.sahne_detay_uret(sahne, sahneler, sin, anlatim, ids, bilinen, gonder, gecis=gecis)
+        with _bulut_kullanim.film_baglami(film):
+            detay, model = _senaryo.sahne_detay_uret(sahne, sahneler, sin, anlatim, ids, bilinen, gonder, gecis=gecis)
         i = sahneler.index(s0)
         # kayitli varlik yeni oneri olarak kalmasin, metinde gecen kayitli karakter baglansin (model atlasa da)
         sahneler[i] = _sahne_bagla.kimlikleri_coz({**_senaryo.birlestir(s, detay), "yeni_oneriler": detay["yeni_oneriler"]},
@@ -922,7 +931,8 @@ def k_sureklilik(a, gonder=None):
     shots = (_ortak.json_oku(film / "03_previz" / "shotlist.json", {}) or {}).get("shots") or []
     try:
         kayitli = _kimlik.kayitli_ozet(_ortak.json_oku(film / "continuity.json", {}) or {})
-        sonuc = _sureklilik.oner(brief, shots, gonder=gonder, anlatim=anlatim, kayitli=kayitli)
+        with _bulut_kullanim.film_baglami(film):
+            sonuc = _sureklilik.oner(brief, shots, gonder=gonder, anlatim=anlatim, kayitli=kayitli)
     except _sureklilik.OneriHatasi as exc:
         _ortak.hata(exc.mesaj, 3 if exc.kod == 503 else (2 if exc.kod in (2, 422) else 4))
     finally:
@@ -974,7 +984,8 @@ def k_sfx_oner(a, gonder=None):
     taslak = _ortak.json_oku(film / "06_ses" / "ses_taslagi.json", {}) or {}
     oneriler = _ses_oner.oneriler(taslak)
     try:
-        istemler = _ses_oner.cevir([o["not_tr"] for o in oneriler], gonder=gonder)
+        with _bulut_kullanim.film_baglami(film):
+            istemler = _ses_oner.cevir([o["not_tr"] for o in oneriler], gonder=gonder)
     except RuntimeError as exc:
         _ortak.hata(str(exc), 3)
     finally:
@@ -997,7 +1008,8 @@ def k_olay_sfx(a, gonder=None):
     if not klipler:
         _ortak.hata("05_kurgu/edit.json'da take yok; once dailies secimi ve kurgu hazirligi gerekir.", 3)
     hareket = _ortak.json_oku(film / "05_kurgu" / "hareket.json", {}) or {}
-    veri = _olay.olaylari_cikar(film, klipler, hareket, gonder=gonder)
+    with _bulut_kullanim.film_baglami(film):
+        veri = _olay.olaylari_cikar(film, klipler, hareket, gonder=gonder)
     if gonder is None:
         try:
             import mlx_medya
@@ -1173,17 +1185,19 @@ def main(argv=None):
     p = alt.add_parser("durumlar"); p.add_argument("film"); p.add_argument("--json", action="store_true")
     p = alt.add_parser("tamam"); p.add_argument("film"); p.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
-    if a.komut == "kaydet" and a.halka == "senaryo":
-        return k_kaydet_senaryo(a)
-    if a.komut == "onayla" and a.halka == "senaryo":
-        return k_onayla_senaryo(a)
-    if a.komut == "onay-geri-al" and a.halka == "senaryo":
-        return k_onay_geri_al_senaryo(a)
-    {"sekanslar": k_sekanslar, "sekans-oner": k_sekans_oner, "karakter-bagla": k_karakter_bagla, "plan-bagla": k_plan_bagla, "shard": k_shard, "durumlar": k_durumlar, "tamam": k_tamam,
-     "anlatim": k_anlatim, "sinopsis": k_sinopsis, "kaydet": k_kaydet, "onayla": k_onayla, "durum": k_durum, "sahneler": k_sahneler, "senaryo": k_senaryo,
-     "oneri-terfi": k_oneri_terfi, "oneri-yoksay": k_oneri_yoksay, "lining": k_lining, "geri-al": k_geri_al,
-     "baglanti": k_baglanti, "paketler": k_paketler, "denetle": k_denetle, "sureklilik": k_sureklilik, "kimlik-birlestir": k_kimlik_birlestir, "sfx-oner": k_sfx_oner, "olay-sfx": k_olay_sfx, "ice-aktar": k_ice_aktar, "anlatim-tur": k_anlatim_tur,
-     "plan-ice-aktar": k_plan_ice_aktar, "plan-taslagi": k_plan_taslagi, "ses-taslagi": k_ses_taslagi}[a.komut](a)
+    film_arg = getattr(a, "film", None)
+    with _bulut_kullanim.film_baglami(_ortak.film_yolu(film_arg) if film_arg else None):
+        if a.komut == "kaydet" and a.halka == "senaryo":
+            return k_kaydet_senaryo(a)
+        if a.komut == "onayla" and a.halka == "senaryo":
+            return k_onayla_senaryo(a)
+        if a.komut == "onay-geri-al" and a.halka == "senaryo":
+            return k_onay_geri_al_senaryo(a)
+        {"sekanslar": k_sekanslar, "sekans-oner": k_sekans_oner, "karakter-bagla": k_karakter_bagla, "plan-bagla": k_plan_bagla, "shard": k_shard, "durumlar": k_durumlar, "tamam": k_tamam,
+         "anlatim": k_anlatim, "sinopsis": k_sinopsis, "kaydet": k_kaydet, "onayla": k_onayla, "durum": k_durum, "sahneler": k_sahneler, "senaryo": k_senaryo,
+         "oneri-terfi": k_oneri_terfi, "oneri-yoksay": k_oneri_yoksay, "lining": k_lining, "geri-al": k_geri_al,
+         "baglanti": k_baglanti, "paketler": k_paketler, "denetle": k_denetle, "sureklilik": k_sureklilik, "kimlik-birlestir": k_kimlik_birlestir, "sfx-oner": k_sfx_oner, "olay-sfx": k_olay_sfx, "ice-aktar": k_ice_aktar, "anlatim-tur": k_anlatim_tur,
+         "plan-ice-aktar": k_plan_ice_aktar, "plan-taslagi": k_plan_taslagi, "ses-taslagi": k_ses_taslagi}[a.komut](a)
 
 
 if __name__ == "__main__":

@@ -18,7 +18,9 @@ import math
 import mimetypes
 import os
 import shutil
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -311,6 +313,47 @@ def _minimax_cek(key, prompt, sure_sn, kf_yol, poll_aralik, max_poll):
     return mp4_bytes
 
 
+_FFPROBE_NOTU = "ffprobe ölçülemedi; istenen süre kullanıldı"
+
+
+def _mp4_sure_olc(mp4_bytes, timeout=5.0):
+    """Indirilen MP4 baytlarindan ffprobe ile gercek sureyi (saniye) olcer; olculemezse None."""
+    if not mp4_bytes:
+        return None
+    hb = Path("/opt/homebrew/bin/ffprobe")
+    ffprobe_bin = str(hb) if hb.is_file() else shutil.which("ffprobe")
+    if not ffprobe_bin:
+        return None
+    tmp_yol = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as f:
+            tmp_yol = f.name
+            f.write(mp4_bytes)
+        proc = subprocess.run(
+            [ffprobe_bin, "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", tmp_yol],
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=min(max(float(timeout), 0.2), 5.0),
+            check=False,
+        )
+        if proc.returncode != 0:
+            return None
+        ham = (proc.stdout or "").strip()
+        if not ham:
+            return None
+        val = float(ham)
+        return round(val, 3) if math.isfinite(val) and 0.0 < val <= 10**6 else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    finally:
+        if tmp_yol and os.path.exists(tmp_yol):
+            try:
+                os.unlink(tmp_yol)
+            except OSError:
+                pass
+
+
 def _fal_sure_oku(res):
     """fal.ai yanitinda gercek video suresi varsa pozitif float doner, yoksa None (uydurma sure yok)."""
     if not isinstance(res, dict):
@@ -318,9 +361,12 @@ def _fal_sure_oku(res):
     for aday in ((res.get("video") or {}).get("duration") if isinstance(res.get("video"), dict) else None, res.get("duration")):
         if isinstance(aday, bool) or not isinstance(aday, (int, float)):
             continue
-        v = float(aday)
-        if math.isfinite(v) and v > 0.0:
-            return v
+        if isinstance(aday, int):
+            if 0 < aday <= 10**6:
+                return round(float(aday), 3)
+            continue
+        if math.isfinite(aday) and 0.0 < aday <= 10**6:
+            return round(float(aday), 3)
     return None
 
 
@@ -465,7 +511,24 @@ def video_cek(film, shot_id, provider, sure_sn=6, poll_aralik=5, max_poll=60):
         )
         raise
 
-    # Tamamlanan bulut isini yerel cikti/take-log yazimindan ONCE ve ondan bagimsiz kaydet
+    # Tamamlanan bulut isini yerel cikti/take-log yazimindan ONCE ve ondan bagimsiz kaydet.
+    # Yanitta sure yoksa indirilen MP4'ten ffprobe ile olc; olculemezse istenen sure + tahmini_notu kullan.
+    tahmini_notu = ""
+    if efektif_sure is None:
+        olculen = _mp4_sure_olc(mp4_bytes)
+        if olculen is not None:
+            efektif_sure = olculen
+        elif (
+            not isinstance(sure_sn, bool)
+            and isinstance(sure_sn, (int, float))
+            and (
+                (isinstance(sure_sn, int) and 0 < sure_sn <= 10**6)
+                or (isinstance(sure_sn, float) and math.isfinite(sure_sn) and 0.0 < sure_sn <= 10**6)
+            )
+        ):
+            efektif_sure = round(float(sure_sn), 3)
+            tahmini_notu = _FFPROBE_NOTU
+
     birim_basarili = {"adet": 1}
     if efektif_sure is not None:
         birim_basarili["saniye"] = efektif_sure
@@ -477,6 +540,7 @@ def video_cek(film, shot_id, provider, sure_sn=6, poll_aralik=5, max_poll=60):
         birim=birim_basarili,
         kaynak="tahmin",
         basarili=True,
+        tahmini_notu=tahmini_notu,
         gizliler=(key,),
     )
 

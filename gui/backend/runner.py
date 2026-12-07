@@ -174,13 +174,15 @@ class SinemaRunner:
         self._gecmis_siniri = GECMIS_SINIRI
 
     @staticmethod
-    def _build_env() -> dict[str, str]:
+    def _build_env(slug: str | None = None) -> dict[str, str]:
         env = os.environ.copy()
         path = env.get("PATH", "")
         if HOMEBREW_BIN not in path.split(os.pathsep):
             env["PATH"] = f"{HOMEBREW_BIN}{os.pathsep}{path}"
         env["FILMFACTORY_ROOT"] = str(FILMFACTORY_ROOT)
         env["PYTHONUNBUFFERED"] = "1"
+        if slug and str(slug).strip():
+            env["FF_AKTIF_FILM"] = str(slug).strip()
         return env
 
     @staticmethod
@@ -207,6 +209,7 @@ class SinemaRunner:
         args: list[str],
         timeout: float = 120.0,
         *,
+        slug: str | None = None,
         gpu_label: str | None = None,
         gpu_kind: Literal["mlx", "gpu"] = "mlx",
         wait_timeout_s: float = 0.0,
@@ -219,7 +222,7 @@ class SinemaRunner:
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
                 cwd=str(FILMFACTORY_ROOT),
-                env=self._build_env(),
+                env=self._build_env(slug),
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 start_new_session=True,
@@ -286,7 +289,7 @@ class SinemaRunner:
                     proc = await asyncio.create_subprocess_exec(
                         *cmd,
                         cwd=str(FILMFACTORY_ROOT),
-                        env=self._build_env(),
+                        env=self._build_env(slug),
                         stdout=asyncio.subprocess.PIPE,
                         stderr=asyncio.subprocess.STDOUT,
                         start_new_session=True,

@@ -875,7 +875,8 @@ def test_kr1_ek1_fal_sure_uydurmaz_ve_take_log_hatasinda_basarili_kayit_korunur(
     monkeypatch.setattr(bm, "_http_json", sahte_fal_json)
     monkeypatch.setattr(bm, "_http_istek", lambda *_a, **_k: (200, b"\x00\x00\x00\x18ftypmp42"))
 
-    res_fal = bm.video_cek(film, "sc01_sh01", "fal_ai", sure_sn=9, poll_aralik=0, max_poll=2)
+    # (a) fal.ai yanitinda sure yok + ffprobe olcemez + sure_sn=0 -> uydurma saniye yazilmaz, adet: 1
+    res_fal = bm.video_cek(film, "sc01_sh01", "fal_ai", sure_sn=0, poll_aralik=0, max_poll=2)
     assert res_fal["ok"] is True
 
     kayitlar_a = bk.kayitlari_oku()
@@ -930,3 +931,212 @@ def test_kr1_ek1_prompt_saglayici_asiri_ve_sonlu_olmayan_token_metni_bozmaz(
     monkeypatch.setattr(ps, "_ac", lambda _req, _to: io.BytesIO(inf_json))
     yanit2 = ps.sohbet({"messages": [{"role": "user", "content": "y"}]}, uc)
     assert yanit2["choices"][0]["message"]["content"] == "temiz-metin-2"
+
+
+# --- PAKET KR-1 EK-2 (Codex [49] P2-1, P2-2, P3-2 + verifier P3-a/b) ---
+
+
+def test_kr1_ek2_maliyet_hesapla_farkli_para_birimi_model_saglayicidan_devralmaz(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import _bulut_kullanim as bk
+
+    _izole_home(tmp_path, monkeypatch)
+
+    # El ile karistirilmis tarife: saglayici USD (token_cikti_1m=50), model TRY (token_girdi_1m=2)
+    karisik = {
+        "google_ai": {
+            "para_birimi": "USD",
+            "token_cikti_1m": 50.0,
+            "modeller": {
+                "m-try": {"para_birimi": "TRY", "token_girdi_1m": 2.0},
+            },
+        }
+    }
+    maliyet, pb = bk.maliyet_hesapla(
+        "google_ai",
+        "m-try",
+        {"token_girdi": 1_000_000, "token_cikti": 1_000_000},
+        fiyatlar=karisik,
+    )
+    assert pb == "TRY"
+    assert maliyet == pytest.approx(2.0)
+
+    # fiyatlar_yaz celiskiyi ValueError ile reddeder ve dosyaya yazmaz
+    with pytest.raises(ValueError, match="aynı para biriminde"):
+        bk.fiyatlar_yaz(karisik)
+    assert not bk.fiyatlar_yolu().exists()
+
+
+def test_kr1_ek2_fal_ffprobe_gercek_2_5_sn_mp4_ve_yedek_notu(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import shutil as _shutil
+
+    import _bulut_kullanim as bk
+    import bulut_motor as bm
+
+    ffmpeg_bin = "/opt/homebrew/bin/ffmpeg" if Path("/opt/homebrew/bin/ffmpeg").is_file() else _shutil.which("ffmpeg")
+    ffprobe_bin = "/opt/homebrew/bin/ffprobe" if Path("/opt/homebrew/bin/ffprobe").is_file() else _shutil.which("ffprobe")
+    if not ffmpeg_bin or not ffprobe_bin:
+        pytest.skip("ffmpeg/ffprobe bulunamadi")
+
+    dizin = _izole_home(tmp_path, monkeypatch)
+    film = _film_hazirla(tmp_path, "fal-ffprobe-test")
+    depo = dizin / "cloud_apis.json"
+    depo.parent.mkdir(parents=True, exist_ok=True)
+    depo.write_text(json.dumps({"fal_ai": "fal_test_key_ffprobe_12345"}), encoding="utf-8")
+    monkeypatch.setattr(bm, "CLOUD_APIS_PATH", depo)
+    monkeypatch.setattr(bm, "_bekle", lambda _s: None)
+
+    bk.fiyatlar_yaz({"fal_ai": {"para_birimi": "USD", "saniye": 2.0}})
+
+    # Gercek 2.5 sn kucuk MP4 uret
+    gercek_mp4 = tmp_path / "ornek_2_5s.mp4"
+    proc = subprocess.run(
+        [
+            ffmpeg_bin, "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=2.5:r=10",
+            "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", str(gercek_mp4),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=True,
+    )
+    assert proc.returncode == 0
+    mp4_bayt = gercek_mp4.read_bytes()
+
+    def sahte_fal_json(url, method="GET", headers=None, body=None, timeout=30):
+        if "queue.fal.run" in url and method == "POST":
+            return 200, {"status_url": "https://fal.example/st", "response_url": "https://fal.example/res"}
+        if "fal.example/st" in url:
+            return 200, {"status": "COMPLETED"}
+        if "fal.example/res" in url:
+            return 200, {"video": {"url": "https://dl.example/fal.mp4"}}  # duration YOK!
+        return 404, {}
+
+    monkeypatch.setattr(bm, "_http_json", sahte_fal_json)
+    monkeypatch.setattr(bm, "_http_istek", lambda *_a, **_k: (200, mp4_bayt))
+
+    res = bm.video_cek(film, "sc01_sh01", "fal_ai", sure_sn=9, poll_aralik=0, max_poll=2)
+    assert res["ok"] is True
+
+    kayitlar = bk.kayitlari_oku()
+    assert len(kayitlar) == 1
+    assert kayitlar[0]["basarili"] is True
+    assert kayitlar[0]["birim"]["saniye"] == pytest.approx(2.5, abs=0.2)
+    assert kayitlar[0]["tahmini_maliyet"] == pytest.approx(5.0, abs=0.4)
+    assert kayitlar[0].get("tahmini_notu", "") == ""
+
+    # Yerel take-log OSError atsa bile ffprobe sureli basarili=True kaydi once deftere yazilmis olmali
+    monkeypatch.setattr(bm, "_take_log_ekle", lambda *_a, **_k: (_ for _ in ()).throw(OSError("disk salt okunur")))
+    with pytest.raises(OSError, match="salt okunur"):
+        bm.video_cek(film, "sc01_sh01", "fal_ai", sure_sn=9, poll_aralik=0, max_poll=2)
+    kayitlar2 = bk.kayitlari_oku()
+    assert len(kayitlar2) == 2
+    assert kayitlar2[1]["basarili"] is True
+    assert kayitlar2[1]["birim"]["saniye"] == pytest.approx(2.5, abs=0.2)
+
+    # ffprobe basarisiz/yokken istenen sure + tahmini_notu yedegi
+    monkeypatch.setattr(bm, "_take_log_ekle", lambda *_a, **_k: None)
+    monkeypatch.setattr(bm, "_mp4_sure_olc", lambda _b, **_k: None)
+    bm.video_cek(film, "sc01_sh01", "fal_ai", sure_sn=7, poll_aralik=0, max_poll=2)
+    kayitlar3 = bk.kayitlari_oku()
+    assert len(kayitlar3) == 3
+    assert kayitlar3[2]["birim"]["saniye"] == pytest.approx(7.0)
+    assert kayitlar3[2]["tahmini_notu"] == "ffprobe ölçülemedi; istenen süre kullanıldı"
+    assert kayitlar3[2]["tahmini_maliyet"] == pytest.approx(14.0)
+
+
+def test_kr1_ek2_byok_metin_hikaye_ve_prompt_iki_ayri_film_kirilimi(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import _bulut_kullanim as bk
+    import _prompt_saglayici as ps
+    import _prompt_zengin as pz
+    import hikaye
+
+    _izole_home(tmp_path, monkeypatch)
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor"})
+
+    cfg_path = tmp_path / "sinema_config.json"
+    cfg_path.write_text(json.dumps({"hikaye_modeli": "openai_uyumlu"}), encoding="utf-8")
+    monkeypatch.setenv("SINEMA_CONFIG", str(cfg_path))
+    monkeypatch.setenv("FF_PROMPT_BASE_URL", "https://ornek.invalid/v1")
+    monkeypatch.setenv("FF_PROMPT_API_KEY", "sk-test-byok-film-context-12345")
+    monkeypatch.setenv("FF_PROMPT_MODEL", "bulut/hikaye-v1")
+
+    bk.fiyatlar_yaz(
+        {
+            "openai_uyumlu": {
+                "para_birimi": "USD",
+                "token_girdi_1m": 10.0,
+                "token_cikti_1m": 20.0,
+            }
+        }
+    )
+
+    film_alfa = _film_hazirla(tmp_path, "film-alfa")
+    film_beta = _film_hazirla(tmp_path, "film-beta")
+    for f_dir, metin in (
+        (film_alfa, "Kiyida yalniz bir fener gece sisinde parlar ve eski bir gemi yaklasir."),
+        (film_beta, "Dagin zirvesinde iki gezgin firtina oncesi harita acar ve vadiye bakar."),
+    ):
+        (f_dir / "00_brief").mkdir(parents=True, exist_ok=True)
+        (f_dir / "00_brief" / "anlatim.md").write_text(metin + "\n", encoding="utf-8")
+        (f_dir / "02_senaryo").mkdir(parents=True, exist_ok=True)
+
+    # 1. hikaye.k_sinopsis (film-alfa) -> 100k in / 50k out = 1.0 + 1.0 = 2.0 USD
+    sin_yanit = json.dumps(
+        {
+            "choices": [{"message": {"content": "Gece sisinde kiyidaki fener yanar ve eski gemi limana yaklasir."}}],
+            "usage": {"prompt_tokens": 100_000, "completion_tokens": 50_000},
+        }
+    ).encode("utf-8")
+    monkeypatch.setattr(ps, "_ac", lambda _req, _to: io.BytesIO(sin_yanit))
+    a_alfa = types.SimpleNamespace(film=str(film_alfa), yeniden=True, json=True)
+    hikaye.k_sinopsis(a_alfa)
+
+    # 2. _prompt_zengin.uret (film-beta) -> 200k in / 100k out = 2.0 + 2.0 = 4.0 USD
+    from test_prompt_zengin import BOLUMLER
+
+    pz_yanit = json.dumps(
+        {
+            "choices": [{"message": {"content": json.dumps(BOLUMLER)}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 200_000, "completion_tokens": 100_000},
+        }
+    ).encode("utf-8")
+    monkeypatch.setattr(ps, "_ac", lambda _req, _to: io.BytesIO(pz_yanit))
+    pz.uret(film_beta, "sc01_sh01")
+
+    ozet = bk.ozet_hesapla()
+    filmler = {x["film"]: x for x in ozet["film_kirilimi"]}
+    assert "(genel)" not in filmler
+    assert filmler["film-alfa"]["harcanan_tahmini"] == pytest.approx(2.0)
+    assert filmler["film-beta"]["harcanan_tahmini"] == pytest.approx(4.0)
+
+
+def test_kr1_ek2_colab_hesap_satiri_rakami_atlar_ve_binlik_virgulu_dogru_okur(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    import _bulut_kullanim as bk
+
+    monkeypatch.setattr(bk.shutil, "which", lambda cmd: "/fake/bin/colab" if cmd == "colab" else None)
+    monkeypatch.setattr(
+        bk.subprocess,
+        "run",
+        lambda *_a, **_kw: types.SimpleNamespace(
+            returncode=0,
+            stdout=(
+                "Account: my.balance.12@ornek.example\n"
+                "Compute units balance: 1,500.50\n"
+                "Consumption rate: 2.5/hr\n"
+            ),
+            stderr="",
+        ),
+    )
+    res = bk.colab_kullanim_sorgula()
+    assert res["durum"] == "hazir"
+    assert res["bakiye"] == pytest.approx(1500.5)
+    assert "1500.5" in res["ozet"]
+    assert "my.balance" not in res["ozet"]

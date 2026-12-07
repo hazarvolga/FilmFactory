@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import _bulut_kullanim
 import _kart_oner
 import _kart_profil
 import _look_dna
@@ -362,25 +363,26 @@ def yapilandir(
         },
     }
 
-    ham, ham_metin = _cagir_llm(govde, gonder)
-    cikti, denetim = ayristir_ve_denetle(ham, text, item_id, b)
-    if denetim["gecti"] and cikti is not None:
-        return cikti
+    with _bulut_kullanim.film_baglami(film_dir):
+        ham, ham_metin = _cagir_llm(govde, gonder)
+        cikti, denetim = ayristir_ve_denetle(ham, text, item_id, b)
+        if denetim["gecti"] and cikti is not None:
+            return cikti
 
-    govde2 = {
-        **govde,
-        "messages": [
-            *mesajlar,
-            {"role": "assistant", "content": ham_metin},
-            {"role": "user", "content": denetim["geri_bildirim_en"]},
-        ],
-    }
-    ham2, _ = _cagir_llm(govde2, gonder)
-    cikti2, denetim2 = ayristir_ve_denetle(ham2, text, item_id, b)
-    if denetim2["gecti"] and cikti2 is not None:
-        return cikti2
+        govde2 = {
+            **govde,
+            "messages": [
+                *mesajlar,
+                {"role": "assistant", "content": ham_metin},
+                {"role": "user", "content": denetim["geri_bildirim_en"]},
+            ],
+        }
+        ham2, _ = _cagir_llm(govde2, gonder)
+        cikti2, denetim2 = ayristir_ve_denetle(ham2, text, item_id, b)
+        if denetim2["gecti"] and cikti2 is not None:
+            return cikti2
 
-    raise YapilandirmaHatasi(
-        422,
-        denetim2["neden_tr"] or "Karakter tarifi öz-denetimden geçemedi.",
-    )
+        raise YapilandirmaHatasi(
+            422,
+            denetim2["neden_tr"] or "Karakter tarifi öz-denetimden geçemedi.",
+        )

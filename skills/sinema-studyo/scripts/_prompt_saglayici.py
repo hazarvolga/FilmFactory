@@ -268,7 +268,7 @@ def _kullanim_kaydet(
             saglayici=saglayici or _saglayici_kimligi(ayar_),
             model=ayar_.model,
             is_turu=is_turu,
-            film=film,
+            film=_bulut_kullanim.aktif_film(film),
             birim=birim,
             kaynak=kaynak,
             basarili=basarili,

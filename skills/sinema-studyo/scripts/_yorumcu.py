@@ -13,6 +13,7 @@ import sys
 import urllib.error
 import urllib.request
 
+import _bulut_kullanim
 import _mlx_istemci
 import _niyet
 import _ortak
@@ -142,11 +143,11 @@ def hikaye_modeli(model=None):
     return secili
 
 
-def hikaye_sohbet(govde, timeout=None):
+def hikaye_sohbet(govde, timeout=None, film=""):
     """Hikaye zinciri sohbet cagrisi: hikaye_modeli BYOK ise _prompt_saglayici, degilse yerel MLX-Serve."""
     uc = hikaye_uc()
     if uc is not None:
-        return _prompt_saglayici.sohbet(govde, uc, is_turu="hikaye")
+        return _prompt_saglayici.sohbet(govde, uc, is_turu="hikaye", film=_bulut_kullanim.aktif_film(film))
     return _post("/v1/chat/completions", govde, timeout=timeout)
 
 

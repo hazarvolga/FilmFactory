@@ -14,6 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import _bulut_kullanim
 import _kart_profil as profil
 import _look_dna
 import _mekan_denetim
@@ -487,14 +488,16 @@ def _tasarla(film: Path, cont: dict[str, Any], group: str, item_id: str, llm: Ll
 def tasarimlar(film: Path, cont: dict[str, Any], group: str, item_id: str, current_text: str = "",
                llm: Llm | None = None, adet: int = MAX_ONERI) -> list[dict[str, Any]]:
     """Yalniz GECERLI tasarimlar (bos olabilir; yedek uydurulmaz). `llm` verilmezse hikaye dil modeli kullanilir."""
-    return _tasarla(film, cont, group, item_id, llm, adet, current_text)[0]
+    with _bulut_kullanim.film_baglami(film):
+        return _tasarla(film, cont, group, item_id, llm, adet, current_text)[0]
 
 
 def oner_sonuc(film: Path, cont: dict[str, Any], group: str, item_id: str, current_text: str,
                llm: Llm | None = None) -> tuple[list[dict[str, Any]], str]:
     """(oneriler, neden). `characters` grubunda tum adaylar oz-denetimden elenirse bos liste + Turkce neden doner;
     diger gruplarda mevcut tek_oneri yedegi korunur."""
-    kabul, b, model_hatasi, son_neden = _tasarla(film, cont, group, item_id, llm, MAX_ONERI, current_text)
+    with _bulut_kullanim.film_baglami(film):
+        kabul, b, model_hatasi, son_neden = _tasarla(film, cont, group, item_id, llm, MAX_ONERI, current_text)
     if kabul:
         return kabul, ""
     if group == "characters":
@@ -509,7 +512,8 @@ def oner_sonuc(film: Path, cont: dict[str, Any], group: str, item_id: str, curre
 def oner(film: Path, cont: dict[str, Any], group: str, item_id: str, current_text: str,
          llm: Llm | None = None) -> list[dict[str, Any]]:
     """'AI ile Oner': en cok 3 tasarim; hic gecerli tasarim yoksa yalniz "mevcut tarif + donem" tek onerisi."""
-    kabul, b, _, _ = _tasarla(film, cont, group, item_id, llm, MAX_ONERI, current_text)
+    with _bulut_kullanim.film_baglami(film):
+        kabul, b, _, _ = _tasarla(film, cont, group, item_id, llm, MAX_ONERI, current_text)
     return kabul or [tek_oneri(item_id, current_text, b)]
 
 
@@ -555,15 +559,16 @@ def toplu_zenginlestir(film: Path, oneri: dict[str, Any], llm: Llm | None = None
     tarifler = {g: dict(oneri.get(g) or {}) for g in GRUPLAR}
     etiketler = {g: dict((oneri.get("tr_etiketler") or {}).get(g) or {}) for g in GRUPLAR}
     uyarilar: list[str] = []
-    for g in GRUPLAR:
-        for oid in list(tarifler[g]):
-            kabul, _, model_hatasi, _ = _tasarla(film, cont, g, oid, llm, 1)
-            if model_hatasi:
-                return ({**oneri, **tarifler, "tr_etiketler": {k: v for k, v in etiketler.items() if v}},
-                        [*uyarilar, "Yerel dil modeline ulasilamadi; kalan kartlar kisa tarifle birakildi."])
-            if not kabul:
-                uyarilar = [*uyarilar, f"{oid}: senaryoya gore zenginlestirilemedi, kisa tarifle birakildi."]
-                continue
-            tarifler[g][oid] = kabul[0]["desc_en"]
-            etiketler[g][oid] = kabul[0]["desc_tr"]
+    with _bulut_kullanim.film_baglami(film):
+        for g in GRUPLAR:
+            for oid in list(tarifler[g]):
+                kabul, _, model_hatasi, _ = _tasarla(film, cont, g, oid, llm, 1)
+                if model_hatasi:
+                    return ({**oneri, **tarifler, "tr_etiketler": {k: v for k, v in etiketler.items() if v}},
+                            [*uyarilar, "Yerel dil modeline ulasilamadi; kalan kartlar kisa tarifle birakildi."])
+                if not kabul:
+                    uyarilar = [*uyarilar, f"{oid}: senaryoya gore zenginlestirilemedi, kisa tarifle birakildi."]
+                    continue
+                tarifler[g][oid] = kabul[0]["desc_en"]
+                etiketler[g][oid] = kabul[0]["desc_tr"]
     return {**oneri, **tarifler, "tr_etiketler": {k: v for k, v in etiketler.items() if v}}, uyarilar

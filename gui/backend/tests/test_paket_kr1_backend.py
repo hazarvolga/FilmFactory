@@ -379,3 +379,95 @@ def test_kr1_ek1_backend_karisik_para_birimi_eslesmeyen_harcama_doner(
     assert g["kalan_oran"] == pytest.approx(0.95)
     assert g["esik_uyari"] is False
     assert g["eslesmeyen_harcama"] == {"TRY": 80.0}
+
+
+# --- PAKET KR-1 EK-2 (Codex [49] P2-1 + P3-2 backend testleri) ---
+
+
+def test_kr1_ek2_backend_farkli_para_birimli_model_tarifesi_422_tek_ve_ikinci_put(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    cfg = _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor"})
+
+    client = TestClient(app)
+
+    # 1. Tek PUT'ta USD saglayici + TRY model -> 422 ve diske hicbir sey yazilmaz
+    r_tek = client.put(
+        "/api/system/cloud-credits",
+        json={
+            "krediler": {"google_ai": {"baslangic_kredisi": 50.0, "para_birimi": "USD", "donem": "tek_sefer"}},
+            "fiyatlar": {
+                "google_ai": {
+                    "para_birimi": "USD",
+                    "token_cikti_1m": 50.0,
+                    "modeller": {"m-try": {"para_birimi": "TRY", "token_girdi_1m": 2.0}},
+                }
+            },
+        },
+    )
+    assert r_tek.status_code == 422
+    assert "tarife kalemleri aynı para biriminde olmalı" in r_tek.text
+    assert not (cfg / "fiyatlar.json").exists()
+    assert not (cfg / "krediler.json").exists()
+
+    # 2. Once USD saglayici kaydet -> 200; sonra TRY model ekle -> 422 ve onceki USD tarife korunur
+    r_usd = client.put(
+        "/api/system/cloud-credits",
+        json={"fiyatlar": {"google_ai": {"para_birimi": "USD", "token_cikti_1m": 50.0}}},
+    )
+    assert r_usd.status_code == 200
+
+    r_try = client.put(
+        "/api/system/cloud-credits",
+        json={"fiyatlar": {"google_ai": {"modeller": {"m-try": {"para_birimi": "TRY", "token_girdi_1m": 2.0}}}}},
+    )
+    assert r_try.status_code == 422
+    assert "tarife kalemleri aynı para biriminde olmalı" in r_try.text
+    assert bk.fiyatlar_oku()["google_ai"]["para_birimi"] == "USD"
+    assert "modeller" not in bk.fiyatlar_oku()["google_ai"]
+
+
+def test_kr1_ek2_backend_runner_env_ve_iki_film_kirilimi(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from gui.backend.runner import SinemaRunner
+
+    _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor"})
+
+    env_alfa = SinemaRunner._build_env("film-alfa")
+    assert env_alfa["FF_AKTIF_FILM"] == "film-alfa"
+
+    with bk.film_baglami("film-alfa"):
+        bk.kaydet(
+            saglayici="openai_uyumlu",
+            model="bulut/m",
+            is_turu="hikaye",
+            birim={"token_girdi": 1000, "token_cikti": 500, "adet": 1},
+            tahmini_maliyet=1.25,
+            para_birimi="USD",
+            kaynak="gercek_usage",
+            basarili=True,
+        )
+    with bk.film_baglami("film-beta"):
+        bk.kaydet(
+            saglayici="openai_uyumlu",
+            model="bulut/m",
+            is_turu="prompt",
+            birim={"token_girdi": 2000, "token_cikti": 1000, "adet": 1},
+            tahmini_maliyet=2.50,
+            para_birimi="USD",
+            kaynak="gercek_usage",
+            basarili=True,
+        )
+
+    client = TestClient(app)
+    r = client.get("/api/system/cloud-usage")
+    assert r.status_code == 200
+    kirilim = {x["film"]: x for x in r.json()["film_kirilimi"]}
+    assert "(genel)" not in kirilim
+    assert kirilim["film-alfa"]["harcanan_tahmini"] == pytest.approx(1.25)
+    assert kirilim["film-beta"]["harcanan_tahmini"] == pytest.approx(2.50)
