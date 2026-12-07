@@ -234,3 +234,148 @@ def test_kr1_put_cloud_credits_ham_nan_inf_reddeder_ve_gizli_anahtar_sizdirmaz(
     r_usage = client.get("/api/system/cloud-usage")
     assert r_usage.status_code == 200
     assert secret_key not in r_usage.text
+
+
+# --- PAKET KR-1 EK-1 (Codex [46] P2-1, P2-2, P3-1 backend testleri) ---
+
+
+def test_kr1_ek1_backend_colab_ve_hata_eposta_billing_ham_sizdirmaz(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    cfg = _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+
+    fatura_no = "billingAccounts/012345-6789AB-CDEF01"
+    proje_no = "projects/gizli-proje-99"
+    eposta = "hesap@ornek.example"
+    colab_eposta = "kullanici@ornek.example"
+
+    # Eski/ham serbest metinli bir hata satiri diskte olsa bile cloud-usage son_kayitlar sizdirmamali
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / "kullanim.jsonl").write_text(
+        json.dumps(
+            {
+                "zaman": "2026-12-07T01:00:00Z",
+                "saglayici": "google_ai",
+                "model": "gemini-omni-1.2-flash",
+                "is": "video",
+                "film": "film-gizli",
+                "birim": {"adet": 0},
+                "tahmini_maliyet": 0.0,
+                "para_birimi": "USD",
+                "kaynak": "tahmin",
+                "basarili": False,
+                "hata": f"HTTP 400: {fatura_no} {proje_no} {eposta}",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(bk.shutil, "which", lambda cmd: "/fake/bin/colab" if cmd == "colab" else None)
+    monkeypatch.setattr(sys_routes.shutil, "which", lambda cmd: "/fake/bin/colab" if cmd == "colab" else None)
+    monkeypatch.setattr(
+        bk.subprocess,
+        "run",
+        lambda *_a, **_kw: type(
+            "P",
+            (),
+            {
+                "returncode": 0,
+                "stdout": (
+                    f"Account: {colab_eposta}\n"
+                    "Compute units balance: 150.0\n"
+                    "Consumption rate: 2.0/hr\n"
+                    "Active sessions: 1\n"
+                ),
+                "stderr": "",
+            },
+        )(),
+    )
+
+    client = TestClient(app)
+    r_usage = client.get("/api/system/cloud-usage")
+    r_put = client.put(
+        "/api/system/cloud-credits",
+        json={"krediler": {"google_ai": {"baslangic_kredisi": 100.0, "para_birimi": "USD", "donem": "tek_sefer"}}},
+    )
+    r_apis = client.get("/api/system/cloud-apis")
+
+    for resp in (r_usage, r_put, r_apis):
+        assert resp.status_code == 200
+        for yasak in (fatura_no, proje_no, eposta, colab_eposta):
+            assert yasak not in resp.text
+
+    usage_data = r_usage.json()
+    assert "ham" not in usage_data["colab_durum"]
+    assert usage_data["colab_durum"]["durum"] == "hazir"
+    assert "150" in usage_data["colab_durum"]["ozet"]
+    assert "2.0/hr" in usage_data["colab_durum"]["ozet"]
+    assert usage_data["son_kayitlar"][0]["hata"] == "http_400"
+
+    colab_api = next(p for p in r_apis.json()["providers"] if p["id"] == "colab_a100")
+    assert "ham" not in colab_api.get("colab_durum", {})
+    assert "150" in colab_api["pricing_hint"]
+
+
+def test_kr1_ek1_backend_400_basamakli_tamsayi_422_doner_500_atmaz(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor"})
+
+    dev_sayi = "1" + "0" * 400
+    client = TestClient(app)
+    for raw in (
+        f'{{"krediler": {{"google_ai": {{"baslangic_kredisi": {dev_sayi}, "para_birimi": "USD", "donem": "aylik"}}}}}}',
+        f'{{"fiyatlar": {{"google_ai": {{"saniye": {dev_sayi}}}}}}}',
+    ):
+        r = client.put("/api/system/cloud-credits", content=raw, headers={"Content-Type": "application/json"})
+        assert r.status_code == 422
+        assert r.headers.get("cache-control") == "no-store"
+
+
+def test_kr1_ek1_backend_karisik_para_birimi_eslesmeyen_harcama_doner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor"})
+
+    client = TestClient(app)
+    assert client.put(
+        "/api/system/cloud-credits",
+        json={"krediler": {"google_ai": {"baslangic_kredisi": 100.0, "para_birimi": "USD", "donem": "tek_sefer"}}},
+    ).status_code == 200
+    bk.kaydet(
+        saglayici="google_ai",
+        model="gemini-omni-1.2-flash",
+        is_turu="video",
+        film="kur-test",
+        birim={"adet": 1},
+        tahmini_maliyet=5.0,
+        para_birimi="USD",
+        kaynak="tahmin",
+        basarili=True,
+    )
+    bk.kaydet(
+        saglayici="google_ai",
+        model="gemini-omni-1.2-flash",
+        is_turu="video",
+        film="kur-test",
+        birim={"adet": 1},
+        tahmini_maliyet=80.0,
+        para_birimi="TRY",
+        kaynak="tahmin",
+        basarili=True,
+    )
+
+    r = client.get("/api/system/cloud-usage")
+    assert r.status_code == 200
+    g = next(s for s in r.json()["saglayicilar"] if s["id"] == "google_ai")
+    assert g["harcanan_tahmini"] == pytest.approx(5.0)
+    assert g["kalan_tahmini"] == pytest.approx(95.0)
+    assert g["kalan_oran"] == pytest.approx(0.95)
+    assert g["esik_uyari"] is False
+    assert g["eslesmeyen_harcama"] == {"TRY": 80.0}

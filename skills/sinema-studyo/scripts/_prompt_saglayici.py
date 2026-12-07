@@ -17,6 +17,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
+import math
 import os
 import socket
 import sys
@@ -193,41 +194,58 @@ def _saglayici_kimligi(ayar_: UcAyari) -> str:
     return BYOK_ID
 
 
-def _token_degeri(sozluk: dict[str, Any], *anahtarlar: str) -> int | None:
+_MAX_TOKEN = 10**12
+
+
+def _token_degeri(sozluk: dict[str, Any], *anahtarlar: str) -> tuple[int | None, bool]:
+    """(gecerli_deger, gecersiz_veri_goruldu). Asiri tamsayi/Inf/NaN/bool durumunda asla firlatmaz."""
     for ad in anahtarlar:
-        v = sozluk.get(ad)
-        if v is not None and not isinstance(v, bool) and isinstance(v, (int, float)) and v >= 0:
-            return int(v)
-    return None
+        if ad not in sozluk or sozluk[ad] is None:
+            continue
+        v = sozluk[ad]
+        if isinstance(v, bool):
+            return None, True
+        if isinstance(v, int):
+            if 0 <= v <= _MAX_TOKEN:
+                return v, False
+            return None, True
+        if isinstance(v, float):
+            if math.isfinite(v) and 0.0 <= v <= float(_MAX_TOKEN):
+                return int(v), False
+            return None, True
+        return None, True
+    return None, False
 
 
 def _usage_cikart(yanit: dict[str, Any], girdi_bayt: int, cikti_bayt: int) -> tuple[dict[str, int | float], str]:
+    gecersiz = False
     usage = yanit.get("usage") if isinstance(yanit, dict) else None
     if isinstance(usage, dict):
-        girdi = _token_degeri(usage, "prompt_tokens", "input_tokens")
-        cikti = _token_degeri(usage, "completion_tokens", "output_tokens")
-        if girdi is not None or cikti is not None:
+        girdi, g_bad = _token_degeri(usage, "prompt_tokens", "input_tokens")
+        cikti, c_bad = _token_degeri(usage, "completion_tokens", "output_tokens")
+        gecersiz = gecersiz or g_bad or c_bad
+        if not (g_bad or c_bad) and (girdi is not None or cikti is not None):
             return {
                 "token_girdi": girdi or 0,
                 "token_cikti": cikti or 0,
-                "saniye": 0.0,
                 "adet": 1,
             }, "gercek_usage"
     meta = yanit.get("usageMetadata") if isinstance(yanit, dict) else None
     if isinstance(meta, dict):
-        girdi = _token_degeri(meta, "promptTokenCount")
-        cikti = _token_degeri(meta, "candidatesTokenCount")
-        if girdi is not None or cikti is not None:
+        girdi, g_bad = _token_degeri(meta, "promptTokenCount")
+        cikti, c_bad = _token_degeri(meta, "candidatesTokenCount")
+        gecersiz = gecersiz or g_bad or c_bad
+        if not (g_bad or c_bad) and (girdi is not None or cikti is not None):
             return {
                 "token_girdi": girdi or 0,
                 "token_cikti": cikti or 0,
-                "saniye": 0.0,
                 "adet": 1,
             }, "gercek_usage"
+    if gecersiz:
+        logger.warning("Prompt saglayici gecersiz/aralik disi usage degeri yok sayildi.")
     return {
         "token_girdi": max(0, girdi_bayt // 4),
         "token_cikti": max(0, cikti_bayt // 4),
-        "saniye": 0.0,
         "adet": 1,
     }, "tahmin"
 
@@ -325,14 +343,17 @@ def sohbet(
             hata=err.mesaj,
         )
         raise err from None
-    birim, kaynak = _usage_cikart(yanit, len(veri), len(ham))
-    _kullanim_kaydet(
-        ayar_,
-        is_turu=is_turu,
-        film=film,
-        saglayici=saglayici,
-        birim=birim,
-        kaynak=kaynak,
-        basarili=True,
-    )
+    try:
+        birim, kaynak = _usage_cikart(yanit, len(veri), len(ham))
+        _kullanim_kaydet(
+            ayar_,
+            is_turu=is_turu,
+            film=film,
+            saglayici=saglayici,
+            birim=birim,
+            kaynak=kaynak,
+            basarili=True,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Prompt saglayici kullanim okuma/kaydi atlandi: %s", exc)
     return yanit

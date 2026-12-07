@@ -190,7 +190,8 @@ def _build_cloud_list() -> list[dict[str, Any]]:
         if p["auth_type"] == "cli_oauth":
             colab_bin = shutil.which("colab") or shutil.which("google-colab-cli")
             gcloud_bin = shutil.which("gcloud")
-            colab_durum = _import_bulut_kullanim().colab_kullanim_sorgula()
+            bk = _import_bulut_kullanim()
+            colab_durum = bk._colab_durum_temizle(bk.colab_kullanim_sorgula())
             hazir = colab_durum.get("durum") == "hazir"
             ozet = str(colab_durum.get("ozet") or "bilinmiyor")
             if hazir:
@@ -277,6 +278,7 @@ class CloudApiKeyRequest(BaseModel):
 
 
 _PARA_BIRIMI_RE = re.compile(r"^[A-Za-z0-9_.-]{1,12}$")
+_MAX_KREDI_SAYI = 10**12
 
 
 def _sonlu_negatif_olmayan(deger: Any, *, istege_bagli: bool = False) -> float | None:
@@ -285,10 +287,13 @@ def _sonlu_negatif_olmayan(deger: Any, *, istege_bagli: bool = False) -> float |
     if isinstance(deger, bool) or not isinstance(deger, (int, float)):
         # Pydantic v2 alan dogrulayicilari yalniz ValueError'i ValidationError'a cevirir
         raise ValueError("Sonlu ve 0 veya daha büyük bir sayı girin.")  # noqa: TRY004
-    sayi = float(deger)
-    if not math.isfinite(sayi) or sayi < 0.0 or sayi > 1e12:
-        raise ValueError("Sayı sonlu ve 0 veya daha büyük olmalıdır.")
-    return sayi
+    if isinstance(deger, int):
+        if deger < 0 or deger > _MAX_KREDI_SAYI:
+            raise ValueError("Sayı sonlu ve 0..10^12 aralığında olmalıdır.")
+        return float(deger)
+    if not math.isfinite(deger) or deger < 0.0 or deger > float(_MAX_KREDI_SAYI):
+        raise ValueError("Sayı sonlu ve 0..10^12 aralığında olmalıdır.")
+    return float(deger)
 
 
 def _para_birimi_dogrula(deger: Any, *, istege_bagli: bool = False) -> str | None:

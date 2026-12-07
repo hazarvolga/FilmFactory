@@ -11,8 +11,10 @@ Anahtarlar `~/.filmfactory/cloud_apis.json` veya ortam degiskenlerinden okunur; 
 import argparse
 import base64
 import datetime as dt
+import inspect
 import json
 import logging
+import math
 import mimetypes
 import os
 import shutil
@@ -257,7 +259,8 @@ def _omni_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll):
     hata = yanit.get("error") if isinstance(yanit, dict) else None
     if kod not in (200, 201) or hata:
         ayrinti = (hata.get("message") if isinstance(hata, dict) else hata) or ""
-        raise RuntimeError(f"Gemini Omni baslatilamadi (HTTP {kod}){': ' + str(ayrinti) if ayrinti else ''}")
+        ayrinti_temiz = _bulut_kullanim._gizli_temizle(str(ayrinti), gizliler=(key,)) if ayrinti else ""
+        raise RuntimeError(f"Gemini Omni baslatilamadi (HTTP {kod}){': ' + ayrinti_temiz if ayrinti_temiz else ''}")
     for adim in yanit.get("steps") or []:
         if adim.get("type") != "model_output":
             continue
@@ -308,7 +311,20 @@ def _minimax_cek(key, prompt, sure_sn, kf_yol, poll_aralik, max_poll):
     return mp4_bytes
 
 
-def _fal_cek(key, prompt, kf_yol, poll_aralik, max_poll):
+def _fal_sure_oku(res):
+    """fal.ai yanitinda gercek video suresi varsa pozitif float doner, yoksa None (uydurma sure yok)."""
+    if not isinstance(res, dict):
+        return None
+    for aday in ((res.get("video") or {}).get("duration") if isinstance(res.get("video"), dict) else None, res.get("duration")):
+        if isinstance(aday, bool) or not isinstance(aday, (int, float)):
+            continue
+        v = float(aday)
+        if math.isfinite(v) and v > 0.0:
+            return v
+    return None
+
+
+def _fal_cek(key, prompt, kf_yol, poll_aralik, max_poll, *, sure_cikti=None):
     hdr = {"Authorization": f"Key {key}"}
     govde = {"prompt": prompt}
     if kf_yol and Path(kf_yol).is_file():
@@ -343,6 +359,10 @@ def _fal_cek(key, prompt, kf_yol, poll_aralik, max_poll):
     dl_kod, mp4_bytes = _http_istek(v_url, timeout=120)
     if dl_kod != 200 or not mp4_bytes:
         raise RuntimeError(f"fal.ai video indirilemedi (HTTP {dl_kod})")
+    if sure_cikti is not None:
+        gercek_sure = _fal_sure_oku(res)
+        if gercek_sure is not None:
+            sure_cikti.append(gercek_sure)
     return mp4_bytes
 
 
@@ -400,6 +420,7 @@ def video_cek(film, shot_id, provider, sure_sn=6, poll_aralik=5, max_poll=60):
         if engel:
             raise RuntimeError(f"BOLGE/LISANS KAPISI (minimax_h3): {engel}")
 
+    efektif_sure = None
     if provider == "google_ai":
         model_ad = OMNI_MODEL
         efektif_sure = float(int(max(OMNI_SURE_SN[0], min(OMNI_SURE_SN[1], round(sure_sn)))))
@@ -410,20 +431,24 @@ def video_cek(film, shot_id, provider, sure_sn=6, poll_aralik=5, max_poll=60):
         katman = "minimax_h3"
     elif provider == "fal_ai":
         model_ad = "fal-ai/minimax/hailuo-02"
-        efektif_sure = float(max(0.0, sure_sn))
         katman = "fal_ai"
     else:
         model_ad = "higgsfield-video"
         efektif_sure = float(int(max(4, min(10, round(sure_sn)))))
         katman = "higgsfield"
 
+    fal_sureler = []
     try:
         if provider == "google_ai":
             mp4_bytes = _omni_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll)
         elif provider == "minimax_h3":
             mp4_bytes = _minimax_cek(key, prompt, sure_sn, kf_yol, poll_aralik, max_poll)
         elif provider == "fal_ai":
-            mp4_bytes = _fal_cek(key, prompt, kf_yol, poll_aralik, max_poll)
+            if "sure_cikti" in inspect.signature(_fal_cek).parameters:
+                mp4_bytes = _fal_cek(key, prompt, kf_yol, poll_aralik, max_poll, sure_cikti=fal_sureler)
+            else:
+                mp4_bytes = _fal_cek(key, prompt, kf_yol, poll_aralik, max_poll)
+            efektif_sure = fal_sureler[0] if fal_sureler else None
         else:
             mp4_bytes = _higgsfield_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll)
     except Exception as exc:
@@ -432,13 +457,28 @@ def video_cek(film, shot_id, provider, sure_sn=6, poll_aralik=5, max_poll=60):
             model=model_ad,
             is_turu="video",
             film=film.name,
-            birim={"saniye": 0.0, "adet": 0},
+            birim={"adet": 0},
             kaynak="tahmin",
             basarili=False,
-            hata=str(exc),
+            hata=exc,
             gizliler=(key,),
         )
         raise
+
+    # Tamamlanan bulut isini yerel cikti/take-log yazimindan ONCE ve ondan bagimsiz kaydet
+    birim_basarili = {"adet": 1}
+    if efektif_sure is not None:
+        birim_basarili["saniye"] = efektif_sure
+    _kullanim_kaydet(
+        saglayici=provider,
+        model=model_ad,
+        is_turu="video",
+        film=film.name,
+        birim=birim_basarili,
+        kaynak="tahmin",
+        basarili=True,
+        gizliler=(key,),
+    )
 
     ts = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     take_stem = f"{shot_id}__{katman}__{ts}"
@@ -446,16 +486,6 @@ def video_cek(film, shot_id, provider, sure_sn=6, poll_aralik=5, max_poll=60):
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     out_mp4.write_bytes(mp4_bytes)
     _take_log_ekle(film, shot_id, take_stem, katman)
-    _kullanim_kaydet(
-        saglayici=provider,
-        model=model_ad,
-        is_turu="video",
-        film=film.name,
-        birim={"saniye": efektif_sure, "adet": 1},
-        kaynak="tahmin",
-        basarili=True,
-        gizliler=(key,),
-    )
     return {
         "ok": True,
         "shot": shot_id,
@@ -531,10 +561,21 @@ def glb_uret_meshy(film, ad, grup="objects", kaynak_gorsel=None, poll_aralik=5, 
             birim={"adet": 0},
             kaynak="tahmin",
             basarili=False,
-            hata=str(exc),
+            hata=exc,
             gizliler=(key,),
         )
         raise
+
+    _kullanim_kaydet(
+        saglayici="meshy_3d",
+        model="meshy-image-to-3d",
+        is_turu="gorsel",
+        film=film.name,
+        birim={"adet": 1},
+        kaynak="tahmin",
+        basarili=True,
+        gizliler=(key,),
+    )
 
     hedef = film / "01_bible" / "referans" / GRUP_KLASOR[grup] / f"{ad}.glb"
     hedef.parent.mkdir(parents=True, exist_ok=True)
@@ -547,16 +588,6 @@ def glb_uret_meshy(film, ad, grup="objects", kaynak_gorsel=None, poll_aralik=5, 
     grup_map[ad] = guncel_kayit
     cont[grup] = grup_map
     _ortak.json_yaz(cont_yol, cont)
-    _kullanim_kaydet(
-        saglayici="meshy_3d",
-        model="meshy-image-to-3d",
-        is_turu="gorsel",
-        film=film.name,
-        birim={"adet": 1},
-        kaynak="tahmin",
-        basarili=True,
-        gizliler=(key,),
-    )
     return {"ok": True, "provider": "meshy_3d", "ad": ad, "grup": grup, "glb": guncel_kayit["glb"], "bytes": len(glb_bytes)}
 
 
@@ -587,14 +618,10 @@ def ses_uret_elevenlabs(film, metin, cikti_ad="vo_01", voice_id="21m00Tcm4TlvDq8
             birim={"adet": 0},
             kaynak="tahmin",
             basarili=False,
-            hata=str(exc),
+            hata=exc,
             gizliler=(key,),
         )
         raise
-    temiz_ad = Path(cikti_ad).stem or "vo_01"
-    hedef = film / "06_ses" / "vo" / f"{temiz_ad}.mp3"
-    hedef.parent.mkdir(parents=True, exist_ok=True)
-    hedef.write_bytes(audio_bytes)
     _kullanim_kaydet(
         saglayici="elevenlabs",
         model="eleven_multilingual_v2",
@@ -605,6 +632,10 @@ def ses_uret_elevenlabs(film, metin, cikti_ad="vo_01", voice_id="21m00Tcm4TlvDq8
         basarili=True,
         gizliler=(key,),
     )
+    temiz_ad = Path(cikti_ad).stem or "vo_01"
+    hedef = film / "06_ses" / "vo" / f"{temiz_ad}.mp3"
+    hedef.parent.mkdir(parents=True, exist_ok=True)
+    hedef.write_bytes(audio_bytes)
     return {"ok": True, "provider": "elevenlabs", "rel_path": hedef.relative_to(film).as_posix(), "bytes": len(audio_bytes)}
 
 

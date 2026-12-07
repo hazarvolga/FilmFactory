@@ -121,6 +121,7 @@ KONSOL_BAGLANTILARI: list[dict[str, str]] = [
 ]
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+_MAX_SAYI = 10**12
 _GIZLI_DESENLER: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"AIza[0-9A-Za-z_-]{10,}"), "***"),
     (re.compile(r"\bsk-[0-9A-Za-z_-]{10,}"), "***"),
@@ -130,12 +131,42 @@ _GIZLI_DESENLER: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(r"((?:x-goog-api-key|xi-api-key|hf-api-key|authorization)\s*[:=]\s*)\S+", re.IGNORECASE),
         r"\1***",
     ),
+    (re.compile(r"\bbillingAccounts/[0-9A-Za-z._-]+", re.IGNORECASE), "billingAccounts/***"),
+    (re.compile(r"\bprojects/[0-9A-Za-z._-]+", re.IGNORECASE), "projects/***"),
+    (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "***@***"),
 )
 _GIZLI_TESPIT_RE = re.compile(
     r"(?:AIza[0-9A-Za-z_-]{8,}|\bsk-[0-9A-Za-z_-]{8,}|\bBearer\s+\S+|\bapi[_-]?key\b|\bsecret[_-]?key\b"
-    r"|\bprivate[_-]?key\b|\baccess[_-]?token\b|\bbilling[_-]?account\b|\bpassword\b)",
+    r"|\bprivate[_-]?key\b|\baccess[_-]?token\b|\bbilling[_-]?account\b|\bbillingAccounts/|\bpassword\b"
+    r"|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})",
     re.IGNORECASE,
 )
+IZINLI_HATA_SINIFLARI: frozenset[str] = frozenset(
+    {
+        "http_400",
+        "http_401",
+        "http_403",
+        "http_404",
+        "http_408",
+        "http_429",
+        "http_4xx",
+        "http_5xx",
+        "zaman_asimi",
+        "ag_hatasi",
+        "yanit_hatasi",
+        "yapilandirma_hatasi",
+        "islem_hatasi",
+    }
+)
+_HTTP_KOD_RE = re.compile(r"\bHTTP\s+(\d{3})\b", re.IGNORECASE)
+_COLAB_SAYI_RE = re.compile(r"(\d+(?:[.,]\d+)?)")
+_COLAB_BAKIYE_RE = re.compile(
+    r"\b(?:compute\s*units?(?:\s*(?:balance|remaining))?|balance|remaining|bakiye|kalan)\b",
+    re.IGNORECASE,
+)
+_COLAB_TUKETIM_RE = re.compile(r"\b(?:burn\s*rate|consumption\s*rate|rate|t[uü]ketim)\b", re.IGNORECASE)
+_COLAB_OTURUM_RE = re.compile(r"\b(?:active\s*sessions?|sessions?|oturum(?:lar)?)\b", re.IGNORECASE)
+_COLAB_HIZ_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:/\s*(?:hr|h|hour|sa|saat)|units?\s*/\s*(?:hr|h|sa))?", re.IGNORECASE)
 _YASAKLI_ANAHTAR_ADLARI = frozenset(
     {
         "__proto__",
@@ -216,12 +247,72 @@ def _gecici_yol_mu(yol: str) -> bool:
 def _sayi(deger: Any) -> float:
     if isinstance(deger, bool) or not isinstance(deger, (int, float)):
         return 0.0
-    v = float(deger)
-    return v if math.isfinite(v) and v >= 0.0 else 0.0
+    if isinstance(deger, int):
+        if deger < 0 or deger > _MAX_SAYI:
+            return 0.0
+        return float(deger)
+    if not math.isfinite(deger) or deger < 0.0 or deger > float(_MAX_SAYI):
+        return 0.0
+    return float(deger)
 
 
 def _tam_sayi(deger: Any) -> int:
-    return int(round(_sayi(deger)))
+    if isinstance(deger, bool) or not isinstance(deger, (int, float)):
+        return 0
+    if isinstance(deger, int):
+        return deger if 0 <= deger <= _MAX_SAYI else 0
+    if not math.isfinite(deger) or deger < 0.0 or deger > float(_MAX_SAYI):
+        return 0
+    return int(round(deger))
+
+
+def _gecerli_oran(deger: Any) -> float | None:
+    if deger is None or isinstance(deger, bool) or not isinstance(deger, (int, float)):
+        return None
+    if isinstance(deger, int):
+        return float(deger) if 0 <= deger <= _MAX_SAYI else None
+    if math.isfinite(deger) and 0.0 <= deger <= float(_MAX_SAYI):
+        return float(deger)
+    return None
+
+
+def hata_siniflandir(hata: Any = "", *, http_kod: int | None = None) -> str:
+    """Ham hata metnini veya istisnayi yalniz izinli kisa sinif koduna cevirir (serbest metin/hesap/eposta gecirmez)."""
+    kod = http_kod
+    if kod is None and hasattr(hata, "code") and isinstance(getattr(hata, "code", None), int):
+        kod = int(hata.code)
+    metin = str(hata or "").strip()
+    if kod is None and metin in IZINLI_HATA_SINIFLARI:
+        return metin
+    if kod is None and not metin:
+        return ""
+    if kod is None and metin:
+        m = _HTTP_KOD_RE.search(metin)
+        if m:
+            kod = int(m.group(1))
+    if kod is not None:
+        if kod in (400, 401, 403, 404, 408, 429):
+            return f"http_{kod}"
+        if 400 <= kod < 500:
+            return "http_4xx"
+        if 500 <= kod < 600:
+            return "http_5xx"
+    if isinstance(hata, TimeoutError):
+        return "zaman_asimi"
+    low = metin.casefold()
+    if any(k in low for k in ("zaman asimi", "zaman aşımı", "timeout", "timed out")):
+        return "zaman_asimi"
+    if isinstance(hata, OSError) or any(
+        k in low for k in ("baglanilamadi", "bağlanılamadı", "ag baglanti", "ağ bağlantı", "connection", "refused", "dns", "network")
+    ):
+        return "ag_hatasi"
+    if any(k in low for k in ("anahtar", "api_key", "bolge", "lisans", "desteklenmeyen", "yapilandirma", "eksik")):
+        return "yapilandirma_hatasi"
+    if isinstance(hata, ValueError) or any(
+        k in low for k in ("json", "yanit", "yanıt", "video yok", "url alinamadi", "file_id", "yonlendirme", "yönlendirme")
+    ):
+        return "yanit_hatasi"
+    return "islem_hatasi"
 
 
 def _varsayilan_para_birimi(saglayici: str) -> str:
@@ -267,13 +358,15 @@ def _film_slug(film: Any) -> str:
 
 
 def _birim_normalle(birim: dict[str, Any] | None) -> dict[str, int | float]:
+    """Yalniz gercekten saglanan birim alanlarini korur; gonderilmeyen/bilinmeyen sureyi uydurmaz."""
     b = birim if isinstance(birim, dict) else {}
-    return {
-        "token_girdi": _tam_sayi(b.get("token_girdi")),
-        "token_cikti": _tam_sayi(b.get("token_cikti")),
-        "saniye": round(_sayi(b.get("saniye")), 4),
-        "adet": _tam_sayi(b.get("adet")),
-    }
+    out: dict[str, int | float] = {}
+    for alan in ("token_girdi", "token_cikti", "adet"):
+        if alan in b and b[alan] is not None:
+            out[alan] = _tam_sayi(b[alan])
+    if "saniye" in b and b["saniye"] is not None:
+        out["saniye"] = round(_sayi(b["saniye"]), 4)
+    return out
 
 
 def _atomik_json_yaz_0600_kilitsiz(yol: Path, veri: dict[str, Any]) -> None:
@@ -311,9 +404,9 @@ def _fiyat_girisi_temizle(girdi: dict[str, Any]) -> dict[str, Any]:
     if pb:
         out["para_birimi"] = pb
     for alan in ("token_girdi_1m", "token_cikti_1m", "saniye", "adet"):
-        v = girdi.get(alan)
-        if v is not None and not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v) and v >= 0:
-            out[alan] = float(v)
+        v = _gecerli_oran(girdi.get(alan))
+        if v is not None:
+            out[alan] = v
     if isinstance(girdi.get("modeller"), dict):
         modeller: dict[str, dict[str, Any]] = {}
         for m_ad, m_val in girdi["modeller"].items():
@@ -446,9 +539,9 @@ def maliyet_hesapla(
 
     def _oran(alan: str) -> float:
         for kaynak in (mod_fiyat, sag_fiyat):
-            v = kaynak.get(alan)
-            if v is not None and not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v) and v >= 0:
-                return float(v)
+            v = _gecerli_oran(kaynak.get(alan))
+            if v is not None:
+                return v
         return 0.0
 
     para_birimi = (
@@ -459,10 +552,10 @@ def maliyet_hesapla(
 
     b = _birim_normalle(birim)
     maliyet = (
-        (float(b["token_girdi"]) / 1_000_000.0) * _oran("token_girdi_1m")
-        + (float(b["token_cikti"]) / 1_000_000.0) * _oran("token_cikti_1m")
-        + float(b["saniye"]) * _oran("saniye")
-        + float(b["adet"]) * _oran("adet")
+        (float(b.get("token_girdi", 0)) / 1_000_000.0) * _oran("token_girdi_1m")
+        + (float(b.get("token_cikti", 0)) / 1_000_000.0) * _oran("token_cikti_1m")
+        + float(b.get("saniye", 0.0)) * _oran("saniye")
+        + float(b.get("adet", 0)) * _oran("adet")
     )
     return round(max(0.0, maliyet), 6), para_birimi
 
@@ -478,13 +571,15 @@ def kaydet(
     para_birimi: str | None = None,
     kaynak: str = "tahmin",
     basarili: bool = True,
-    hata: str = "",
+    hata: Any = "",
+    http_kod: int | None = None,
     zaman: str | None = None,
     gizliler: Iterable[str] = (),
 ) -> dict[str, Any] | None:
     """Harcama defterine (~/.filmfactory/kullanim.jsonl) kilitli, append-only ve 0600 izinle tek satir ekler.
 
     Herhangi bir yazim/kilit/izin hatasinda asil isi bozmaz; yalniz logging.warning yazar ve None doner.
+    Ham saglayici hata metinleri deftere asla yazilmaz; yalniz izinli kisa hata_sinifi kaydedilir.
     """
     try:
         dizin = _kullanici_dizin()
@@ -504,7 +599,10 @@ def kaydet(
         hesaplanan_maliyet, hesaplanan_pb = maliyet_hesapla(sag_id, mod_ad, birim_temiz)
         if tahmini_maliyet is not None:
             maliyet = round(_sayi(tahmini_maliyet), 6)
-        elif basarili or (kaynak_ad == "gercek_usage" and (birim_temiz["token_girdi"] > 0 or birim_temiz["token_cikti"] > 0)):
+        elif basarili or (
+            kaynak_ad == "gercek_usage"
+            and (birim_temiz.get("token_girdi", 0) > 0 or birim_temiz.get("token_cikti", 0) > 0)
+        ):
             maliyet = hesaplanan_maliyet
         else:
             maliyet = 0.0
@@ -515,20 +613,21 @@ def kaydet(
             if zaman
             else dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         )
-        hata_temiz = "" if basarili else _gizli_temizle(hata, gizliler=gizliler, sinir=240)
+        hata_sinifi = "" if basarili else (hata_siniflandir(hata, http_kod=http_kod) or "islem_hatasi")
 
         satir: dict[str, Any] = {
             "zaman": zaman_str,
             "saglayici": sag_id,
             "model": mod_ad,
             "is": is_ad,
-            "film": _film_slug(film),
+            "film": _gizli_temizle(_film_slug(film), gizliler=gizliler, sinir=120),
             "birim": birim_temiz,
             "tahmini_maliyet": maliyet,
             "para_birimi": pb,
             "kaynak": kaynak_ad,
             "basarili": bool(basarili),
-            "hata": hata_temiz,
+            "hata": hata_sinifi,
+            "hata_sinifi": hata_sinifi,
         }
 
         yol = dizin / "kullanim.jsonl"
@@ -550,7 +649,7 @@ def kaydet(
 
 
 def kayitlari_oku() -> list[dict[str, Any]]:
-    """~/.filmfactory/kullanim.jsonl icindeki tum gecerli kayitlari kronolojik sirada doner."""
+    """~/.filmfactory/kullanim.jsonl icindeki tum gecerli kayitlari izinli alanlarla kronolojik sirada doner."""
     yol = kullanim_yolu()
     if not yol.is_file():
         return []
@@ -570,19 +669,23 @@ def kayitlari_oku() -> list[dict[str, Any]]:
             logger.warning("Bulut kullanim defterinde bozuk satir atlandi.")
             continue
         if isinstance(veri, dict):
+            basarili = bool(veri.get("basarili", True))
+            ham_hata = veri.get("hata_sinifi") or veri.get("hata") or ""
+            hata_kodu = "" if basarili else (hata_siniflandir(ham_hata) or "islem_hatasi")
             out.append(
                 {
                     "zaman": str(veri.get("zaman") or ""),
-                    "saglayici": str(veri.get("saglayici") or "bilinmeyen"),
-                    "model": str(veri.get("model") or ""),
-                    "is": str(veri.get("is") or "prompt"),
-                    "film": str(veri.get("film") or ""),
+                    "saglayici": _gizli_temizle(str(veri.get("saglayici") or "bilinmeyen"), sinir=64),
+                    "model": _gizli_temizle(str(veri.get("model") or ""), sinir=120),
+                    "is": str(veri.get("is") or "prompt") if str(veri.get("is") or "") in IS_TURLERI else "prompt",
+                    "film": _gizli_temizle(_film_slug(veri.get("film") or ""), sinir=120),
                     "birim": _birim_normalle(veri.get("birim")),
                     "tahmini_maliyet": round(_sayi(veri.get("tahmini_maliyet")), 6),
                     "para_birimi": str(veri.get("para_birimi") or "USD").strip().upper() or "USD",
-                    "kaynak": str(veri.get("kaynak") or "tahmin"),
-                    "basarili": bool(veri.get("basarili", True)),
-                    "hata": str(veri.get("hata") or ""),
+                    "kaynak": str(veri.get("kaynak") or "tahmin") if str(veri.get("kaynak") or "") in KAYNAKLAR else "tahmin",
+                    "basarili": basarili,
+                    "hata": hata_kodu,
+                    "hata_sinifi": hata_kodu,
                 }
             )
     return out
@@ -602,35 +705,123 @@ def _zaman_utc_ay(zaman: str) -> str:
         return s[:7] if len(s) >= 7 else ""
 
 
-def _colab_ciktisi_temizle(metin: str) -> list[str]:
+def _colab_bilinmiyor() -> dict[str, Any]:
+    return {"durum": "bilinmiyor", "ozet": "bilinmiyor", "bakiye": None, "tuketim": None, "oturum": None}
+
+
+def _colab_float_oku(metin: str) -> float | None:
+    m = _COLAB_SAYI_RE.search(metin)
+    if not m:
+        return None
+    try:
+        val = float(m.group(1).replace(",", "."))
+    except ValueError:
+        return None
+    return val if math.isfinite(val) and 0.0 <= val <= float(_MAX_SAYI) else None
+
+
+def _colab_alanlari_ayristir(metin: str) -> dict[str, Any]:
+    """Colab usage ciktisindan YALNIZ izinli sayisal alanlari (bakiye, tuketim, oturum) ayristirir."""
     temiz = _ANSI_RE.sub("", str(metin or ""))
-    satirlar: list[str] = []
+    bakiye: float | None = None
+    tuketim: str | None = None
+    oturum: int | None = None
     for ham in temiz.splitlines():
         s = ham.strip()
-        if not s:
+        if not s or s.startswith("[colab]"):
             continue
-        if s.startswith("[colab]"):
+        if _COLAB_TUKETIM_RE.search(s) and tuketim is None:
+            m_hiz = _COLAB_HIZ_RE.search(s)
+            if m_hiz:
+                sayi_str = m_hiz.group(1).replace(",", ".")
+                try:
+                    v = float(sayi_str)
+                except ValueError:
+                    v = -1.0
+                if math.isfinite(v) and 0.0 <= v <= float(_MAX_SAYI):
+                    ek = "/hr" if ("/" in s or "hr" in s.casefold() or "hour" in s.casefold() or "sa" in s.casefold()) else ""
+                    tuketim = f"{sayi_str}{ek}"
             continue
-        satirlar.append(_gizli_temizle(s, sinir=160))
-    return satirlar
+        if _COLAB_OTURUM_RE.search(s) and oturum is None:
+            v = _colab_float_oku(s)
+            if v is not None:
+                oturum = int(v)
+            continue
+        if _COLAB_BAKIYE_RE.search(s) and bakiye is None:
+            v = _colab_float_oku(s)
+            if v is not None:
+                bakiye = round(v, 4)
+            continue
+
+    parcalar: list[str] = []
+    if bakiye is not None:
+        parcalar.append(f"Bakiye: {bakiye:g} birim")
+    if tuketim is not None:
+        parcalar.append(f"Tüketim: {tuketim}")
+    if oturum is not None:
+        parcalar.append(f"Oturum: {oturum}")
+    if not parcalar:
+        return _colab_bilinmiyor()
+    return {
+        "durum": "hazir",
+        "ozet": " · ".join(parcalar),
+        "bakiye": bakiye,
+        "tuketim": tuketim,
+        "oturum": oturum,
+    }
 
 
-def colab_kullanim_sorgula(timeout: float = 2.5) -> dict[str, str]:
+def _colab_durum_temizle(veri: Any) -> dict[str, Any]:
+    """HTTP yanitlarina asla ham stdout, e-posta veya hesap satiri gecmez; yalniz izinli alanlar doner."""
+    if not isinstance(veri, dict):
+        return _colab_bilinmiyor()
+    durum = "hazir" if str(veri.get("durum") or "") == "hazir" else "bilinmiyor"
+    if durum != "hazir":
+        return _colab_bilinmiyor()
+    bakiye = _gecerli_oran(veri.get("bakiye"))
+    tuketim_raw = veri.get("tuketim")
+    tuketim = _gizli_temizle(str(tuketim_raw), sinir=32) if isinstance(tuketim_raw, str) and tuketim_raw.strip() else None
+    oturum_raw = veri.get("oturum")
+    oturum = _tam_sayi(oturum_raw) if isinstance(oturum_raw, (int, float)) and not isinstance(oturum_raw, bool) else None
+    parcalar: list[str] = []
+    if bakiye is not None:
+        parcalar.append(f"Bakiye: {bakiye:g} birim")
+    if tuketim is not None:
+        parcalar.append(f"Tüketim: {tuketim}")
+    if oturum is not None:
+        parcalar.append(f"Oturum: {oturum}")
+    if parcalar:
+        ozet = " · ".join(parcalar)
+    else:
+        ayrik = _colab_alanlari_ayristir(str(veri.get("ozet") or ""))
+        if ayrik["durum"] == "hazir":
+            return ayrik
+        return _colab_bilinmiyor()
+    return {
+        "durum": "hazir",
+        "ozet": ozet,
+        "bakiye": bakiye,
+        "tuketim": tuketim,
+        "oturum": oturum,
+    }
+
+
+def colab_kullanim_sorgula(timeout: float = 2.5) -> dict[str, Any]:
     """colab veya google-colab-cli varsa kisa zaman asimiyla `colab usage` sorgular.
 
+    Yalniz izinli sayisal alanlari (bakiye, tuketim, oturum) doner; ham stdout veya e-posta/hesap satiri dondurmez.
     CLI yoksa, oturum acik degilse ya da hata olusursa sessizce 'bilinmiyor' doner.
     """
-    bilinmiyor = {"durum": "bilinmiyor", "ozet": "bilinmiyor", "ham": ""}
     cli = shutil.which("colab") or shutil.which("google-colab-cli")
     if not cli:
-        return bilinmiyor
+        return _colab_bilinmiyor()
     if (
         "PYTEST_CURRENT_TEST" in os.environ
         and subprocess.run is _ORIJINAL_SUBPROCESS_RUN
         and shutil.which is _ORIJINAL_WHICH
         and not _gecici_yol_mu(cli)
     ):
-        return bilinmiyor
+        return _colab_bilinmiyor()
     sure = min(max(float(timeout), 0.1), 3.0)
     try:
         proc = subprocess.run(
@@ -642,17 +833,10 @@ def colab_kullanim_sorgula(timeout: float = 2.5) -> dict[str, str]:
             check=False,
         )
     except (OSError, subprocess.SubprocessError, ValueError):
-        return bilinmiyor
+        return _colab_bilinmiyor()
     if proc.returncode != 0:
-        return bilinmiyor
-    satirlar = _colab_ciktisi_temizle(proc.stdout or "")
-    if not satirlar:
-        return bilinmiyor
-    ozet = " · ".join(satirlar)
-    if len(ozet) > 160:
-        ozet = ozet[:157].rstrip() + "..."
-    ham = "\n".join(satirlar)[:500]
-    return {"durum": "hazir", "ozet": ozet, "ham": ham}
+        return _colab_bilinmiyor()
+    return _colab_alanlari_ayristir(proc.stdout or "")
 
 
 def ozet_hesapla(simdi: dt.datetime | None = None, *, colab_sorgula: bool = True) -> dict[str, Any]:
@@ -665,11 +849,7 @@ def ozet_hesapla(simdi: dt.datetime | None = None, *, colab_sorgula: bool = True
     kayitlar = kayitlari_oku()
     krediler = krediler_oku()
     fiyatlar = fiyatlar_oku()
-    colab_durum = (
-        colab_kullanim_sorgula()
-        if colab_sorgula
-        else {"durum": "bilinmiyor", "ozet": "bilinmiyor", "ham": ""}
-    )
+    colab_durum = _colab_durum_temizle(colab_kullanim_sorgula()) if colab_sorgula else _colab_bilinmiyor()
 
     sag_sirasi: list[str] = list(SAGLAYICI_META.keys())
     for ek_kaynak in (krediler.keys(), fiyatlar.keys(), (r["saglayici"] for r in kayitlar)):
@@ -725,15 +905,22 @@ def ozet_hesapla(simdi: dt.datetime | None = None, *, colab_sorgula: bool = True
             or str(meta.get("varsayilan_para_birimi") or "USD")
         )
 
-        harcanan = 0.0
-        bu_ay_harcanan = 0.0
+        toplam_pb: dict[str, float] = {}
+        bu_ay_pb: dict[str, float] = {}
         for r in liste:
             maliyet = r["tahmini_maliyet"] if (r["basarili"] or r["tahmini_maliyet"] > 0.0) else 0.0
-            harcanan += maliyet
-            if _zaman_utc_ay(r["zaman"]) == bu_ay_etiket:
-                bu_ay_harcanan += maliyet
-        harcanan = round(harcanan, 6)
-        bu_ay_harcanan = round(bu_ay_harcanan, 6)
+            r_pb = r["para_birimi"]
+            if maliyet > 0.0:
+                toplam_pb[r_pb] = round(toplam_pb.get(r_pb, 0.0) + maliyet, 6)
+                if _zaman_utc_ay(r["zaman"]) == bu_ay_etiket:
+                    bu_ay_pb[r_pb] = round(bu_ay_pb.get(r_pb, 0.0) + maliyet, 6)
+
+        harcama_para_birimleri = {pb: tutar for pb, tutar in sorted(toplam_pb.items()) if tutar > 0.0}
+        bu_ay_para_birimleri = {pb: tutar for pb, tutar in sorted(bu_ay_pb.items()) if tutar > 0.0}
+        harcanan = round(harcama_para_birimleri.get(para_birimi, 0.0), 6)
+        bu_ay_harcanan = round(bu_ay_para_birimleri.get(para_birimi, 0.0), 6)
+        eslesmeyen_harcama = {pb: tutar for pb, tutar in harcama_para_birimleri.items() if pb != para_birimi}
+        eslesmeyen_bu_ay = {pb: tutar for pb, tutar in bu_ay_para_birimleri.items() if pb != para_birimi}
 
         if baslangic > 0.0:
             referans_harcama = bu_ay_harcanan if donem == "aylik" else harcanan
@@ -754,6 +941,10 @@ def ozet_hesapla(simdi: dt.datetime | None = None, *, colab_sorgula: bool = True
                 "baslangic_kredisi": baslangic,
                 "harcanan_tahmini": harcanan,
                 "bu_ay_harcanan_tahmini": bu_ay_harcanan,
+                "harcama_para_birimleri": harcama_para_birimleri,
+                "bu_ay_para_birimleri": bu_ay_para_birimleri,
+                "eslesmeyen_harcama": eslesmeyen_harcama,
+                "eslesmeyen_bu_ay": eslesmeyen_bu_ay,
                 "kalan_tahmini": kalan_tahmini,
                 "kalan_oran": kalan_oran,
                 "esik_uyari": esik_uyari,

@@ -627,9 +627,10 @@ def test_kr1_prompt_saglayici_sohbet_usage_hata_ve_localhost_atlama(tmp_path: Pa
 def test_kr1_colab_kullanim_sorgula_cli_yok_hata_ve_gercek_cikti(monkeypatch: pytest.MonkeyPatch):
     import _bulut_kullanim as bk
 
-    # 1. CLI yok -> bilinmiyor
+    # 1. CLI yok -> bilinmiyor (ham alan yok)
     monkeypatch.setattr(bk.shutil, "which", lambda _cmd: None)
-    assert bk.colab_kullanim_sorgula() == {"durum": "bilinmiyor", "ozet": "bilinmiyor", "ham": ""}
+    bos_colab = bk.colab_kullanim_sorgula()
+    assert bos_colab["durum"] == "bilinmiyor" and bos_colab["ozet"] == "bilinmiyor" and "ham" not in bos_colab
 
     # 2. CLI var + basarili cikti (ANSI + update banner temizlenir)
     gorulen: list[dict[str, object]] = []
@@ -661,7 +662,8 @@ def test_kr1_colab_kullanim_sorgula_cli_yok_hata_ve_gercek_cikti(monkeypatch: py
         raise subprocess.TimeoutExpired(cmd=["colab", "usage"], timeout=2.5)
 
     monkeypatch.setattr(bk.subprocess, "run", sahte_timeout)
-    assert bk.colab_kullanim_sorgula() == {"durum": "bilinmiyor", "ozet": "bilinmiyor", "ham": ""}
+    to_colab = bk.colab_kullanim_sorgula()
+    assert to_colab["durum"] == "bilinmiyor" and to_colab["ozet"] == "bilinmiyor" and "ham" not in to_colab
 
     # 4. Non-zero exit (oturum yok) -> sessizce bilinmiyor
     monkeypatch.setattr(
@@ -669,7 +671,8 @@ def test_kr1_colab_kullanim_sorgula_cli_yok_hata_ve_gercek_cikti(monkeypatch: py
         "run",
         lambda *_a, **_kw: types.SimpleNamespace(returncode=1, stdout="", stderr="not authenticated"),
     )
-    assert bk.colab_kullanim_sorgula() == {"durum": "bilinmiyor", "ozet": "bilinmiyor", "ham": ""}
+    nz_colab = bk.colab_kullanim_sorgula()
+    assert nz_colab["durum"] == "bilinmiyor" and nz_colab["ozet"] == "bilinmiyor" and "ham" not in nz_colab
 
 
 def test_kr1_colab_sahte_betik_path_uzerinden_bulunur_ve_gecici_yol_onaylanir(
@@ -725,3 +728,205 @@ def test_kr1_krediler_ve_fiyatlar_birlestir_kilit_altinda_kayip_vermez(
     assert hatalar == []
     assert set(bk.krediler_oku().keys()) == set(saglayicilar)
     assert set(bk.fiyatlar_oku().keys()) == set(saglayicilar)
+
+
+# --- PAKET KR-1 EK-1 (Codex [46] P2-1, P2-2, P2-3, P3-1) ---
+
+
+def test_kr1_ek1_karisik_para_birimi_ayri_toplanir_esik_yalniz_eslesen_para_birimiyle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import _bulut_kullanim as bk
+
+    _izole_home(tmp_path, monkeypatch)
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor"})
+    simdi = dt.datetime(2026, 12, 7, 12, 0, tzinfo=dt.timezone.utc)
+
+    bk.krediler_yaz({"google_ai": {"baslangic_kredisi": 100.0, "para_birimi": "USD", "donem": "tek_sefer"}})
+    bk.kaydet(
+        saglayici="google_ai",
+        model="gemini-omni-1.2-flash",
+        is_turu="video",
+        film="film-kur",
+        birim={"saniye": 5, "adet": 1},
+        tahmini_maliyet=5.0,
+        para_birimi="USD",
+        kaynak="tahmin",
+        basarili=True,
+        zaman="2026-12-05T10:00:00Z",
+    )
+    bk.kaydet(
+        saglayici="google_ai",
+        model="gemini-omni-1.2-flash",
+        is_turu="video",
+        film="film-kur",
+        birim={"saniye": 8, "adet": 1},
+        tahmini_maliyet=80.0,
+        para_birimi="TRY",
+        kaynak="tahmin",
+        basarili=True,
+        zaman="2026-12-06T10:00:00Z",
+    )
+
+    ozet = bk.ozet_hesapla(simdi=simdi)
+    g = next(s for s in ozet["saglayicilar"] if s["id"] == "google_ai")
+    assert g["para_birimi"] == "USD"
+    assert g["harcanan_tahmini"] == pytest.approx(5.0)
+    assert g["bu_ay_harcanan_tahmini"] == pytest.approx(5.0)
+    assert g["kalan_tahmini"] == pytest.approx(95.0)
+    assert g["kalan_oran"] == pytest.approx(0.95)
+    assert g["esik_uyari"] is False
+    assert g["eslesmeyen_harcama"] == {"TRY": 80.0}
+    assert g["eslesmeyen_bu_ay"] == {"TRY": 80.0}
+    assert g["harcama_para_birimleri"] == {"TRY": 80.0, "USD": 5.0}
+
+
+def test_kr1_ek1_hata_ve_colab_hesap_proje_eposta_sizdirmaz(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import _bulut_kullanim as bk
+    import bulut_motor as bm
+
+    dizin = _izole_home(tmp_path, monkeypatch)
+    film = _film_hazirla(tmp_path, "sizinti-test")
+    depo = dizin / "cloud_apis.json"
+    depo.parent.mkdir(parents=True, exist_ok=True)
+    depo.write_text(json.dumps({"google_ai": "AIzaSyFakeKeyForLeakTest_12345"}), encoding="utf-8")
+    monkeypatch.setattr(bm, "CLOUD_APIS_PATH", depo)
+
+    fatura_no = "billingAccounts/012345-6789AB-CDEF01"
+    proje_no = "projects/gizli-proje-99"
+    eposta = "hesap@ornek.example"
+    colab_eposta = "kullanici@ornek.example"
+
+    monkeypatch.setattr(
+        bm,
+        "_http_json",
+        lambda *a, **k: (
+            403,
+            {"error": {"message": f"Denied for {fatura_no} in {proje_no} ({eposta})"}},
+        ),
+    )
+    with pytest.raises(RuntimeError):
+        bm.video_cek(film, "sc01_sh01", "google_ai", sure_sn=5, poll_aralik=0, max_poll=1)
+
+    ham_defter = (dizin / "kullanim.jsonl").read_text(encoding="utf-8")
+    for gizli in (fatura_no, proje_no, eposta):
+        assert gizli not in ham_defter
+
+    kayitlar = bk.kayitlari_oku()
+    assert len(kayitlar) == 1
+    assert kayitlar[0]["basarili"] is False
+    assert kayitlar[0]["hata"] == "http_403"
+    assert kayitlar[0]["hata_sinifi"] == "http_403"
+
+    # Colab stdout: hesap/eposta atilir, yalniz bakiye/tuketim/oturum ozeti doner ve ham alan yoktur
+    monkeypatch.setattr(bk.shutil, "which", lambda cmd: "/fake/bin/colab" if cmd == "colab" else None)
+    monkeypatch.setattr(
+        bk.subprocess,
+        "run",
+        lambda *_a, **_kw: types.SimpleNamespace(
+            returncode=0,
+            stdout=(
+                f"Account: {colab_eposta}\n"
+                "Compute units balance: 150.0\n"
+                "Consumption rate: 2.0/hr\n"
+                "Active sessions: 1\n"
+            ),
+            stderr="",
+        ),
+    )
+    colab_res = bk.colab_kullanim_sorgula()
+    assert colab_res["durum"] == "hazir"
+    assert "ham" not in colab_res
+    assert colab_eposta not in json.dumps(colab_res)
+    assert "150" in colab_res["ozet"]
+    assert "2.0/hr" in colab_res["ozet"]
+    assert "1" in colab_res["ozet"]
+
+
+def test_kr1_ek1_fal_sure_uydurmaz_ve_take_log_hatasinda_basarili_kayit_korunur(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import _bulut_kullanim as bk
+    import bulut_motor as bm
+
+    dizin = _izole_home(tmp_path, monkeypatch)
+    film = _film_hazirla(tmp_path, "fal-takelog-test")
+    depo = dizin / "cloud_apis.json"
+    depo.parent.mkdir(parents=True, exist_ok=True)
+    depo.write_text(
+        json.dumps({"fal_ai": "fal_test_key_123456", "google_ai": "AIzaSyTestKey_123456"}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(bm, "CLOUD_APIS_PATH", depo)
+    monkeypatch.setattr(bm, "_bekle", lambda _s: None)
+
+    # (a) fal.ai isteginde sure gonderilmez, yanitta da sure yok -> saniye: 9 uydurulmaz, adet: 1 yazilir
+    def sahte_fal_json(url, method="GET", headers=None, body=None, timeout=30):
+        if "queue.fal.run" in url and method == "POST":
+            return 200, {"status_url": "https://fal.example/st", "response_url": "https://fal.example/res"}
+        if "fal.example/st" in url:
+            return 200, {"status": "COMPLETED"}
+        if "fal.example/res" in url:
+            return 200, {"video": {"url": "https://dl.example/fal.mp4"}}
+        return 404, {}
+
+    monkeypatch.setattr(bm, "_http_json", sahte_fal_json)
+    monkeypatch.setattr(bm, "_http_istek", lambda *_a, **_k: (200, b"\x00\x00\x00\x18ftypmp42"))
+
+    res_fal = bm.video_cek(film, "sc01_sh01", "fal_ai", sure_sn=9, poll_aralik=0, max_poll=2)
+    assert res_fal["ok"] is True
+
+    kayitlar_a = bk.kayitlari_oku()
+    assert len(kayitlar_a) == 1
+    assert kayitlar_a[0]["saglayici"] == "fal_ai"
+    assert kayitlar_a[0]["basarili"] is True
+    assert kayitlar_a[0]["birim"].get("adet") == 1
+    assert "saniye" not in kayitlar_a[0]["birim"]
+
+    # (b) Tamamlanan bulut cekimi sonrasi yerel take-log OSError atsa da defterde basarili=True kayitlidir
+    monkeypatch.setattr(
+        bm,
+        "_http_json",
+        lambda *_a, **_k: (
+            200,
+            {
+                "status": "completed",
+                "steps": [{"type": "model_output", "content": [{"type": "video", "data": "AAAA"}]}],
+            },
+        ),
+    )
+    monkeypatch.setattr(bm, "_take_log_ekle", lambda *_a, **_k: (_ for _ in ()).throw(OSError("take-log salt okunur")))
+
+    with pytest.raises(OSError, match="take-log"):
+        bm.video_cek(film, "sc01_sh01", "google_ai", sure_sn=6, poll_aralik=0, max_poll=1)
+
+    kayitlar_b = bk.kayitlari_oku()
+    assert len(kayitlar_b) == 2
+    assert kayitlar_b[1]["saglayici"] == "google_ai"
+    assert kayitlar_b[1]["basarili"] is True
+    assert kayitlar_b[1]["birim"].get("saniye") == 6.0
+
+
+def test_kr1_ek1_prompt_saglayici_asiri_ve_sonlu_olmayan_token_metni_bozmaz(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    import _prompt_saglayici as ps
+
+    _izole_home(tmp_path, monkeypatch)
+    uc = ps.UcAyari(base_url="https://ornek.invalid/v1", model="bulut/m", zaman_asimi=30.0, anahtar="sk-test-key-12345")
+
+    # 1. prompt_tokens: 10**400 (OverflowError riski)
+    dev_json = ('{"choices": [{"message": {"content": "temiz-metin-1"}}], '
+                f'"usage": {{"prompt_tokens": {10**400}, "completion_tokens": 50}}}}').encode("utf-8")
+    monkeypatch.setattr(ps, "_ac", lambda _req, _to: io.BytesIO(dev_json))
+    with caplog.at_level(logging.WARNING):
+        yanit1 = ps.sohbet({"messages": [{"role": "user", "content": "x"}]}, uc)
+    assert yanit1["choices"][0]["message"]["content"] == "temiz-metin-1"
+
+    # 2. prompt_tokens: Infinity (json.loads float("inf"))
+    inf_json = b'{"choices": [{"message": {"content": "temiz-metin-2"}}], "usage": {"prompt_tokens": Infinity, "completion_tokens": 10}}'
+    monkeypatch.setattr(ps, "_ac", lambda _req, _to: io.BytesIO(inf_json))
+    yanit2 = ps.sohbet({"messages": [{"role": "user", "content": "y"}]}, uc)
+    assert yanit2["choices"][0]["message"]["content"] == "temiz-metin-2"
