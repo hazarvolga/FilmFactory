@@ -94,6 +94,14 @@ ALANLAR = """Return JSON only, with these string fields (they follow the studio 
 - avoid: at least 6 comma separated negative constraints that protect this shot; at least 2 of them must name this
   shot's own subject or setting (the wrong version of this character, creature, object or place), not only generic
   items like anatomy, anachronism or watermark.
+- PERIOD AND MATERIAL REALISM: name the era of the registered setting once, then describe each prop by how it was
+  actually made in that era (material, craft marks, wear, patina, small imperfections). No object, material or
+  finish from a later era may appear; put the likely anachronisms for this shot into `avoid`.
+- PHYSICAL INTEGRITY: for every important prop state in one sentence that it is a single intact piece, resting on a
+  real surface, with nothing floating, duplicated or detached (no parts hanging in the air).
+- OBJECT-ONLY SHOTS (REGISTERED has no character): no hands or people; all motion comes from the object itself and its
+  surroundings (flowing material, a flame's flicker, light moving across glass or metal, slow drifting particles)
+  and obeys real gravity and light.
 Hard rules:
 - Use ONLY the characters, place, time and objects in REGISTERED. Never invent a new character, person, crowd, creature,
   location or object. If REGISTERED has no character, show no person at all.

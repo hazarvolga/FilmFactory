@@ -118,3 +118,13 @@ Kontrolü olmayan kartlar (tür, kompozisyon, kurgu, renk) sessiz geçilir; `pro
 Avoid dışındaki bölümlerde `_isik_cevirici` uygulanır: Kelvin değeri gözlenebilir karşılığına çevrilir, oran, ekipman/marka ve yönetmen/DP adları temizlenir; filmin `look_dna.json → yasakli_terimler` listesi silinir. Liste ve karakter adları `girdi_imzasi`'na girer.
 
 Kurucunun belirlenimci kilitleri zengin yolda da kodla eklenir (model yazmaz): varlık ve sahne durumu (`asset_states`, dinamik durum), mekân yerleşimi (`spatial_layouts`), insan cilt ve uzak plan kuralı, gerçek dünya fizik kilidi (`fizik_profili` fantastik değilse) ve çoklu referans kilidi (`ref_mod`). Paragraf Avoid bölümünden önce yer alır; metni ve referans yolları `girdi_imzasi`'na girer, değişince kayıt bayatlar.
+
+## Kalite ölçütü (PZ-2)
+
+Hedef, elle yazılmış bölümlü bir H3 promptunun düzeyidir. Örnek metin modele verilmez (örnek sızıntısı AMAT gibi filmleri bozar); ölçüt `_prompt_zengin.ALANLAR` içinde üç soyut kuraldır:
+
+1. **Dönem ve malzeme gerçekliği:** dönem bir kez adlandırılır, her nesne o dönemde nasıl yapıldığına göre anlatılır (malzeme, zanaat izi, aşınma, patina, küçük kusurlar). Sonraki döneme ait nesne ya da doku olmaz; olası anakronizmler `avoid`'a yazılır.
+2. **Fiziksel bütünlük cümlesi:** önemli her nesne için tek parça, gerçek bir yüzeyde duran, havada ya da kopuk parçası olmayan bir cümle.
+3. **Karaktersiz nesne planı:** el ve insan yok; hareket nesnenin ve çevresinin kendisinden gelir (akan madde, alev titremesi, cam ya da metal üstünde gezen ışık, süzülen parçacıklar) ve yerçekimine uyar.
+
+Kelvin sayısı, ışık oranı ve yönetmen/ressam adı yasağı değişmedi; `_isik_cevirici` bunları çıktıdan zaten temizler. Çıktı kalitesi bu üç kural ve bölüm yapısı ile puanlanır, örneğin konusu ile değil. Gerçek model karşılaştırması (genel model, Gemini BYOK) ayrı bir canlı denemedir.
