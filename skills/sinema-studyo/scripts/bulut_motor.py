@@ -12,6 +12,7 @@ import argparse
 import base64
 import datetime as dt
 import json
+import logging
 import mimetypes
 import os
 import shutil
@@ -23,10 +24,14 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _bulut_kullanim  # noqa: E402
 import _ortak  # noqa: E402
 import _prompt_zengin  # noqa: E402
 
+logger = logging.getLogger(__name__)
+
 CLOUD_APIS_PATH = Path.home() / ".filmfactory" / "cloud_apis.json"
+_BASLANGIC_CLOUD_APIS_PATH = CLOUD_APIS_PATH
 REPO_ROOT = Path(__file__).resolve().parents[3]
 COLAB_NOTEBOOK = REPO_ROOT / "colab" / "seedvr2_4k_upscale.ipynb"
 
@@ -47,13 +52,22 @@ _bekle = time.sleep
 
 
 def _bulut_deposu_oku():
-    if not CLOUD_APIS_PATH.is_file():
+    yol = (Path.home() / ".filmfactory" / "cloud_apis.json") if CLOUD_APIS_PATH == _BASLANGIC_CLOUD_APIS_PATH else CLOUD_APIS_PATH
+    if not yol.is_file():
         return {}
     try:
-        veri = json.loads(CLOUD_APIS_PATH.read_text(encoding="utf-8"))
+        veri = json.loads(yol.read_text(encoding="utf-8"))
         return veri if isinstance(veri, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def _kullanim_kaydet(**kwargs):
+    """Defter yazim hatasi bulut isini asla bozmaz; yalniz uyari loglar."""
+    try:
+        _bulut_kullanim.kaydet(**kwargs)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Bulut kullanim kaydi yazilamadi: %s", exc)
 
 
 def anahtar_oku(provider):
@@ -381,21 +395,50 @@ def video_cek(film, shot_id, provider, sure_sn=6, poll_aralik=5, max_poll=60):
     kf_rel = shot.get("keyframe")
     kf_yol = (film / kf_rel) if kf_rel else None
 
-    if provider == "google_ai":
-        mp4_bytes = _omni_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll)
-        katman = "omni"
-    elif provider == "minimax_h3":
+    if provider == "minimax_h3":
         engel = _ortak.h3_bolge_sorunu(sl)
         if engel:
             raise RuntimeError(f"BOLGE/LISANS KAPISI (minimax_h3): {engel}")
-        mp4_bytes = _minimax_cek(key, prompt, sure_sn, kf_yol, poll_aralik, max_poll)
+
+    if provider == "google_ai":
+        model_ad = OMNI_MODEL
+        efektif_sure = float(int(max(OMNI_SURE_SN[0], min(OMNI_SURE_SN[1], round(sure_sn)))))
+        katman = "omni"
+    elif provider == "minimax_h3":
+        model_ad = "MiniMax-Hailuo-02"
+        efektif_sure = float(int(max(6, min(10, round(sure_sn)))))
         katman = "minimax_h3"
     elif provider == "fal_ai":
-        mp4_bytes = _fal_cek(key, prompt, kf_yol, poll_aralik, max_poll)
+        model_ad = "fal-ai/minimax/hailuo-02"
+        efektif_sure = float(max(0.0, sure_sn))
         katman = "fal_ai"
     else:
-        mp4_bytes = _higgsfield_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll)
+        model_ad = "higgsfield-video"
+        efektif_sure = float(int(max(4, min(10, round(sure_sn)))))
         katman = "higgsfield"
+
+    try:
+        if provider == "google_ai":
+            mp4_bytes = _omni_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll)
+        elif provider == "minimax_h3":
+            mp4_bytes = _minimax_cek(key, prompt, sure_sn, kf_yol, poll_aralik, max_poll)
+        elif provider == "fal_ai":
+            mp4_bytes = _fal_cek(key, prompt, kf_yol, poll_aralik, max_poll)
+        else:
+            mp4_bytes = _higgsfield_cek(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll)
+    except Exception as exc:
+        _kullanim_kaydet(
+            saglayici=provider,
+            model=model_ad,
+            is_turu="video",
+            film=film.name,
+            birim={"saniye": 0.0, "adet": 0},
+            kaynak="tahmin",
+            basarili=False,
+            hata=str(exc),
+            gizliler=(key,),
+        )
+        raise
 
     ts = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     take_stem = f"{shot_id}__{katman}__{ts}"
@@ -403,6 +446,16 @@ def video_cek(film, shot_id, provider, sure_sn=6, poll_aralik=5, max_poll=60):
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     out_mp4.write_bytes(mp4_bytes)
     _take_log_ekle(film, shot_id, take_stem, katman)
+    _kullanim_kaydet(
+        saglayici=provider,
+        model=model_ad,
+        is_turu="video",
+        film=film.name,
+        birim={"saniye": efektif_sure, "adet": 1},
+        kaynak="tahmin",
+        basarili=True,
+        gizliler=(key,),
+    )
     return {
         "ok": True,
         "shot": shot_id,
@@ -440,34 +493,48 @@ def glb_uret_meshy(film, ad, grup="objects", kaynak_gorsel=None, poll_aralik=5, 
 
     mime, b64 = _gorsel_base64(src)
     hdr = {"Authorization": f"Bearer {key}"}
-    kod, yanit = _http_json(
-        "https://api.meshy.ai/openapi/v1/image-to-3d",
-        method="POST", headers=hdr,
-        body={"image_url": f"data:{mime};base64,{b64}", "enable_pbr": True},
-        timeout=60,
-    )
-    task_id = yanit.get("result") or yanit.get("id")
-    if kod not in (200, 201, 202) or not task_id:
-        raise RuntimeError(f"Meshy 3D baslatilamadi (HTTP {kod})")
+    try:
+        kod, yanit = _http_json(
+            "https://api.meshy.ai/openapi/v1/image-to-3d",
+            method="POST", headers=hdr,
+            body={"image_url": f"data:{mime};base64,{b64}", "enable_pbr": True},
+            timeout=60,
+        )
+        task_id = yanit.get("result") or yanit.get("id")
+        if kod not in (200, 201, 202) or not task_id:
+            raise RuntimeError(f"Meshy 3D baslatilamadi (HTTP {kod})")
 
-    glb_url = None
-    for _ in range(max_poll):
-        kod, st = _http_json(f"https://api.meshy.ai/openapi/v1/image-to-3d/{task_id}", headers=hdr, timeout=30)
-        if kod != 200:
-            raise RuntimeError(f"Meshy 3D durum sorgusu basarisiz (HTTP {kod})")
-        durum = str(st.get("status") or "").upper()
-        if durum == "SUCCEEDED":
-            glb_url = (st.get("model_urls") or {}).get("glb")
-            break
-        if durum in ("FAILED", "EXPIRED"):
-            raise RuntimeError(f"Meshy 3D basarisiz: {st}")
-        _bekle(poll_aralik)
-    if not glb_url:
-        raise RuntimeError("Meshy 3D GLB URL alinamadi")
+        glb_url = None
+        for _ in range(max_poll):
+            kod, st = _http_json(f"https://api.meshy.ai/openapi/v1/image-to-3d/{task_id}", headers=hdr, timeout=30)
+            if kod != 200:
+                raise RuntimeError(f"Meshy 3D durum sorgusu basarisiz (HTTP {kod})")
+            durum = str(st.get("status") or "").upper()
+            if durum == "SUCCEEDED":
+                glb_url = (st.get("model_urls") or {}).get("glb")
+                break
+            if durum in ("FAILED", "EXPIRED"):
+                raise RuntimeError(f"Meshy 3D basarisiz: {st}")
+            _bekle(poll_aralik)
+        if not glb_url:
+            raise RuntimeError("Meshy 3D GLB URL alinamadi")
 
-    dl_kod, glb_bytes = _http_istek(glb_url, timeout=120)
-    if dl_kod != 200 or not glb_bytes:
-        raise RuntimeError(f"Meshy 3D GLB indirilemedi (HTTP {dl_kod})")
+        dl_kod, glb_bytes = _http_istek(glb_url, timeout=120)
+        if dl_kod != 200 or not glb_bytes:
+            raise RuntimeError(f"Meshy 3D GLB indirilemedi (HTTP {dl_kod})")
+    except Exception as exc:
+        _kullanim_kaydet(
+            saglayici="meshy_3d",
+            model="meshy-image-to-3d",
+            is_turu="gorsel",
+            film=film.name,
+            birim={"adet": 0},
+            kaynak="tahmin",
+            basarili=False,
+            hata=str(exc),
+            gizliler=(key,),
+        )
+        raise
 
     hedef = film / "01_bible" / "referans" / GRUP_KLASOR[grup] / f"{ad}.glb"
     hedef.parent.mkdir(parents=True, exist_ok=True)
@@ -480,6 +547,16 @@ def glb_uret_meshy(film, ad, grup="objects", kaynak_gorsel=None, poll_aralik=5, 
     grup_map[ad] = guncel_kayit
     cont[grup] = grup_map
     _ortak.json_yaz(cont_yol, cont)
+    _kullanim_kaydet(
+        saglayici="meshy_3d",
+        model="meshy-image-to-3d",
+        is_turu="gorsel",
+        film=film.name,
+        birim={"adet": 1},
+        kaynak="tahmin",
+        basarili=True,
+        gizliler=(key,),
+    )
     return {"ok": True, "provider": "meshy_3d", "ad": ad, "grup": grup, "glb": guncel_kayit["glb"], "bytes": len(glb_bytes)}
 
 
@@ -492,18 +569,42 @@ def ses_uret_elevenlabs(film, metin, cikti_ad="vo_01", voice_id="21m00Tcm4TlvDq8
         raise ValueError("Seslendirilecek metin bos olamaz.")
     film = Path(film)
     url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
-    kod, audio_bytes = _http_istek(
-        url, method="POST",
-        headers={"xi-api-key": key, "Accept": "audio/mpeg"},
-        body={"text": metin.strip(), "model_id": "eleven_multilingual_v2"},
-        timeout=60,
-    )
-    if kod != 200 or not audio_bytes:
-        raise RuntimeError(f"ElevenLabs ses uretilemedi (HTTP {kod})")
+    try:
+        kod, audio_bytes = _http_istek(
+            url, method="POST",
+            headers={"xi-api-key": key, "Accept": "audio/mpeg"},
+            body={"text": metin.strip(), "model_id": "eleven_multilingual_v2"},
+            timeout=60,
+        )
+        if kod != 200 or not audio_bytes:
+            raise RuntimeError(f"ElevenLabs ses uretilemedi (HTTP {kod})")
+    except Exception as exc:
+        _kullanim_kaydet(
+            saglayici="elevenlabs",
+            model="eleven_multilingual_v2",
+            is_turu="ses",
+            film=film.name,
+            birim={"adet": 0},
+            kaynak="tahmin",
+            basarili=False,
+            hata=str(exc),
+            gizliler=(key,),
+        )
+        raise
     temiz_ad = Path(cikti_ad).stem or "vo_01"
     hedef = film / "06_ses" / "vo" / f"{temiz_ad}.mp3"
     hedef.parent.mkdir(parents=True, exist_ok=True)
     hedef.write_bytes(audio_bytes)
+    _kullanim_kaydet(
+        saglayici="elevenlabs",
+        model="eleven_multilingual_v2",
+        is_turu="ses",
+        film=film.name,
+        birim={"adet": 1},
+        kaynak="tahmin",
+        basarili=True,
+        gizliler=(key,),
+    )
     return {"ok": True, "provider": "elevenlabs", "rel_path": hedef.relative_to(film).as_posix(), "bytes": len(audio_bytes)}
 
 

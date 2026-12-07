@@ -7,16 +7,24 @@ import datetime as dt
 import inspect
 import json
 import logging
+import math
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from ..config import (
     CONFIG_DIR,
@@ -76,7 +84,7 @@ _CLOUD_PROVIDERS: list[dict[str, Any]] = [
         "role": "4K Zamansal Video Upscale · ~30–90 sn",
         "env_var": "",
         "docs_url": "https://colab.research.google.com/",
-        "pricing_hint": "Ultra 2.000 birim/ay · Metal'de 16 dk/kare → A100'de ~30–90 sn",
+        "pricing_hint": "Kullanım durumu colab usage ile okunur (kesin bilgi: Google Colab)",
         "auth_type": "cli_oauth",
     },
     {
@@ -138,6 +146,14 @@ def _import_bulut_motor() -> Any:
     return bulut_motor
 
 
+def _import_bulut_kullanim() -> Any:
+    scripts_dir = str(SINEMA_PY.parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import _bulut_kullanim  # type: ignore[import-not-found]
+    return _bulut_kullanim
+
+
 def _mask_secret(raw: str) -> str:
     s = (raw or "").strip()
     if not s:
@@ -174,17 +190,22 @@ def _build_cloud_list() -> list[dict[str, Any]]:
         if p["auth_type"] == "cli_oauth":
             colab_bin = shutil.which("colab") or shutil.which("google-colab-cli")
             gcloud_bin = shutil.which("gcloud")
-            configured = bool(colab_bin or gcloud_bin)
-            detail = (
-                f"CLI hazır ({Path(colab_bin or gcloud_bin).name})"
-                if configured
-                else "google-colab-cli veya gcloud kurulu değil"
-            )
+            colab_durum = _import_bulut_kullanim().colab_kullanim_sorgula()
+            hazir = colab_durum.get("durum") == "hazir"
+            ozet = str(colab_durum.get("ozet") or "bilinmiyor")
+            if hazir:
+                pricing_hint = f"Colab kullanım: {ozet}"
+            elif colab_bin or gcloud_bin:
+                pricing_hint = "Colab kullanım durumu: bilinmiyor (CLI kurulu, oturum doğrulanmadı)"
+            else:
+                pricing_hint = "Colab kullanım durumu: bilinmiyor (CLI kurulu değil)"
             out.append({
                 **p,
-                "configured": configured,
-                "source": "cli" if configured else "none",
-                "masked_key": detail if configured else "",
+                "pricing_hint": pricing_hint,
+                "configured": hazir,
+                "source": "cli" if hazir else "none",
+                "masked_key": ozet if hazir else "",
+                "colab_durum": colab_durum,
             })
             continue
         saved = store.get(pid, "").strip()
@@ -253,6 +274,115 @@ class RevealRequest(BaseModel):
 
 class CloudApiKeyRequest(BaseModel):
     api_key: str
+
+
+_PARA_BIRIMI_RE = re.compile(r"^[A-Za-z0-9_.-]{1,12}$")
+
+
+def _sonlu_negatif_olmayan(deger: Any, *, istege_bagli: bool = False) -> float | None:
+    if deger is None and istege_bagli:
+        return None
+    if isinstance(deger, bool) or not isinstance(deger, (int, float)):
+        # Pydantic v2 alan dogrulayicilari yalniz ValueError'i ValidationError'a cevirir
+        raise ValueError("Sonlu ve 0 veya daha büyük bir sayı girin.")  # noqa: TRY004
+    sayi = float(deger)
+    if not math.isfinite(sayi) or sayi < 0.0 or sayi > 1e12:
+        raise ValueError("Sayı sonlu ve 0 veya daha büyük olmalıdır.")
+    return sayi
+
+
+def _para_birimi_dogrula(deger: Any, *, istege_bagli: bool = False) -> str | None:
+    if deger is None and istege_bagli:
+        return None
+    if not isinstance(deger, str):
+        raise ValueError("Para birimi metin olmalıdır.")  # noqa: TRY004
+    temiz = deger.strip().upper()
+    bk = _import_bulut_kullanim()
+    if not _PARA_BIRIMI_RE.fullmatch(temiz) or bk.gizli_anahtar_icerir_mi(temiz):
+        raise ValueError("Geçersiz para birimi (1-12 alfasayısal karakter).")
+    return temiz
+
+
+class CloudCreditEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    baslangic_kredisi: float
+    para_birimi: str
+    donem: Literal["tek_sefer", "aylik"]
+
+    @field_validator("baslangic_kredisi", mode="before")
+    @classmethod
+    def _val_baslangic(cls, v: Any) -> float:
+        res = _sonlu_negatif_olmayan(v, istege_bagli=False)
+        assert res is not None
+        return res
+
+    @field_validator("para_birimi", mode="before")
+    @classmethod
+    def _val_pb(cls, v: Any) -> str:
+        res = _para_birimi_dogrula(v, istege_bagli=False)
+        assert res is not None
+        return res
+
+
+class CloudModelPriceEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    para_birimi: str | None = None
+    token_girdi_1m: float | None = None
+    token_cikti_1m: float | None = None
+    saniye: float | None = None
+    adet: float | None = None
+
+    @field_validator("para_birimi", mode="before")
+    @classmethod
+    def _val_pb(cls, v: Any) -> str | None:
+        return _para_birimi_dogrula(v, istege_bagli=True)
+
+    @field_validator("token_girdi_1m", "token_cikti_1m", "saniye", "adet", mode="before")
+    @classmethod
+    def _val_fiyat(cls, v: Any) -> float | None:
+        return _sonlu_negatif_olmayan(v, istege_bagli=True)
+
+
+class CloudPriceEntry(CloudModelPriceEntry):
+    model_config = ConfigDict(extra="forbid")
+
+    modeller: dict[str, CloudModelPriceEntry] | None = None
+
+    @field_validator("modeller", mode="after")
+    @classmethod
+    def _val_modeller(cls, v: dict[str, CloudModelPriceEntry] | None) -> dict[str, CloudModelPriceEntry] | None:
+        if v is None:
+            return None
+        bk = _import_bulut_kullanim()
+        temiz: dict[str, CloudModelPriceEntry] = {}
+        for mod_ad, entry in v.items():
+            ad = str(mod_ad).strip() if isinstance(mod_ad, str) else ""
+            if not ad or len(ad) > 120 or any(ord(c) < 32 for c in ad) or bk.gizli_anahtar_icerir_mi(ad):
+                raise ValueError("Geçersiz model adı veya yasaklı/gizli değer.")
+            temiz[ad] = entry
+        return temiz
+
+
+class CloudCreditsUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    krediler: dict[str, CloudCreditEntry] | None = None
+    fiyatlar: dict[str, CloudPriceEntry] | None = None
+
+    @model_validator(mode="after")
+    def _val_sozlesme(self) -> CloudCreditsUpdateRequest:
+        if not self.krediler and not self.fiyatlar:
+            raise ValueError("En az bir kredi veya fiyat kaydı gönderilmelidir.")
+        bk = _import_bulut_kullanim()
+        for grup in (self.krediler, self.fiyatlar):
+            if grup is None:
+                continue
+            for pid in grup:
+                if not isinstance(pid, str) or pid not in bk.GECERLI_SAGLAYICILAR or bk.gizli_anahtar_icerir_mi(pid):
+                    raise ValueError("Bilinmeyen veya geçersiz bulut sağlayıcı.")
+        return self
 
 
 class QualityPolicyRequest(BaseModel):
@@ -529,7 +659,77 @@ async def launch_mlx_serve() -> dict[str, Any]:
 @router.get("/system/cloud-apis")
 async def list_cloud_apis() -> dict[str, Any]:
     """Lists cloud API connection statuses (never returns raw API keys)."""
-    return {"providers": _build_cloud_list(), "store_path": "~/.filmfactory/cloud_apis.json"}
+    return {"providers": await asyncio.to_thread(_build_cloud_list), "store_path": "~/.filmfactory/cloud_apis.json"}
+
+
+@router.get("/system/cloud-usage")
+async def get_cloud_usage() -> JSONResponse:
+    """Bulut harcama defteri ozeti, tahmini bakiye/esik durumu, kirilimlar ve dis konsol baglantilari."""
+    bk = _import_bulut_kullanim()
+    ozet = await asyncio.to_thread(bk.ozet_hesapla)
+    return JSONResponse(content=ozet, headers=_NO_STORE_HEADERS)
+
+
+def _reject_json_constant(val: str) -> Any:
+    raise ValueError(f"Geçersiz JSON sayısal sabit: {val}")
+
+
+@router.put("/system/cloud-credits")
+async def put_cloud_credits(request: Request) -> JSONResponse:
+    """Saglayici baslangic kredilerini ve/veya birim fiyat tablosunu 0600 izinle atomik kaydeder."""
+    bk = _import_bulut_kullanim()
+    if request.query_params:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "Sorgu parametresi desteklenmez."},
+            headers=_NO_STORE_HEADERS,
+        )
+    raw = await request.body()
+    try:
+        parsed = json.loads(raw.decode("utf-8"), parse_constant=_reject_json_constant)
+    except (UnicodeDecodeError, ValueError) as exc:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": f"Geçersiz JSON gövdesi: {bk._gizli_temizle(str(exc))}"},
+            headers=_NO_STORE_HEADERS,
+        )
+    if not isinstance(parsed, dict):
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "Gövde bir JSON nesnesi olmalıdır."},
+            headers=_NO_STORE_HEADERS,
+        )
+    try:
+        body = CloudCreditsUpdateRequest.model_validate(parsed)
+    except ValidationError as exc:
+        hatalar = []
+        for e in exc.errors(include_url=False, include_input=False, include_context=False):
+            temiz_loc = [
+                "***" if bk.gizli_anahtar_icerir_mi(str(parca)) else bk._gizli_temizle(str(parca), sinir=64)
+                for parca in (e.get("loc") or ())
+            ]
+            hatalar.append(
+                {
+                    "loc": temiz_loc,
+                    "msg": bk._gizli_temizle(str(e.get("msg") or "")),
+                    "type": str(e.get("type") or ""),
+                }
+            )
+        return JSONResponse(status_code=422, content={"detail": hatalar}, headers=_NO_STORE_HEADERS)
+
+    def _uygula() -> dict[str, Any]:
+        if body.krediler is not None:
+            bk.krediler_yaz({pid: item.model_dump() for pid, item in body.krediler.items()}, birlestir=True)
+        if body.fiyatlar is not None:
+            fiyat_payload = {
+                pid: item.model_dump(exclude_none=True)
+                for pid, item in body.fiyatlar.items()
+            }
+            bk.fiyatlar_yaz(fiyat_payload, birlestir=True)
+        return bk.ozet_hesapla()
+
+    ozet = await asyncio.to_thread(_uygula)
+    return JSONResponse(content=ozet, headers=_NO_STORE_HEADERS)
 
 
 @router.put("/system/cloud-apis/{provider}")
@@ -544,7 +744,7 @@ async def save_cloud_api(provider: str, body: CloudApiKeyRequest) -> dict[str, A
     store = _read_cloud_store()
     store[provider] = key
     _write_cloud_store(store)
-    return {"ok": True, "providers": _build_cloud_list()}
+    return {"ok": True, "providers": await asyncio.to_thread(_build_cloud_list)}
 
 
 @router.delete("/system/cloud-apis/{provider}")
@@ -555,7 +755,7 @@ async def delete_cloud_api(provider: str) -> dict[str, Any]:
     if provider in store:
         del store[provider]
         _write_cloud_store(store)
-    return {"ok": True, "providers": _build_cloud_list()}
+    return {"ok": True, "providers": await asyncio.to_thread(_build_cloud_list)}
 
 
 @router.post("/system/cloud-apis/{provider}/test")

@@ -1,0 +1,236 @@
+"""PAKET KR-1 (Backend) TDD testleri: GET /api/system/cloud-usage, PUT /api/system/cloud-credits ve colab_a100 gercek durumu."""
+from __future__ import annotations
+
+import json
+import stat
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from gui.backend.app import app
+from gui.backend.routes import system as sys_routes
+
+
+def _izole_ortam(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    ev = tmp_path / "home"
+    ev.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("HOME", str(ev))
+    cfg = ev / ".filmfactory"
+    monkeypatch.setattr(sys_routes, "_USER_CFG_DIR", cfg)
+    monkeypatch.setattr(sys_routes, "_CLOUD_APIS_PATH", cfg / "cloud_apis.json")
+    return cfg
+
+
+def test_kr1_cloud_apis_sabit_ultra_metni_yok_ve_colab_gercek_durumu(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+
+    # 1. CLI yok / bilinmiyor
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor", "ham": ""})
+    monkeypatch.setattr(sys_routes.shutil, "which", lambda _cmd: None)
+
+    client = TestClient(app)
+    r0 = client.get("/api/system/cloud-apis")
+    assert r0.status_code == 200
+    assert "Ultra 2.000 birim/ay" not in r0.text
+    assert "2.000 birim" not in r0.text
+
+    colab = next(p for p in r0.json()["providers"] if p["id"] == "colab_a100")
+    assert colab["configured"] is False
+    assert "bilinmiyor" in colab["pricing_hint"].lower()
+
+    # 2. Yalniz CLI kurulu ama oturum yok (colab usage bilinmiyor) -> sahte "kayitli" donmez
+    monkeypatch.setattr(sys_routes.shutil, "which", lambda cmd: "/fake/bin/colab" if cmd == "colab" else None)
+    r1 = client.get("/api/system/cloud-apis")
+    assert r1.status_code == 200
+    colab_cli_only = next(p for p in r1.json()["providers"] if p["id"] == "colab_a100")
+    assert colab_cli_only["configured"] is False
+    assert "bilinmiyor" in colab_cli_only["pricing_hint"].lower()
+
+    # 3. Gercek colab usage sonucu gelince durust ozet yansir
+    monkeypatch.setattr(
+        bk,
+        "colab_kullanim_sorgula",
+        lambda **_kw: {"durum": "hazir", "ozet": "Compute units remaining: 88.4", "ham": "Compute units remaining: 88.4"},
+    )
+    r2 = client.get("/api/system/cloud-apis")
+    assert r2.status_code == 200
+    colab_ok = next(p for p in r2.json()["providers"] if p["id"] == "colab_a100")
+    assert colab_ok["configured"] is True
+    assert "88.4" in colab_ok["masked_key"]
+    assert "88.4" in colab_ok["pricing_hint"]
+    assert "Ultra 2.000 birim/ay" not in r2.text
+
+
+def test_kr1_get_cloud_usage_bos_ve_dolu_sozlesmesi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    cfg = _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor", "ham": ""})
+
+    client = TestClient(app)
+
+    # Bos durum + Cache-Control: no-store
+    r_bos = client.get("/api/system/cloud-usage")
+    assert r_bos.status_code == 200
+    assert r_bos.headers.get("cache-control") == "no-store"
+    body = r_bos.json()
+    beklenen_anahtarlar = {
+        "bos",
+        "tahmini_notu",
+        "toplam_kayit",
+        "bu_ay_etiket",
+        "saglayicilar",
+        "colab_durum",
+        "film_kirilimi",
+        "is_kirilimi",
+        "son_kayitlar",
+        "krediler",
+        "fiyatlar",
+        "konsol_baglantilari",
+    }
+    assert beklenen_anahtarlar <= set(body.keys())
+    assert body["bos"] is True
+    assert body["toplam_kayit"] == 0
+    assert body["krediler"] == {}
+    assert body["fiyatlar"] == {}
+    assert body["colab_durum"]["durum"] == "bilinmiyor"
+    linkler = {x["url"] for x in body["konsol_baglantilari"]}
+    assert "https://aistudio.google.com/usage" in linkler
+    assert "https://console.cloud.google.com/billing" in linkler
+    assert "https://modal.com/settings/usage" in linkler
+
+    # PUT ile kredi ve fiyat tanimla, sonra deftere harcama kaydet
+    r_put = client.put(
+        "/api/system/cloud-credits",
+        json={
+            "krediler": {
+                "google_ai": {"baslangic_kredisi": 10.0, "para_birimi": "USD", "donem": "tek_sefer"},
+            },
+            "fiyatlar": {
+                "google_ai": {
+                    "para_birimi": "USD",
+                    "saniye": 0.5,
+                    "modeller": {"gemini-omni-1.2-flash": {"saniye": 1.0}},
+                }
+            },
+        },
+    )
+    assert r_put.status_code == 200
+    assert r_put.headers.get("cache-control") == "no-store"
+    assert (cfg / "krediler.json").is_file()
+    assert (cfg / "fiyatlar.json").is_file()
+    assert stat.S_IMODE((cfg / "krediler.json").stat().st_mode) == 0o600
+    assert stat.S_IMODE((cfg / "fiyatlar.json").stat().st_mode) == 0o600
+
+    # 9 saniye -> 9.0 USD -> kalan 1.0 USD (%10 < %20 -> esik_uyari True)
+    bk.kaydet(
+        saglayici="google_ai",
+        model="gemini-omni-1.2-flash",
+        is_turu="video",
+        film="ornek-film",
+        birim={"saniye": 9.0, "adet": 1},
+        kaynak="tahmin",
+        basarili=True,
+    )
+
+    r_dolu = client.get("/api/system/cloud-usage")
+    assert r_dolu.status_code == 200
+    assert r_dolu.headers.get("cache-control") == "no-store"
+    d = r_dolu.json()
+    assert d["bos"] is False
+    assert d["toplam_kayit"] == 1
+    g = next(s for s in d["saglayicilar"] if s["id"] == "google_ai")
+    assert g["baslangic_kredisi"] == pytest.approx(10.0)
+    assert g["harcanan_tahmini"] == pytest.approx(9.0)
+    assert g["kalan_tahmini"] == pytest.approx(1.0)
+    assert g["kalan_oran"] == pytest.approx(0.10)
+    assert g["esik_uyari"] is True
+    assert d["film_kirilimi"][0]["film"] == "ornek-film"
+    assert d["is_kirilimi"][0]["is"] == "video"
+    assert len(d["son_kayitlar"]) == 1
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},  # hic alan yok
+        {"krediler": {}},  # bos kredi sozlugu
+        {"krediler": {}, "fiyatlar": {}},  # her ikisi bos
+        {"extra_alan": 1},  # extra="forbid"
+        {"krediler": {"google_ai": {"baslangic_kredisi": -1, "para_birimi": "USD", "donem": "aylik"}}},  # negatif
+        {"krediler": {"google_ai": {"baslangic_kredisi": True, "para_birimi": "USD", "donem": "aylik"}}},  # bool sayi degil
+        {"krediler": {"google_ai": {"baslangic_kredisi": 10, "para_birimi": "USD", "donem": "haftalik"}}},  # gecersiz donem
+        {"krediler": {"bilinmeyen_saglayici": {"baslangic_kredisi": 10, "para_birimi": "USD", "donem": "aylik"}}},  # gecersiz saglayici
+        {"krediler": {"google_ai": {"baslangic_kredisi": 10, "para_birimi": "USD", "donem": "aylik", "api_key": "sk-1234567890"}}},  # ekstra/gizli anahtar
+        {"krediler": {"google_ai": {"baslangic_kredisi": 10, "para_birimi": "", "donem": "aylik"}}},  # bos para birimi
+        {"krediler": {"google_ai": {"baslangic_kredisi": 10, "para_birimi": "COK_UZUN_PARA_BIRIMI", "donem": "aylik"}}},  # 12+ char
+        {"fiyatlar": {"google_ai": {"saniye": -0.1}}},  # negatif fiyat
+        {"fiyatlar": {"google_ai": {"token_girdi_1m": "NaN"}}},  # NaN
+        {"fiyatlar": {"google_ai": {"token_cikti_1m": "Infinity"}}},  # Inf
+        {"fiyatlar": {"google_ai": {"modeller": {"AIzaSySecretKey12345678": {"saniye": 0.1}}}}},  # model adinda gizli anahtar
+        {"fiyatlar": {"google_ai": {"modeller": {"ok-model": {"saniye": -5}}}}},  # modelde negatif fiyat
+        {"fiyatlar": {"__proto__": {"saniye": 0.1}}},  # prototip/gecersiz saglayici
+    ],
+)
+def test_kr1_put_cloud_credits_gecersiz_govdeleri_422_ile_reddeder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, payload: dict
+):
+    cfg = _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor", "ham": ""})
+
+    client = TestClient(app)
+    r = client.put("/api/system/cloud-credits", json=payload)
+    assert r.status_code == 422
+    assert not (cfg / "krediler.json").exists()
+    assert not (cfg / "fiyatlar.json").exists()
+
+
+def test_kr1_put_cloud_credits_ham_nan_inf_reddeder_ve_gizli_anahtar_sizdirmaz(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    cfg = _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor", "ham": ""})
+
+    # Kayitli gizli API anahtari cloud-usage yanitina ASLA sizmaz
+    secret_key = "AIzaSyDoNotLeakInCloudUsage_999999"
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / "cloud_apis.json").write_text(json.dumps({"google_ai": secret_key}), encoding="utf-8")
+
+    client = TestClient(app)
+    for raw_bad in (
+        '{"krediler": {"google_ai": {"baslangic_kredisi": NaN, "para_birimi": "USD", "donem": "aylik"}}}',
+        '{"krediler": {"google_ai": {"baslangic_kredisi": Infinity, "para_birimi": "USD", "donem": "aylik"}}}',
+        '["liste-degil"]',
+    ):
+        r_bad = client.put("/api/system/cloud-credits", content=raw_bad, headers={"Content-Type": "application/json"})
+        assert r_bad.status_code == 422
+        assert r_bad.headers.get("cache-control") == "no-store"
+
+    # Sorgu parametresi reddi
+    r_q = client.put(
+        "/api/system/cloud-credits?foo=bar",
+        json={"krediler": {"google_ai": {"baslangic_kredisi": 5, "para_birimi": "USD", "donem": "aylik"}}},
+    )
+    assert r_q.status_code == 422
+
+    # 422 yaniti reddedilen gizli anahtari geri yankilamaz
+    r_leak_model = client.put(
+        "/api/system/cloud-credits",
+        json={"fiyatlar": {"google_ai": {"modeller": {secret_key: {"saniye": 0.1}}}}},
+    )
+    assert r_leak_model.status_code == 422
+    assert secret_key not in r_leak_model.text
+
+    r_leak_prov = client.put(
+        "/api/system/cloud-credits",
+        json={"krediler": {secret_key: {"baslangic_kredisi": 10, "para_birimi": "USD", "donem": "aylik"}}},
+    )
+    assert r_leak_prov.status_code == 422
+    assert secret_key not in r_leak_prov.text
+
+    r_usage = client.get("/api/system/cloud-usage")
+    assert r_usage.status_code == 200
+    assert secret_key not in r_usage.text

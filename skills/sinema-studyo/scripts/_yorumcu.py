@@ -146,7 +146,7 @@ def hikaye_sohbet(govde, timeout=None):
     """Hikaye zinciri sohbet cagrisi: hikaye_modeli BYOK ise _prompt_saglayici, degilse yerel MLX-Serve."""
     uc = hikaye_uc()
     if uc is not None:
-        return _prompt_saglayici.sohbet(govde, uc)
+        return _prompt_saglayici.sohbet(govde, uc, is_turu="hikaye")
     return _post("/v1/chat/completions", govde, timeout=timeout)
 
 
