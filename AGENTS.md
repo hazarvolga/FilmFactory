@@ -41,3 +41,4 @@ Bu depodaki tum film, fragman, kisa film ve sinematik AI video uretimleri **isti
 ## 6. Ekip Protokolu (Claude + Antigravity + Codex)
 - Roller, kanallar ve paket dongusu tek kaynakta: `docs/superpowers/EKIP.md`. Her ajan oturum basinda okur.
 - Antigravity uygular, Codex salt okunur denetler (`docs/superpowers/CODEX-HAT.md`), Claude test + merge + skills-sync yapar; GPU, H3 lisansi, yaratici onay ve push Hazar'indir.
+- **Codex icin:** Denetim raporunu (ONAY/RET, testler, bulgular) her zaman `docs/superpowers/CODEX-HAT.md` sonuna `### [N] CODEX -> CLAUDE | tarih saat | ONAY/RET` basligiyla yaz; yalniz sohbette birakma. Kod dosyasi degistirme, commit atma. Claude seni tek seferlik oturumla da cagirabilir (`EKIP.md` §2a).
