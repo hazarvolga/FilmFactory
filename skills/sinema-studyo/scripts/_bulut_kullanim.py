@@ -594,6 +594,39 @@ def krediler_yaz(krediler: dict[str, dict[str, Any]], *, birlestir: bool = False
     return tablo
 
 
+def _ham_oku_veya_yok(yol: Path) -> bytes | None:
+    try:
+        return Path(yol).read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def _ham_geri_yukle(yol: Path, eski: bytes | None) -> None:
+    """Birlesik yazimda ikinci dosya basarisiz olursa ilk dosyayi bayt duzeyinde eski haline dondurur (yoksa siler)."""
+    yol = Path(yol)
+    if eski is None:
+        try:
+            yol.unlink()
+        except FileNotFoundError:
+            pass
+        return
+    tmp_yol: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="wb", dir=yol.parent, delete=False) as f:
+            tmp_yol = f.name
+            os.chmod(tmp_yol, 0o600)
+            f.write(eski)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_yol, yol)
+    finally:
+        if tmp_yol and os.path.exists(tmp_yol):
+            try:
+                os.unlink(tmp_yol)
+            except OSError:
+                pass
+
+
 def kredi_fiyat_birlikte_yaz(
     krediler: dict[str, dict[str, Any]] | None,
     fiyatlar: dict[str, dict[str, Any]] | None,
@@ -620,10 +653,18 @@ def kredi_fiyat_birlikte_yaz(
                 for pid, val in krediler.items():
                     if isinstance(pid, str) and isinstance(val, dict):
                         kredi_tablo[pid] = _kredi_girisi_temizle(pid, val)
-            if krediler is not None:
-                _atomik_json_yaz_0600_kilitsiz(kredi_yol, {"krediler": kredi_tablo})
-            if fiyatlar is not None:
-                _atomik_json_yaz_0600_kilitsiz(fiyat_yol, {"fiyatlar": fiyat_tablo})
+            eski_kredi = _ham_oku_veya_yok(kredi_yol)
+            kredi_yazildi = False
+            try:
+                if krediler is not None:
+                    _atomik_json_yaz_0600_kilitsiz(kredi_yol, {"krediler": kredi_tablo})
+                    kredi_yazildi = True
+                if fiyatlar is not None:
+                    _atomik_json_yaz_0600_kilitsiz(fiyat_yol, {"fiyatlar": fiyat_tablo})
+            except BaseException:
+                if kredi_yazildi:
+                    _ham_geri_yukle(kredi_yol, eski_kredi)
+                raise
     return kredi_tablo, fiyat_tablo
 
 

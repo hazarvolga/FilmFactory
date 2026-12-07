@@ -665,3 +665,72 @@ def test_kr1_ek3_kredi_fiyat_birlikte_yaz_ortak_kilit_ve_tum_veya_hic(
     assert bk.krediler_oku()["google_ai"]["baslangic_kredisi"] == 5.0
     assert bk.fiyatlar_oku()["google_ai"]["token_girdi_1m"] == 1.0
     assert kt["google_ai"]["baslangic_kredisi"] == 5.0 and ft["google_ai"]["token_girdi_1m"] == 1.0
+
+
+def test_kr1_ek4_ikinci_dosya_yazimi_basarisizsa_birlesik_put_krediyi_geri_alir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Codex [55] P2: fiyat dosyasi ikinci os.replace'te ENOSPC verirse kredi dosyasi bayt duzeyinde eski haline doner."""
+    import errno
+    import os
+
+    cfg = _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor"})
+    client = TestClient(app, raise_server_exceptions=False)
+
+    ilk = client.put(
+        "/api/system/cloud-credits",
+        json={
+            "krediler": {"google_ai": {"baslangic_kredisi": 17.0, "para_birimi": "USD", "donem": "tek_sefer"}},
+            "fiyatlar": {"google_ai": {"para_birimi": "USD", "token_cikti_1m": 3.0}},
+        },
+    )
+    assert ilk.status_code == 200
+    kredi_once = (cfg / "krediler.json").read_bytes()
+    fiyat_once = (cfg / "fiyatlar.json").read_bytes()
+
+    gercek_replace = os.replace
+
+    def _replace(src, dst, *a, **kw):
+        if Path(dst).name == "fiyatlar.json":
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return gercek_replace(src, dst, *a, **kw)
+
+    monkeypatch.setattr(bk.os, "replace", _replace)
+    r = client.put(
+        "/api/system/cloud-credits",
+        json={
+            "krediler": {"google_ai": {"baslangic_kredisi": 91.0, "para_birimi": "USD", "donem": "tek_sefer"}},
+            "fiyatlar": {"google_ai": {"para_birimi": "USD", "token_cikti_1m": 9.0}},
+        },
+    )
+    assert r.status_code == 500
+    assert (cfg / "krediler.json").read_bytes() == kredi_once
+    assert (cfg / "fiyatlar.json").read_bytes() == fiyat_once
+    assert not list(cfg.glob("tmp*"))
+
+
+def test_kr1_ek4_ilk_yazim_icin_dosya_yoksa_geri_alma_dosyayi_siler(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import errno
+    import os
+
+    cfg = _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    gercek_replace = os.replace
+
+    def _replace(src, dst, *a, **kw):
+        if Path(dst).name == "fiyatlar.json":
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return gercek_replace(src, dst, *a, **kw)
+
+    monkeypatch.setattr(bk.os, "replace", _replace)
+    with pytest.raises(OSError):
+        bk.kredi_fiyat_birlikte_yaz(
+            {"google_ai": {"baslangic_kredisi": 5.0, "para_birimi": "USD", "donem": "tek_sefer"}},
+            {"google_ai": {"para_birimi": "USD", "token_cikti_1m": 1.0}},
+        )
+    assert not (cfg / "krediler.json").exists()
+    assert not (cfg / "fiyatlar.json").exists()
