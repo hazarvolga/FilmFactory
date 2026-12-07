@@ -672,3 +672,100 @@ def test_dublaj_dudak_cocuk_basarisizsa_ust_komut_hata_verir():
 
     kaynak = inspect.getsource(dublaj.k_dudak)
     assert "basarisiz" in kaynak
+
+
+def test_yonlendirme_engel_mesaji_kullanici_bilgisindeki_anahtari_icermez(ortam, monkeypatch):
+    import io
+    import urllib.error
+
+    ortam.ayar_yaz(bulut_kip="zorunlu")
+    anahtar = "SIZINTI-ANAHTARI-12345"
+
+    def sahte_ac(istek, timeout):
+        raise urllib.error.HTTPError(istek.full_url, 307, "r", {"Location": f"http://{anahtar}:x@127.0.0.1:9/v1"}, io.BytesIO(b""))
+
+    monkeypatch.setattr(_prompt_saglayici, "_ac", sahte_ac)
+    uc = _prompt_saglayici.UcAyari(base_url="https://uzak.example.com/v1", model="m", zaman_asimi=5, anahtar=anahtar)
+    with pytest.raises(_bulut_kip.YerelYolEngellendi) as hata:
+        _prompt_saglayici._gonder(uc, b"{}")
+    assert anahtar not in str(hata.value)
+
+
+def _dudak_kur(tmp_path, monkeypatch, cocuk):
+    """Sahte film + sahte ffmpeg/ses.py: (dublaj, a, seg, hedef, ed)."""
+    import argparse
+
+    import dublaj
+
+    film = tmp_path / "film"
+    seg = film / "06_ses" / "dublaj" / "en" / "_sc02_sh04.wav"
+    hedef = film / "04_cekim" / "takes_en" / "t__en.mp4"
+    ed = film / "05_kurgu" / "edit_en.json"
+    for p in (seg, hedef, ed):
+        p.parent.mkdir(parents=True, exist_ok=True)
+    seg.write_bytes(b"ESKI-WAV")
+    hedef.write_bytes(b"ESKI-MP4")
+    ed.write_text("{}", encoding="utf-8")
+    db = {"yuzler": [{"shot": "sc02_sh04"}], "satirlar": [{"at": 1, "sure": 2, "dublaj": {"en": "06_ses/d.wav"}}]}
+    edit = {"klipler": [{"take": "04_cekim/takes/t.mp4"}]}
+    monkeypatch.setattr(dublaj._ortak, "film_yolu", lambda _f: film)
+    monkeypatch.setattr(dublaj._diyalog_kilidi, "kilit_durumu", lambda _f: {})
+    monkeypatch.setattr(dublaj, "json_oku", lambda p: db if "dublaj" in Path(p).name else edit)
+    monkeypatch.setattr(dublaj._ortak, "kesmeler", lambda _f, _e: ([(0, 5, "sc02_sh04")], 24))
+    monkeypatch.setattr(dublaj._ortak, "edit_oku", lambda _f: {})
+    monkeypatch.setattr(dublaj._ortak, "take_log", lambda _f: {})
+    yazilan = []
+    monkeypatch.setattr(dublaj, "json_yaz", lambda p, v: yazilan.append(p))
+
+    class R:
+        returncode = 0
+        stderr = ""
+
+    def sahte_run(argv, **kw):
+        if argv[0] == "ffmpeg":
+            Path(argv[-1]).write_bytes(b"YENI-WAV")
+            return R()
+        return cocuk(argv)
+
+    monkeypatch.setattr(dublaj.subprocess, "run", sahte_run)
+    a = argparse.Namespace(film=str(film), dil="en", dry_run=False)
+    return dublaj, a, seg, hedef, yazilan
+
+
+def test_dudak_cocuk_basarisizsa_mevcut_wav_ve_video_korunur(ortam, tmp_path, monkeypatch):
+    class R:
+        returncode = 1
+
+    dublaj, a, seg, hedef, yazilan = _dudak_kur(tmp_path, monkeypatch, lambda argv: R())
+    with pytest.raises(SystemExit):
+        dublaj.k_dudak(a)
+    assert seg.read_bytes() == b"ESKI-WAV"
+    assert hedef.read_bytes() == b"ESKI-MP4"
+    assert yazilan == []
+    assert not list(seg.parent.glob("*.yeni.*")) and not list(hedef.parent.glob("*.yeni.*"))
+
+
+def test_dudak_cocuk_0_ama_cikti_yazmadiysa_eski_video_basari_sayilmaz(ortam, tmp_path, monkeypatch):
+    class R:
+        returncode = 0
+
+    dublaj, a, seg, hedef, yazilan = _dudak_kur(tmp_path, monkeypatch, lambda argv: R())
+    with pytest.raises(SystemExit):
+        dublaj.k_dudak(a)
+    assert hedef.read_bytes() == b"ESKI-MP4"
+    assert seg.read_bytes() == b"ESKI-WAV"
+    assert yazilan == []
+
+
+def test_dudak_cocuk_basariliysa_yeni_dosyalar_yayimlanir(ortam, tmp_path, monkeypatch):
+    class R:
+        returncode = 0
+
+    def cocuk(argv):
+        Path(argv[argv.index("-o") + 1]).write_bytes(b"YENI-MP4")
+        return R()
+
+    dublaj, a, seg, hedef, yazilan = _dudak_kur(tmp_path, monkeypatch, cocuk)
+    dublaj.k_dudak(a)
+    assert seg.read_bytes() == b"YENI-WAV" and hedef.read_bytes() == b"YENI-MP4"
+    assert len(yazilan) == 1

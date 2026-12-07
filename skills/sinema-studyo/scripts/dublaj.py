@@ -302,18 +302,29 @@ def k_dudak(a):
             subprocess.run([sys.executable, str(_ortak.SCRIPTS / "ses.py"), "dudak", str(kaynak), "--ses", str(seg),
                             "-o", str(hedef), "--dry-run"])
             continue
-        r = subprocess.run(["ffmpeg", "-v", "error", "-y", *girdi, "-filter_complex", ";".join(fc), "-map", "[o]", str(seg)],
+        # Gecici hedeflere yaz; yalniz cocuk basarili olunca yayimla (mevcut WAV/video basarisizlikta korunur).
+        seg_gecici = seg.with_name(seg.stem + ".yeni.wav")
+        hedef_gecici = hedef.with_name(hedef.stem + ".yeni.mp4")
+        seg.parent.mkdir(parents=True, exist_ok=True)
+        hedef.parent.mkdir(parents=True, exist_ok=True)
+        for g in (seg_gecici, hedef_gecici):
+            g.unlink(missing_ok=True)
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", *girdi, "-filter_complex", ";".join(fc), "-map", "[o]", str(seg_gecici)],
                            capture_output=True, text=True)
         if r.returncode:
+            seg_gecici.unlink(missing_ok=True)
             hata("segment sesi kurulamadi: " + r.stderr[-400:])
-        hedef.parent.mkdir(parents=True, exist_ok=True)
-        r = subprocess.run([sys.executable, str(_ortak.SCRIPTS / "ses.py"), "dudak", str(kaynak), "--ses", str(seg),
-                            "-o", str(hedef)])
-        if r.returncode == 0 and hedef.exists():
+        r = subprocess.run([sys.executable, str(_ortak.SCRIPTS / "ses.py"), "dudak", str(kaynak), "--ses", str(seg_gecici),
+                            "-o", str(hedef_gecici)])
+        if r.returncode == 0 and hedef_gecici.is_file():
+            os.replace(seg_gecici, seg)
+            os.replace(hedef_gecici, hedef)
             klip["take"] = str(hedef.relative_to(film))
             uretilen += 1
         else:
             basarisiz.append(shot)
+        for g in (seg_gecici, hedef_gecici):
+            g.unlink(missing_ok=True)
     if not a.dry_run:
         if basarisiz:
             hata("dudak esleme basarisiz: " + ", ".join(basarisiz) + (

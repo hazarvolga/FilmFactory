@@ -180,7 +180,8 @@ def _gonder(ayar_: UcAyari, veri: bytes) -> bytes:
                 raise _http_hatasi(exc, ayar_) from None
             yeni = urllib.parse.urljoin(hedef, konum)
             if _yerel_uc_mu(yeni):
-                _bulut_kip.yerel_yol_engelle(f"yerel yönlendirme ({urllib.parse.urlsplit(yeni).netloc})")
+                _parca = urllib.parse.urlsplit(yeni)  # kullanici bilgisi (anahtar) mesaja girmesin: yalniz ana makine
+                _bulut_kip.yerel_yol_engelle(f"yerel yönlendirme ({_parca.hostname or '?'})")
             anahtar = anahtar if (anahtar and _ayni_koken(hedef, yeni)) else None
             govde = govde if exc.code in GOVDE_KORUYAN_KODLAR else None
             hedef = yeni
