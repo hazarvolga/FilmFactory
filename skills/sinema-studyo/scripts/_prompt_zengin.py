@@ -233,6 +233,16 @@ def girdi_kur(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = No
     yasakli = dna.get("yasakli_terimler") if isinstance(dna.get("yasakli_terimler"), list) else []
     plan_alanlari = {k: shot[k] for k in PLAN_ALANLARI if shot.get(k) not in (None, "", [])}
     kilitli_lens = lens_kilidi(shot, dna)
+    plan_kacin = _kacinilacaklar(shot.get("kacinilacaklar_en"))
+    if shot.get("insan_yok") and not any("no people" in x.lower() for x in plan_kacin):
+        plan_kacin = [*plan_kacin, "no people", "no humans", "no crew"]
+    film_kacin = _kacinilacaklar(cont.get("kacinilacaklar_en"))
+    tum_kacin = list(film_kacin)
+    mevcut_kacin_low = {x.lower() for x in tum_kacin}
+    for x in plan_kacin:
+        if x.lower() not in mevcut_kacin_low:
+            mevcut_kacin_low.add(x.lower())
+            tum_kacin.append(x)
     girdi = {
         "plan": plan_alanlari,
         "sure_s": shot.get("duration_s"),
@@ -244,7 +254,7 @@ def girdi_kur(film: Path, shot: dict[str, Any], cont: dict[str, Any] | None = No
         "kimlikler": {"characters": karakterler, "location": mekan, "time": saat, "objects": nesneler, "asset_states": durumlar},
         "gorsel_kurallar": cont.get("gorsel_kurallar") or {},
         "capture_lock": str(cont.get("capture_lock") or ""),
-        "kacinilacaklar": _kacinilacaklar(cont.get("kacinilacaklar_en")),
+        "kacinilacaklar": tum_kacin,
         "yasakli_terimler": [str(x) for x in yasakli if str(x).strip()],
         "koru_adlar": karakter_adlari(cont),
         # Kurucunun belirlenimci kilitleri (durum, yerlesim, insan, fizik, referans): metne kodla eklenir, imzaya girer.

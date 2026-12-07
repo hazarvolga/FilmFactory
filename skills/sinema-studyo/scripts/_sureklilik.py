@@ -103,12 +103,12 @@ concrete and visual.
 - id: short lowercase snake_case (e.g. "rainy_kitchen", "early_morning_rain", "ifc_wireframe_model").
 - donem: ONE English line naming the era, place and look of the story world (e.g. "1670 Ottoman Istanbul, period-accurate
   costumes, architecture and objects, no modern elements"), or "" when the story is contemporary or the era is not stated.
-- capture_lock: film-specific camera and lens language for every frame (from brief/story, e.g. sea-level handheld swell, no whip pan).
-- grade_lock: film-specific neutral colour and contrast (no stylized look).
-- gorsel_kurallar: object with ENGLISH film-specific rules: bakis_yonu (subject framing/gaze direction), anatomi (for humans: natural human posture; if ONLY animals appear, natural animal posture on four legs, never bipedal/humanoid or clothes; "" if no characters), fizik (physical grounding for ships/vehicles/props).
-- kurallar_tr: concise TURKISH equivalents for the 6 rule cards: capture_lock, grade_lock, audio_default, bakis_yonu, anatomi, fizik.
-- kacinilacaklar: concise Turkish list of what MUST NOT appear (e.g. "insan, hizli cevirme, muzik"), or "".
-- kacinilacaklar_en: concise ENGLISH negative-prompt avoidance list matching brief/story bans (e.g. "no people, no humans, no crew, no whip pan"), or "".
+- capture_lock: film-specific camera and lens language derived strictly from the brief/story, or "" when not stated.
+- grade_lock: film-specific neutral colour and contrast derived from the brief/story (no stylized look), or "" when not stated.
+- gorsel_kurallar: object with ENGLISH film-specific rules derived from the brief/story: bakis_yonu (subject framing/gaze direction, or "" if not stated), anatomi (for humans: natural human posture; if ONLY animals appear, natural animal posture on four legs, never bipedal/humanoid or clothes; "" if no characters), fizik (physical grounding for vehicles/props, or "" if not stated). Never copy generic stock phrases.
+- kurallar_tr: concise TURKISH equivalents for the 6 rule cards (capture_lock, grade_lock, audio_default, bakis_yonu, anatomi, fizik); return "" for any card not stated in the brief/story.
+- kacinilacaklar: concise Turkish comma-separated list ONLY of bans explicitly written in the brief/story; return "" if the brief bans section is empty or no bans are stated.
+- kacinilacaklar_en: concise ENGLISH negative-prompt avoidance list matching ONLY bans explicitly written in the brief/story; return "" if the brief bans section is empty or no bans are stated. NEVER forbid people when characters appear in the story.
 - plan_baglari: for each shot id, the location id, the time id and the character ids it uses ("" or [] if none).
 Return only the JSON."""
 
@@ -380,10 +380,14 @@ def _yaratik_olumlu_geciyor_mu(anahtar, metin):
     return False
 
 
-def eksik_yaratiklar(oneri, hikaye):
+def eksik_yaratiklar(oneri, hikaye, *, brief_md="", anlatim="", shots=None):
     """Hikayede olumlu bicimde adi gecen yaratik (kurtadam, vampir, iblis ...) karakter olarak yoksa Ingilizce adlari."""
     hikaye = _HAYALET_BILESIK_RE.sub(" ", str(hikaye or ""))
-    insansiz = bool(_INSAN_YOK_RE.search(hikaye))
+    insansiz = (
+        _sureklilik_kalite.film_insansiz_mi(brief_md=brief_md, anlatim=anlatim, shots=shots, oneri=oneri)
+        if (brief_md or anlatim or shots is not None)
+        else _sureklilik_kalite.film_insansiz_mi(anlatim=hikaye, oneri=oneri)
+    )
     bulunan = []
     for anahtar, en in HIKAYE_YARATIK.items():
         if insansiz and en == "giant":
@@ -597,11 +601,26 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
     sonuc = temizle(ham, brief_md, {s.get("id") for s in shots}, anlatim=anlatim, shots=shots)
     sonuc["uyarilar"].extend(kesme_uyarilari)
     hikaye = f"{anlatim}\n{brief_md}"
+    insan_yasak = _sureklilik_kalite.film_insansiz_mi(
+        brief_md=brief_md, anlatim=anlatim, shots=shots, oneri=sonuc["oneri"],
+    )
+    kayitli_karakter_var = bool(re.search(r"(?m)^\s*characters\s*:\s*\S", str(kayitli or "")))
+    adli_kisiler = [] if (insan_yasak or kayitli_karakter_var) else _sureklilik_kalite.hikayedeki_kisi_adlari(anlatim=anlatim, brief_md=brief_md, shots=shots)
     donem_ipucu = str(sonuc["oneri"].get("donem") or "")
-    eksik_yaratik = eksik_yaratiklar(sonuc["oneri"], hikaye)
-    eksik_ogeler = _sureklilik_kalite.eksik_hikaye_ogeleri(sonuc["oneri"], hikaye, donem=donem_ipucu)
-    if eksik_yaratik or eksik_ogeler:       # anlatimdaki yaratik, insan grubu, arac veya nesne atlandi: bir kez geri bildirimle yeniden iste
+    eksik_yaratik = eksik_yaratiklar(sonuc["oneri"], hikaye, brief_md=brief_md, anlatim=anlatim, shots=shots)
+    eksik_ogeler = _sureklilik_kalite.eksik_hikaye_ogeleri(
+        sonuc["oneri"], hikaye, donem=donem_ipucu, brief_md=brief_md, anlatim=anlatim, shots=shots,
+    )
+    bos_kadro = (not insan_yasak) and (not kayitli_karakter_var) and bool(adli_kisiler) and not (sonuc["oneri"].get("characters") or {})
+    if eksik_yaratik or eksik_ogeler or bos_kadro:       # anlatimdaki yaratik, adli kisi, insan grubu, arac veya nesne atlandi: tek tur yeniden iste
         parcalar = []
+        if bos_kadro:
+            kisi_liste = ", ".join(adli_kisiler)
+            kayitli_ek = f" Reuse matching ids from REGISTERED ({kayitli.strip()}) when present." if kayitli.strip() else ""
+            parcalar.append(
+                f"The characters list is EMPTY, but the story/shots explicitly name people: {kisi_liste}. "
+                f"Add a character entry (tur insan) for each named person with era-accurate visual appearance and clothing.{kayitli_ek}"
+            )
         if eksik_yaratik:
             parcalar.append(
                 "Add a separate character entry for each creature: "
@@ -622,11 +641,23 @@ def oner(brief_md, shots, gonder=None, anlatim="", kayitli=""):
         ipucu = "COVERAGE: " + " ".join(parcalar) + " Keep existing items and return the full JSON again."
         govde2 = {**govde, "messages": [*govde["messages"], {"role": "assistant", "content": json.dumps(ham)}, {"role": "user", "content": ipucu}]}
         try:
-            sonuc = temizle(json.loads(gonder(govde2)["choices"][0]["message"]["content"]), brief_md, {s.get("id") for s in shots}, anlatim=anlatim, shots=shots)
-        except (_prompt_saglayici.SaglayiciHatasi, _mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi, urllib.error.URLError, OSError, KeyError, IndexError, TypeError, ValueError, OneriHatasi):
+            ham2, kesme_uyarilari2 = _yaniti_oku(gonder(govde2))
+            sonuc2 = temizle(ham2, brief_md, {s.get("id") for s in shots}, anlatim=anlatim, shots=shots)
+            sonuc2["uyarilar"].extend(kesme_uyarilari2)
+            sonuc = sonuc2
+        except (_Kesildi, _prompt_saglayici.SaglayiciHatasi, _mlx_istemci.MlxHatasi, _yorumcu.YorumHatasi, urllib.error.URLError, OSError, KeyError, IndexError, TypeError, ValueError, OneriHatasi):
             pass
-        _kapsa(sonuc["oneri"], sonuc["uyarilar"], eksik_yaratiklar(sonuc["oneri"], hikaye))
-        eksik_ogeler = _sureklilik_kalite.eksik_hikaye_ogeleri(sonuc["oneri"], hikaye, donem=str(sonuc["oneri"].get("donem") or ""))
+        _kapsa(sonuc["oneri"], sonuc["uyarilar"], eksik_yaratiklar(sonuc["oneri"], hikaye, brief_md=brief_md, anlatim=anlatim, shots=shots))
+        eksik_ogeler = _sureklilik_kalite.eksik_hikaye_ogeleri(
+            sonuc["oneri"], hikaye, donem=str(sonuc["oneri"].get("donem") or ""),
+            brief_md=brief_md, anlatim=anlatim, shots=shots,
+        )
+    if (not insan_yasak) and adli_kisiler and not (sonuc["oneri"].get("characters") or {}):
+        kisi_str = ", ".join(adli_kisiler)
+        sonuc["uyarilar"].append(
+            f"Boş kadro uyarısı: anlatımda/planlarda adı geçen kişiler ({kisi_str}) tespit edildi ancak model hiç karakter üretmedi. "
+            "Kadro ve mekânlar > Karakter ekle üzerinden karakterleri ekleyin veya öneriyi yeniden çalıştırın."
+        )
     yeni_oneriler = [
         {"tur": e["tur"], "ad": e["ad"], "neden": e["neden"]}
         for e in eksik_ogeler
@@ -742,6 +773,283 @@ def donem_doldur(film, yaz=True):
     return cikarilan
 
 
+_WHIP_PAN_YASAK_RE = re.compile(r"\b(?:whip\s*pan|h[ıi]zl[ıi]\s+[cç]evirme)\b", re.IGNORECASE)
+_MUZIK_YASAK_RE = re.compile(
+    r"\b(?:m[uü]zik\s+yok|m[uü]ziksiz|m[uü]zik\s+olmas[ıi]n|no\s+music|without\s+music)\b"
+    r"|(?:\bm[uü]zik\s*:\s*yok\b|\byasaklar\s*:[^\n]*\bm[uü]zik\b)",
+    re.IGNORECASE,
+)
+_YASAKLAR_BOLUM_RE = re.compile(r"(?im)^[ \t]*(?:#{1,4}[ \t]*yasaklar\b|[-*][ \t]*yasaklar\s*:|yasaklar\s*:)")
+_YASAK_MUZIK_KELIME_RE = re.compile(r"\b(?:m[uü]zik|music)\b", re.IGNORECASE)
+
+
+def _brief_muzik_yasak_mi(hikaye):
+    """Brief/anlatimda muzik yasagi (satir ici veya cok satirli '## Yasaklar\\n- Müzik') acikca yaziliysa True."""
+    metin = str(hikaye or "")
+    if _MUZIK_YASAK_RE.search(metin):
+        return True
+    satirlar = metin.splitlines()
+    for i, satir in enumerate(satirlar):
+        if not _YASAKLAR_BOLUM_RE.match(satir):
+            continue
+        baslik_mi = satir.lstrip().startswith("#")
+        for sonraki in satirlar[i + 1 : i + 12]:
+            s = sonraki.strip()
+            if not s:
+                if not baslik_mi:
+                    break
+                continue
+            if s.startswith("#"):
+                break
+            if not baslik_mi and re.match(r"^[-*]\s*[^:\n]{2,40}:", s) and not sonraki.startswith((" ", "\t")):
+                break
+            if _YASAK_MUZIK_KELIME_RE.search(s):
+                return True
+    return False
+_GOZ_TEMASI_RE = re.compile(
+    r"\b(?:direct\s+eye\s+contact|eye\s+contact|g[oö]z\s+temas[ıi]\w*|kameraya\s+bak\w*)\b",
+    re.IGNORECASE,
+)
+_SEA_LEVEL_RE = re.compile(
+    r"\b(?:sea[- ]level\s+handheld|deniz\s+seviyesinden\s+el\s+kameras[ıi])\b",
+    re.IGNORECASE,
+)
+
+# SK-10: Eski SISTEM/sablon ornek dizelerinin normalize bicimleri (kucuk harf, TR->ASCII, noktalama/bosluk temiz).
+_ORNEK_SIZINTI_KACIN_TR = frozenset({
+    "insan hizli cevirme muzik",
+    "insan hizli cevirme",
+    "no people no humans no crew no whip pan",
+    "no people no humans no whip pan",
+    "no music",
+    "muzik yok",
+})
+_ORNEK_SIZINTI_KACIN_EN = frozenset({
+    "no people no humans no crew no whip pan",
+    "no people no humans no whip pan",
+    "no people no humans no crew",
+    "no music",
+})
+_ORNEK_SIZINTI_CAPTURE = frozenset({
+    "sea level handheld swell no whip pan",
+    "deniz seviyesinden el kamerasi hizli cevirme yok",
+    "film specific camera and lens language for every frame",
+})
+_ORNEK_SIZINTI_GRADE = frozenset({
+    "neutral natural color soft contrast no stylized color grade",
+    "film specific neutral colour and contrast no stylized look",
+    "no stylized look",
+})
+_ORNEK_SIZINTI_BAKIS = frozenset({
+    "direct eye contact",
+    "no direct eye contact",
+    "dogrudan goz temasi",
+    "dogrudan goz temasi yok",
+    "subject framing gaze direction",
+})
+_ORNEK_SIZINTI_AUDIO = frozenset({
+    "no music",
+    "muzik yok",
+    "natural ambience only no music",
+    "natural ambience only no dialogue no speech no voices no music",
+})
+_ORNEK_SIZINTI_FIZIK = frozenset({
+    "physical grounding for ships vehicles props",
+    "physical grounding for vehicles props",
+})
+
+_TEKIL_INSAN_YASAK_RE = re.compile(
+    r"^\s*(?:"
+    r"(?:no|without|zero|avoid)\s+(?:people|humans?|crew|persons?|extras?)"
+    r"|insan(?:lar|s[ıi]z)?(?:\s+yok)?"
+    r"|ekip(?:\s+yok)?"
+    r"|fig[uü]ran(?:lar)?(?:\s+yok)?"
+    r"|kimse\s+yok"
+    r")\s*$",
+    re.IGNORECASE,
+)
+_ACIK_OLUMSUZ_INSAN_RE = re.compile(
+    r"\b(?:"
+    r"(?:no|without|zero|avoid)\s+(?:people|humans?|crew|persons?|extras?)"
+    r"|insan(?:lar)?\s+yok|insans[ıi]z|ekip\s+yok|fig[uü]ran(?:lar)?\s+yok|kimse\s+yok"
+    r")\b",
+    re.IGNORECASE,
+)
+_SATIR_ICI_INSAN_YASAK_RE = re.compile(
+    r"\b(?:"
+    r"(?:no|without|zero|avoid)\s+(?:people|humans?|crew|persons?|extras?)"
+    r"|insan(?:lar|s[ıi]z)?(?:\s+yok)?"
+    r"|ekip(?:\s+yok)?"
+    r"|fig[uü]ran(?:lar)?(?:\s+yok)?"
+    r"|kimse\s+yok"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def _ornek_norm(deger):
+    return " ".join(_kimlik_ad.katla(deger))
+
+
+def _ornek_acikca_isteniyor_mu(alan, norm, hikaye, *, insan_yasak=None):
+    if insan_yasak is None:
+        insan_yasak = _sureklilik_kalite.film_insansiz_mi(anlatim=hikaye)
+    if alan == "kacinilacaklar":
+        # Brief/anlatim insani acikca yasakliyorsa ('İnsan yok') TR insan yasagi kopya sizinti sayilmaz (Kalyon uyumu).
+        if norm == "insan hizli cevirme muzik":
+            return insan_yasak
+        if norm in ("no music", "muzik yok"):
+            return _brief_muzik_yasak_mi(hikaye)
+        return insan_yasak and bool(_WHIP_PAN_YASAK_RE.search(hikaye))
+    if alan == "kacinilacaklar_en":
+        if norm == "no people no humans no crew":
+            return insan_yasak
+        if norm == "no music":
+            return _brief_muzik_yasak_mi(hikaye)
+        return insan_yasak and bool(_WHIP_PAN_YASAK_RE.search(hikaye))
+    if alan in ("capture_lock", "kurallar_tr.capture_lock"):
+        if "sea level" in norm or "deniz seviyesinden" in norm:
+            return bool(_SEA_LEVEL_RE.search(hikaye)) and bool(_WHIP_PAN_YASAK_RE.search(hikaye))
+        return False
+    if alan in ("gorsel_kurallar.bakis_yonu", "kurallar_tr.bakis_yonu"):
+        if "eye contact" in norm or "goz temasi" in norm:
+            return bool(_GOZ_TEMASI_RE.search(hikaye))
+        return False
+    if alan in ("audio_default", "kurallar_tr.audio_default"):
+        return _brief_muzik_yasak_mi(hikaye)
+    return False
+
+
+def _ornek_sizintisi_temizle(oneri, hikaye, uyarilar, ham=None, *, film_insansiz=None):
+    """SK-10: Modelin SISTEM/sablon ornek dizelerini birebir kopyaladigi alanlari (mevcut _INSAN_YOK_RE oncesi) temizler."""
+    ust_kontroller = (
+        ("kacinilacaklar", _ORNEK_SIZINTI_KACIN_TR),
+        ("kacinilacaklar_en", _ORNEK_SIZINTI_KACIN_EN),
+        ("capture_lock", _ORNEK_SIZINTI_CAPTURE),
+        ("grade_lock", _ORNEK_SIZINTI_GRADE),
+        ("audio_default", _ORNEK_SIZINTI_AUDIO),
+    )
+    uyarilan_audio = False
+    for alan, ornekler in ust_kontroller:
+        deger = str(oneri.get(alan) or "").strip()
+        if not deger:
+            continue
+        norm = _ornek_norm(deger)
+        if norm in ornekler and not _ornek_acikca_isteniyor_mu(alan, norm, hikaye, insan_yasak=film_insansiz):
+            if alan in oneri:
+                oneri[alan] = ""
+            uyarilar.append(f"{alan}: sistem istemi örneği birebir kopyalandığı için temizlendi ({deger})")
+            if alan == "audio_default":
+                uyarilan_audio = True
+
+    sozluk_kontroller = (
+        ("gorsel_kurallar", (
+            ("bakis_yonu", _ORNEK_SIZINTI_BAKIS),
+            ("fizik", _ORNEK_SIZINTI_FIZIK),
+        )),
+        ("kurallar_tr", (
+            ("audio_default", _ORNEK_SIZINTI_AUDIO),
+            ("bakis_yonu", _ORNEK_SIZINTI_BAKIS),
+            ("capture_lock", _ORNEK_SIZINTI_CAPTURE),
+            ("grade_lock", _ORNEK_SIZINTI_GRADE),
+            ("fizik", _ORNEK_SIZINTI_FIZIK),
+        )),
+    )
+    for sozluk_adi, alanlar in sozluk_kontroller:
+        sozluk = oneri.get(sozluk_adi)
+        if not isinstance(sozluk, dict):
+            continue
+        for k, ornekler in alanlar:
+            deger = str(sozluk.get(k) or "").strip()
+            if not deger:
+                continue
+            norm = _ornek_norm(deger)
+            tam_ad = f"{sozluk_adi}.{k}"
+            if norm in ornekler and not _ornek_acikca_isteniyor_mu(tam_ad, norm, hikaye, insan_yasak=film_insansiz):
+                sozluk.pop(k, None)
+                uyarilar.append(f"{tam_ad}: sistem istemi örneği birebir kopyalandığı için temizlendi ({deger})")
+                if k == "audio_default":
+                    uyarilan_audio = True
+        if not sozluk:
+            oneri.pop(sozluk_adi, None)
+
+    if isinstance(ham, dict) and not uyarilan_audio:
+        ham_audio = str(ham.get("audio_default") or "").strip()
+        if ham_audio:
+            norm_a = _ornek_norm(ham_audio)
+            if norm_a in _ORNEK_SIZINTI_AUDIO and not _ornek_acikca_isteniyor_mu("audio_default", norm_a, hikaye, insan_yasak=film_insansiz):
+                uyarilar.append(f"audio_default: sistem istemi örneği birebir kopyalandığı için temizlendi ({ham_audio})")
+
+
+def _insan_yasagi_temizle(metin, *, yalniz_olumsuz=False):
+    """Insan yasak ifadelerini diger gecerli yasaklari/pozitif kurallari bozmadan ve artik virgul birakmadan temizler."""
+    ham = str(metin or "").strip()
+    if not ham:
+        return "", False
+    parcalar = re.split(r"\s*[,;]\s*", ham)
+    kalan = []
+    degisti = False
+    satir_re = _ACIK_OLUMSUZ_INSAN_RE if yalniz_olumsuz else _SATIR_ICI_INSAN_YASAK_RE
+    for p in parcalar:
+        parca = p.strip()
+        if not parca:
+            continue
+        if (not yalniz_olumsuz and _TEKIL_INSAN_YASAK_RE.fullmatch(parca)) or (
+            yalniz_olumsuz and _ACIK_OLUMSUZ_INSAN_RE.fullmatch(parca)
+        ):
+            degisti = True
+            continue
+        yeni_p = satir_re.sub("", parca)
+        if yeni_p != parca:
+            degisti = True
+            yeni_p = re.sub(r"\s*(?:/|\band\b|\bor\b|\bve\b|\bveya\b)\s*(?=(?:/|\band\b|\bor\b|\bve\b|\bveya\b|$))", " ", yeni_p, flags=re.IGNORECASE)
+            yeni_p = re.sub(r"^\s*(?:/|\band\b|\bor\b|\bve\b|\bveya\b)\s+", "", yeni_p, flags=re.IGNORECASE)
+            yeni_p = re.sub(r"\s*(?:/|\band\b|\bor\b|\bve\b|\bveya\b)\s*$", "", yeni_p, flags=re.IGNORECASE)
+            yeni_p = re.sub(r"\s+", " ", yeni_p).strip(" ,;/-")
+        if yeni_p:
+            kalan.append(yeni_p)
+    temiz = ", ".join(kalan)
+    return temiz, degisti
+
+
+def _hikayede_insan_var_mi(oneri, brief_md, anlatim="", shots=None):
+    """Karakterlerde insan varsa veya anlatim/plan/brief metninde insan geciyorsa True."""
+    kt = oneri.get("karakter_turleri") or {}
+    for oid, tarif in (oneri.get("characters") or {}).items():
+        if kt.get(oid) == "insan" or _karakter.karakter_turu(tarif) == "insan" or _INSAN_TARIF_RE.search(str(tarif or "")):
+            return True
+    plan_satirlari = _sureklilik_kalite._plan_satir_metinleri(shots)
+    tum = "\n".join(p for p in [anlatim or "", *plan_satirlari, brief_md or ""] if str(p).strip())
+    return _sureklilik_kalite.metinde_insan_geciyor_mu(tum)
+
+
+def bos_kadro_uyarisi_film(film):
+    """SK-10 ortak bos kadro kapisi: filmde adli/unvanli kisi geciyor, brief insani yasaklamiyor ve
+    continuity.json['characters'] bossa acik Turkce durdurma mesaji dondurur; aksi halde None."""
+    film = Path(film)
+    cont = _ortak.json_oku(film / "continuity.json", {}) or {}
+    chars = cont.get("characters") if isinstance(cont.get("characters"), dict) else {}
+    if chars:
+        return None
+    brief_p = film / "00_brief" / "brief.md"
+    anlatim_p = film / "00_brief" / "anlatim.md"
+    brief_md = brief_p.read_text(encoding="utf-8") if brief_p.is_file() else ""
+    anlatim = anlatim_p.read_text(encoding="utf-8") if anlatim_p.is_file() else ""
+    sl = _ortak.json_oku(film / "03_previz" / "shotlist.json", {}) or {}
+    shots = sl.get("shots") if isinstance(sl.get("shots"), list) else []
+    if _sureklilik_kalite.film_insansiz_mi(brief_md=brief_md, anlatim=anlatim, shots=shots):
+        return None
+    sen = _ortak.json_oku(film / "02_senaryo" / "senaryo.json", {}) or {}
+    kisiler = _sureklilik_kalite.hikayedeki_kisi_adlari(anlatim=anlatim, brief_md=brief_md, shots=shots, senaryo=sen)
+    if not kisiler:
+        return None
+    kisi_str = ", ".join(kisiler)
+    return (
+        f"Boş kadro kapısı: anlatımda/planlarda kişi ({kisi_str}) geçiyor ancak continuity.json'da hiç karakter yok. "
+        "Süreklilik adımı tamamlanmadı; Kadro ve mekânlar > Karakter ekle bölümünden karakterleri ekleyip yeniden deneyin."
+    )
+
+
 def temizle(ham, brief_md, plan_idleri, anlatim="", shots=None):
     if not isinstance(ham, dict):
         raise OneriHatasi(502, "Dil modelinin yaniti beklenen bicimde degil.")
@@ -814,7 +1122,11 @@ def temizle(ham, brief_md, plan_idleri, anlatim="", shots=None):
     if ktr:
         oneri["kurallar_tr"] = ktr
     hikaye = f"{brief_md}\n{anlatim}"
-    if _INSAN_YOK_RE.search(hikaye):
+    film_insansiz = _sureklilik_kalite.film_insansiz_mi(
+        brief_md=brief_md, anlatim=anlatim, shots=shots, oneri=oneri,
+    )
+    _ornek_sizintisi_temizle(oneri, hikaye, uyarilar, ham=ham, film_insansiz=film_insansiz)
+    if film_insansiz:
         kt = oneri.get("karakter_turleri") or {}
         silinen = [
             oid for oid, tarif in list(oneri["characters"].items())
@@ -829,6 +1141,24 @@ def temizle(ham, brief_md, plan_idleri, anlatim="", shots=None):
             oneri["kacinilacaklar_en"] = f"{mevcut_en}, no people, no humans, no crew" if mevcut_en else "no people, no humans, no crew"
         if not (oneri.get("kacinilacaklar") or "").strip():
             oneri["kacinilacaklar"] = "insan, ekip, figüran yok"
+    elif _hikayede_insan_var_mi(oneri, brief_md, anlatim=anlatim, shots=shots):
+        for alan in ("kacinilacaklar", "kacinilacaklar_en"):
+            temiz_v, degisti = _insan_yasagi_temizle(oneri.get(alan, ""), yalniz_olumsuz=False)
+            if degisti:
+                oneri[alan] = temiz_v
+                uyarilar.append(f"{alan}: anlatımda/planlarda insan geçtiği ve brief insanı yasaklamadığı için insan yasağı temizlendi")
+        ktr_cur = oneri.get("kurallar_tr")
+        if isinstance(ktr_cur, dict):
+            for k in list(ktr_cur):
+                temiz_v, degisti = _insan_yasagi_temizle(ktr_cur.get(k, ""), yalniz_olumsuz=True)
+                if degisti:
+                    if temiz_v:
+                        ktr_cur[k] = temiz_v
+                    else:
+                        ktr_cur.pop(k, None)
+                    uyarilar.append(f"kurallar_tr.{k}: anlatımda/planlarda insan geçtiği ve brief insanı yasaklamadığı için insan yasağı temizlendi")
+            if not ktr_cur:
+                oneri.pop("kurallar_tr", None)
     _sureklilik_kalite.sablon_celiski_temizle(oneri, tr_etiketler, hikaye, uyarilar)
     _sureklilik_kalite.hayvan_anatomisi_duzelt(oneri, uyarilar)
     # SK-2: Karakter tariflerindeki sahte meslek yasi / uydurma ozellik temizligi
@@ -843,16 +1173,64 @@ def temizle(ham, brief_md, plan_idleri, anlatim="", shots=None):
         if temiz_c and ayik_c:
             oneri["characters"][cid] = temiz_c
             uyarilar.append(f"{cid}: kaynakta olmayan yas/beden uydurmasi temizlendi ({', '.join(ayik_c[:4])})")
+    sirali_plan_idleri = []
+    for sh in shots or []:
+        if isinstance(sh, dict) and sh.get("id") and not _sureklilik_kalite.sablon_plan_mi(sh):
+            sid_s = str(sh["id"]).strip()
+            if sid_s and sid_s not in sirali_plan_idleri:
+                sirali_plan_idleri.append(sid_s)
+    for b in ham.get("plan_baglari") or []:
+        if isinstance(b, dict) and b.get("shot") in plan_idleri:
+            sid_b = str(b["shot"]).strip()
+            if sid_b and sid_b not in sirali_plan_idleri:
+                sirali_plan_idleri.append(sid_b)
+    for pid in sorted(str(x).strip() for x in (plan_idleri or ()) if x):
+        if pid not in sirali_plan_idleri:
+            sirali_plan_idleri.append(pid)
+
+    insansiz_planlar = (
+        set()
+        if film_insansiz
+        else _sureklilik_kalite.insansiz_plan_kimlikleri(
+            anlatim=anlatim, shots=shots, plan_idleri=sirali_plan_idleri,
+        )
+    )
     baglar = []
+    bag_gorulen = set()
     for b in ham.get("plan_baglari") or []:
         if not isinstance(b, dict) or b.get("shot") not in plan_idleri:
             continue
+        sid = b["shot"]
+        bag_gorulen.add(sid)
         loc, zaman = temiz_id(b.get("location", "")), temiz_id(b.get("time", ""))
         karakter = [temiz_id(c) for c in b.get("characters") or [] if temiz_id(c) in oneri["characters"]]
-        baglar.append({"shot": b["shot"],
-                       "location": loc if loc in oneri["locations"] else "",
-                       "time": zaman if zaman in oneri["time_of_day"] else "",
-                       "characters": karakter})
+        kayit = {
+            "shot": sid,
+            "location": loc if loc in oneri["locations"] else "",
+            "time": zaman if zaman in oneri["time_of_day"] else "",
+            "characters": karakter,
+        }
+        if sid in insansiz_planlar:
+            onceki_kar = list(karakter)
+            kayit["characters"] = []
+            kayit["insan_yok"] = True
+            kayit["kacinilacaklar_en"] = _sureklilik_kalite.INSAN_YOK_NEGATIF_EN
+            if onceki_kar:
+                uyarilar.append(
+                    f"{sid}: planda 'insan yok' belirtildiği için karakter bağı boşaltıldı ve "
+                    f"plan düzeyinde '{_sureklilik_kalite.INSAN_YOK_NEGATIF_EN}' eklendi"
+                )
+        baglar.append(kayit)
+    for sid in sirali_plan_idleri:
+        if sid in insansiz_planlar and sid in plan_idleri and sid not in bag_gorulen:
+            baglar.append({
+                "shot": sid,
+                "location": "",
+                "time": "",
+                "characters": [],
+                "insan_yok": True,
+                "kacinilacaklar_en": _sureklilik_kalite.INSAN_YOK_NEGATIF_EN,
+            })
     # SK-3 & SK-3 P2: Mekan yer adi celiskisi (kimlige/bagli plana ozgu kanit) ve tarihi Osmanli/Istanbul silueti korumasi
     donem_etkin = str(oneri.get("donem") or "").strip()
     for lid, ltarif in list((oneri.get("locations") or {}).items()):

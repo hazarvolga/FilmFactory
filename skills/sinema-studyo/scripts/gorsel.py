@@ -238,12 +238,20 @@ def negatif_listesi(tur, film_cont=None, ek=""):
     return ", ".join(p.strip().strip(",") for p in parca if p and p.strip())
 
 
-def keyframe_negatif(film, cont):
-    """SK-5 & SK-5 KAPSAM P2: Filmin donem+bolge profilinden anakronizm negatifi turetir ve brief/anlatim
-    metninde yonetmenin acikca istedigi ogeleri suzer. Profilsiz/donemsiz filmlerde bos dondurur."""
+def keyframe_negatif(film, cont, shot=None):
+    """SK-5 & SK-5 KAPSAM P2 + SK-10 EK-1: Filmin donem+bolge profilinden anakronizm negatifi ve
+    varsa plan-duzeyi kacinilacaklar/insan_yok negatifini turetir; brief/anlatim metninde yonetmenin
+    acikca istedigi ogeleri suzer. Profilsiz/donemsiz ve plan-negatifsiz filmlerde bos dondurur."""
     etkin_donem = _etkin_donem(film, cont)
     profil_bloklari = _donem_profil_negatifi(etkin_donem)
-    if not profil_bloklari:
+    shot_bloklari = []
+    if isinstance(shot, dict):
+        s_neg = str(shot.get("kacinilacaklar_en") or "").strip()
+        if s_neg:
+            shot_bloklari.append(s_neg)
+        if shot.get("insan_yok") and "no people" not in s_neg.lower():
+            shot_bloklari.append("no people, no humans, no crew")
+    if not profil_bloklari and not shot_bloklari:
         return ""
     brief_parca = []
     if film:
@@ -258,6 +266,7 @@ def keyframe_negatif(film, cont):
     ham_parcalar = [
         *profil_bloklari,
         str((cont or {}).get("kacinilacaklar_en") or ""),
+        *shot_bloklari,
     ]
     gorulen = set()
     sonuc = []
@@ -1599,7 +1608,7 @@ def k_kare(a):
     look = ", ".join(p for p in look_parcalar if p)
     if a.mod == "eskiz" or grafik:
         look = ""
-    kf_negatif = "" if (a.mod == "eskiz" or grafik) else keyframe_negatif(film, cont)
+    kf_negatif = "" if (a.mod == "eskiz" or grafik) else keyframe_negatif(film, cont, shot=s)
     kl = film / "03_previz" / "keyframes"
     hangi = a.hangi or varsayilan_hangi(s)
     setler = [("baslangic", "")] * (hangi != "bitis") + [("bitis", "__bitis")] * (hangi != "baslangic")
@@ -1722,7 +1731,8 @@ def k_kare(a):
             if mekan_yol:
                 refler.append(mekan_yol)
                 mekan_ekli = True
-        insansiz = insan_yasak_mi(brief_metin) and not aktif_kar
+        plan_insansiz = bool(s.get("insan_yok")) or "no people" in str(s.get("kacinilacaklar_en") or "").lower()
+        insansiz = (insan_yasak_mi(brief_metin) or plan_insansiz) and not aktif_kar
         kurallar = _gorsel_kurallar_metni(cont, aktif_kar, insansiz=insansiz)
         # Faz 1.5f: kayit disi esya (cadir, tente, tabela, pano, eldeki esya) kareye sizmasin; kayitli olanlar haric
         kurallar = ". ".join(x for x in (kurallar.rstrip(" ."), _kayitsiz_esya.yasak_cumlesi(cont)) if x)
@@ -2141,6 +2151,8 @@ def k_denetle(a):
             s is not None
             and not (s.get("start_characters") or s.get("characters"))
             and not insan_yasak_mi(brief_m)
+            and not bool(s.get("insan_yok"))
+            and "no people" not in str(s.get("kacinilacaklar_en") or "").lower()
             and "no people" not in str(cont.get("kacinilacaklar_en") or "").lower()
             and (_plan_bagla.plan_bagsiz_mi(s) or _plan_bagla.planda_kayitsiz_insan_var_mi(s, cont))
         ):

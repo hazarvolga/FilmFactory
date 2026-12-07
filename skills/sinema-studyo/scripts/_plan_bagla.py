@@ -21,6 +21,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import _karakter
 import _kimlik_ad
 import _ortak
 import _sahne_bagla
@@ -252,7 +253,7 @@ GENEL_SOZCUKLER = frozenset({
 
 UNVAN_SOZCUKLER = frozenset({
     "kaptan", "captain", "reis", "pasa", "pasha", "usta", "master", "efendi", "bey", "hanim", "bay", "bayan",
-    "doktor", "doctor", "profesor", "mimar", "deli", "kara", "genc", "yasli", "kucuk", "buyuk", "solgun",
+    "doktor", "doctor", "profesor", "mimar", "deli", "kirbac", "kara", "genc", "yasli", "kucuk", "buyuk", "solgun",
 })
 
 # Sinematografi kamera ifadeleri (_sureklilik_kalite tek kaynagi).
@@ -999,10 +1000,29 @@ def plani_bagla(shot: dict[str, Any], cont: dict[str, Any], ipucu: dict[str, Any
         )
     ]
 
+    plan_insansiz = bool(
+        shot.get("insan_yok")
+        or ipucu.get("insan_yok")
+        or "no people" in str(shot.get("kacinilacaklar_en") or "").lower()
+        or "no people" in str(ipucu.get("kacinilacaklar_en") or "").lower()
+        or _sureklilik_kalite._INSAN_YOK_RE.search(bilgi["tam"])
+    )
+
     bulunan_kar = _karakter_esles(bilgi, characters)
     bulunan_loc = _mekan_esles(bilgi, locations)
     bulunan_time = _saat_esles(bilgi, time_of_day)
     bulunan_props = _nesne_esles(bilgi, objects, tarihsel=tarihsel)
+
+    if plan_insansiz:
+        def _insan_mi(cid: str) -> bool:
+            kayit = characters.get(cid)
+            tur = kayit.get("tur") if isinstance(kayit, dict) else ""
+            if tur in _karakter.TURLER:
+                return tur == "insan"
+            return _karakter.karakter_turu(_ortak.sureklilik_tarifi(kayit)) == "insan"
+
+        ipucu_kar = [c for c in ipucu_kar if not _insan_mi(c)]
+        bulunan_kar = [c for c in bulunan_kar if not _insan_mi(c)]
 
     yeni_kar = list(dict.fromkeys([*mevcut_kar, *ipucu_kar, *bulunan_kar]))
     yeni_loc = mevcut_loc or ipucu_loc or bulunan_loc
@@ -1019,6 +1039,16 @@ def plani_bagla(shot: dict[str, Any], cont: dict[str, Any], ipucu: dict[str, Any
     if yeni_props != mevcut_props:
         eklenen["props"] = [p for p in yeni_props if p not in mevcut_props]
 
+    yeni_neg = ""
+    if plan_insansiz:
+        mevcut_neg = str(shot.get("kacinilacaklar_en") or "").strip()
+        ipucu_neg = str(ipucu.get("kacinilacaklar_en") or "").strip()
+        yeni_neg = mevcut_neg or ipucu_neg or _sureklilik_kalite.INSAN_YOK_NEGATIF_EN
+        if not shot.get("insan_yok"):
+            eklenen["insan_yok"] = True
+        if yeni_neg != mevcut_neg:
+            eklenen["kacinilacaklar_en"] = yeni_neg
+
     eslesmeyen_alanlar: list[str] = []
     if locations and not yeni_loc:
         eslesmeyen_alanlar.append("location")
@@ -1026,7 +1056,7 @@ def plani_bagla(shot: dict[str, Any], cont: dict[str, Any], ipucu: dict[str, Any
         eslesmeyen_alanlar.append("time")
 
     bagsiz = not yeni_kar and not yeni_loc and not yeni_time and not yeni_props
-    return {
+    sonuc: dict[str, Any] = {
         "shot": str(shot.get("id") or ""),
         "characters": yeni_kar,
         "location": yeni_loc,
@@ -1037,6 +1067,10 @@ def plani_bagla(shot: dict[str, Any], cont: dict[str, Any], ipucu: dict[str, Any
         "eslesmeyen_alanlar": eslesmeyen_alanlar,
         "bagsiz": bagsiz,
     }
+    if plan_insansiz:
+        sonuc["insan_yok"] = True
+        sonuc["kacinilacaklar_en"] = yeni_neg
+    return sonuc
 
 
 def plan_bagsiz_mi(shot: dict[str, Any]) -> bool:
@@ -1076,6 +1110,7 @@ def keyframe_girdi_imzasi(shot: dict[str, Any], cont: dict[str, Any] | None = No
         }
 
     end_state = str(s.get("end_state") or "").strip()
+    shot_kacin = str(s.get("kacinilacaklar_en") or "").strip()
     payload = {
         "characters": chars,
         **({"end_characters": end_chars} if end_chars else {}),
@@ -1085,6 +1120,8 @@ def keyframe_girdi_imzasi(shot: dict[str, Any], cont: dict[str, Any] | None = No
         "action": str(s.get("action") or "").strip(),
         "start_state": str(s.get("start_state") or "").strip(),
         **({"end_state": end_state} if end_state else {}),
+        **({"insan_yok": True} if s.get("insan_yok") else {}),
+        **({"kacinilacaklar_en": shot_kacin} if shot_kacin else {}),
         "size": str(s.get("size") or "").strip(),
         "angle": str(s.get("angle") or "").strip(),
         "donem": str(_ortak.donem(c) or "").strip(),
@@ -1134,6 +1171,7 @@ def prompt_zengin_girdi_imzasi(shot: dict[str, Any], cont: dict[str, Any] | None
             "tur": "",
         }
 
+    shot_kacin_pz = str(s.get("kacinilacaklar_en") or "").strip()
     payload = {
         "characters": chars,
         "start_characters": start_chars,
@@ -1141,6 +1179,8 @@ def prompt_zengin_girdi_imzasi(shot: dict[str, Any], cont: dict[str, Any] | None
         "location": loc,
         "time": zaman,
         "props": props,
+        **({"insan_yok": True} if s.get("insan_yok") else {}),
+        **({"kacinilacaklar_en": shot_kacin_pz} if shot_kacin_pz else {}),
         "action": str(s.get("action") or "").strip(),
         "start_state": str(s.get("start_state") or "").strip(),
         "end_state": str(s.get("end_state") or "").strip(),
@@ -1632,7 +1672,7 @@ def eksik_kimlik_onerileri(
         "saat": times,
     }
     insansiz = bool(
-        _sureklilik_kalite._INSAN_YOK_RE.search(f"{brief_md or ''}\n{anlatim or ''}")
+        _sureklilik_kalite.film_insansiz_mi(brief_md=brief_md, anlatim=anlatim, shots=shots)
         or "no people" in str(c.get("kacinilacaklar_en") or "").lower()
     )
 
@@ -1713,12 +1753,62 @@ def eksik_kimlik_onerileri(
             **({"planlar": eslesen_planlar} if eslesen_planlar else {}),
             **({"sahneler": eslesen_sahneler, "sahne_id": eslesen_sahneler[0]} if eslesen_sahneler else {}),
         })
+
+    if not insansiz:
+        plan_unvan_map = [(sid, [tuple(_kimlik_ad.katla(x)) for x in _sureklilik_kalite.unvanli_kisi_adlari(pm)]) for sid, pm in plan_metin_map]
+        sahne_unvan_map = [(sc_id, [tuple(_kimlik_ad.katla(x)) for x in _sureklilik_kalite.unvanli_kisi_adlari(sm)]) for sc_id, sm in sahne_metin_map if sc_id]
+        for ad in _sureklilik_kalite.unvanli_kisi_adlari(tum_metin):
+            kat = tuple(_kimlik_ad.katla(ad))
+            if not kat:
+                continue
+            id_en = _kimlik_ad.kimlik_kes("_".join(kat), 40)
+            if not id_en or _kimlik_ad.plan_kimligi_mi(id_en):
+                continue
+            if id_en in chars or _kimlik_ad.kayitli_esini_bul("characters", ad, chars):
+                continue
+            es_id, _ = _kimlik_eslestir.eslesen_kimlik(
+                "characters",
+                id_en,
+                chars,
+                tr=ad,
+                description=ad,
+                tur="insan",
+            )
+            if es_id:
+                continue
+            anahtar = ("karakter", id_en)
+            if anahtar in gorulen:
+                continue
+            gorulen.add(anahtar)
+            eslesen_planlar = [
+                sid for sid, ad_katlari in plan_unvan_map
+                if any(k == kat or _sureklilik_kalite._alt_dizi_mi(k, kat) for k in ad_katlari)
+            ]
+            eslesen_sahneler = [
+                sc_id for sc_id, ad_katlari in sahne_unvan_map
+                if any(k == kat or _sureklilik_kalite._alt_dizi_mi(k, kat) for k in ad_katlari)
+            ]
+            oneriler.append({
+                "id_en": id_en,
+                "tur": "karakter",
+                "alt_tur": "insan",
+                "ad": ad,
+                "neden": f"Anlatım/plan metninde geçen '{ad}' karakteri için continuity.json kaydı yok.",
+                **({"planlar": eslesen_planlar} if eslesen_planlar else {}),
+                **({"sahneler": eslesen_sahneler, "sahne_id": eslesen_sahneler[0]} if eslesen_sahneler else {}),
+            })
     return oneriler
 
 
 def planda_kayitsiz_insan_var_mi(shot: dict[str, Any], cont: dict[str, Any] | None = None) -> bool:
     """Planda metin olarak kayitsiz bir insan/figur geciyorsa True (sahte 0-kisi alarmi onlemi)."""
     if not isinstance(shot, dict):
+        return False
+    if (
+        shot.get("insan_yok")
+        or "no people" in str(shot.get("kacinilacaklar_en") or "").lower()
+        or _sureklilik_kalite._INSAN_YOK_RE.search(plan_metinleri(shot)["tam"])
+    ):
         return False
     s_test = {**shot, "id": shot.get("id") or "sh"}
     oneriler = eksik_kimlik_onerileri([s_test], cont)
@@ -1850,11 +1940,20 @@ def planlari_bagla(
             "yazildi": False,
         }
 
+    insansiz_planlar = (
+        set()
+        if _sureklilik_kalite.film_insansiz_mi(brief_md=brief_m, anlatim=anlatim_m, shots=shots)
+        else _sureklilik_kalite.insansiz_plan_kimlikleri(anlatim=anlatim_m, shots=shots)
+    )
     sonuc_map: dict[str, dict[str, Any]] = {}
     for s in shots:
         if not isinstance(s, dict) or not s.get("id") or _sureklilik_kalite.sablon_plan_mi(s):
             continue
-        r = plani_bagla(s, cont, ipucu=ipucu_map.get(s["id"]))
+        ipucu_s = dict(ipucu_map.get(s["id"]) or {})
+        if s["id"] in insansiz_planlar:
+            ipucu_s.setdefault("insan_yok", True)
+            ipucu_s.setdefault("kacinilacaklar_en", _sureklilik_kalite.INSAN_YOK_NEGATIF_EN)
+        r = plani_bagla(s, cont, ipucu=ipucu_s or None)
         plan_sonuclari.append(r)
         sonuc_map[s["id"]] = r
         if r["degisti"]:
@@ -1883,6 +1982,10 @@ def planlari_bagla(
                         "time": r["time"],
                         "props": r["props"],
                     }
+                    if r.get("insan_yok"):
+                        ek["insan_yok"] = True
+                    if r.get("kacinilacaklar_en"):
+                        ek["kacinilacaklar_en"] = r["kacinilacaklar_en"]
                     if kaynak:
                         ek["bag_kaynak"] = kaynak
                     if str(x.get("keyframe") or "").strip():
