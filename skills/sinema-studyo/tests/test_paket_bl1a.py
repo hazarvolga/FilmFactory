@@ -351,3 +351,28 @@ def test_zorunlu_kipte_uzak_ucun_loopback_yonlendirmesi_durur(ortam, monkeypatch
     with pytest.raises(_bulut_kip.YerelYolEngellendi):
         _prompt_saglayici._gonder(uc, b"{}")
     assert ustler == ["https://uzak.example.com/v1/chat/completions"]
+
+
+def test_zorunlu_kipte_bellek_devri_modelleri_bosaltmadan_reddeder(ortam):
+    import _bellek_devri
+    import _bulut_kip
+
+    ortam.ayar_yaz(bulut_kip="zorunlu")
+    cagrilar = []
+    with pytest.raises(_bulut_kip.YerelYolEngellendi):
+        _bellek_devri.devir(lambda: 1, film="f", listele_fn=lambda: cagrilar.append("liste") or [],
+                            bosalt_fn=lambda m: cagrilar.append("bosalt"))
+    assert cagrilar == []
+
+
+def test_basarili_yanit_anahtar_yansitirsa_kayitta_ve_geri_bildirimde_maskelenir(ortam, tmp_path):
+    import test_prompt_zengin as tpz
+
+    ortam.anahtar_yaz()
+    ortam.ayar_yaz(prompt_modeli=PRO)
+    film = tpz._film(tmp_path)
+    sizinti = {**tpz.BOLUMLER, "subject_action": f"{tpz.BOLUMLER['subject_action']} {SAHTE_ANAHTAR}"}
+    govdeler = []
+    k = _prompt_zengin.uret(film, "sc01_sh01", gonder=lambda g: govdeler.append(g) or tpz._yanit(sizinti))
+    assert SAHTE_ANAHTAR not in json.dumps(k, ensure_ascii=False)
+    assert SAHTE_ANAHTAR not in json.dumps(govdeler, ensure_ascii=False)

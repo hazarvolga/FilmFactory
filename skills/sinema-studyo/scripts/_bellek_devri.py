@@ -108,6 +108,7 @@ def devir(is_fn, *, film, esik_gb=_kapi.MLX_RSS_GB_MAX, max_bekle_s=MAX_BEKLE_S,
           cikis_sonuclari: Mapping[int, str] | None = None):
     """`is_fn`'i bellek devri icinde calistirir ve sonucunu doner; hata/SystemExit yukari gecer.
     `cikis_sonuclari`: hata sayilmayan SystemExit kodlarinin kayit etiketi (or. {5: "tamam_red"})."""
+    _bulut_kip.yerel_yol_engelle("yerel H3 çekimi (bellek devri)")  # modeller boşaltılmadan önce reddet
     listele_fn = listele_fn or _mlx_istemci.modeller_listele
     bosalt_fn = bosalt_fn or _mlx_istemci.model_bosalt
     isit_fn = isit_fn or isit

@@ -645,6 +645,7 @@ def model_bolumleri(model: str, girdi: dict[str, Any], gonder=None) -> tuple[dic
                 raise ZenginPromptHatasi(502, f"Dil modelinin yaniti iki denemede de semaya uymadi: {exc}") from exc
             sema_hakki -= 1
             continue
+        bolumler = _maskeli(bolumler)  # saglayici anahtari yansirsa geri bildirime, ciktiya ve plana hic girmez
         temiz = {k: _tire(v) for k, v in bolumler.items()}
         hatalar = [*_prompt_denetim.oz_denetim(temiz), *_teknik_kart.eksik_kontroller(temiz, girdi.get("teknik_kod") or [])]
         if not hatalar:
