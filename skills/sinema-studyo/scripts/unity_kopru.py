@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _bulut_kip  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 BRIDGE_CS = REPO_ROOT / "unity" / "FilmFactoryBridge.cs"
@@ -122,6 +123,8 @@ def _kareleri_paketle(frames_dir, hedef_mp4, fps, codec="h264"):
 
 def cekim(film, proje, shot_id, sahne="", genislik=1920, yukseklik=1080, fps=24, codec="h264", calistir=None):
     """Unity Editor batchmode ile plan ceker ve 04_cekim/takes/ + take-log.csv'ye kaydeder."""
+    if calistir is None:
+        _bulut_kip.yerel_yol_engelle("yerel Unity cekimi")
     film = Path(film)
     proje_yol = Path(proje).expanduser().resolve()
     if not proje_yol.is_dir():

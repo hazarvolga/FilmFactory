@@ -769,3 +769,31 @@ def test_dudak_cocuk_basariliysa_yeni_dosyalar_yayimlanir(ortam, tmp_path, monke
     dublaj.k_dudak(a)
     assert seg.read_bytes() == b"YENI-WAV" and hedef.read_bytes() == b"YENI-MP4"
     assert len(yazilan) == 1
+
+
+def test_zorunlu_kipte_yerel_bitirme_ve_unity_yollari_durur(ortam, monkeypatch, tmp_path):
+    import argparse
+
+    import finish
+    import kurgu_cikar
+    import unity_kopru
+
+    ortam.ayar_yaz(bulut_kip="zorunlu")
+    a = argparse.Namespace(engine="realesrgan", codec="hevc10", input="x.mp4", o="y.mp4", size="3840x2160",
+                           fit="cover", model="m", target_lufs=None, cas=0.0)
+    with pytest.raises(_bulut_kip.YerelYolEngellendi):
+        finish.cmd_upscale(a)
+    monkeypatch.setattr(finish, "_rife_bul", lambda _m: ("/sahte/rife", "/sahte/model"))
+    with pytest.raises(_bulut_kip.YerelYolEngellendi):
+        finish.cmd_interp(argparse.Namespace(engine="rife", model="m", codec="h264", input="x.mp4", o="y.mp4", fps=48))
+    assert kurgu_cikar.motor_coz("auto") == "optical"
+    with pytest.raises(_bulut_kip.YerelYolEngellendi):
+        unity_kopru.cekim(tmp_path, tmp_path, "sc01_sh01")
+
+
+def test_kapaliyken_kurgu_motor_coz_eskisi_gibi(ortam, monkeypatch):
+    import finish
+    import kurgu_cikar
+
+    monkeypatch.setattr(finish, "_realesrgan_bul", lambda: ("/sahte/realesrgan", None))
+    assert kurgu_cikar.motor_coz("auto") == "realesrgan"

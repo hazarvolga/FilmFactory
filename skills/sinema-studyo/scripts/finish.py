@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _metin  # noqa: E402  (drawtext/libass gerektirmeyen metin katmani)
 
 import _ortak  # noqa: E402
+import _bulut_kip  # noqa: E402
 _REC709 = _ortak.REC709_ETIKET
 
 PRESETS = {
@@ -188,6 +189,8 @@ def cmd_upscale(a):
     """Temiz master yukseltme (LOOK=0: renk/grain yok). Varsayilan optik: tek gecis Lanczos + mikro netlik,
     10-bit HEVC hvc1, gercek Rec.709 donusumu. AI yolu yalniz kayipsiz PNG zinciri kullanir."""
     eng = {"auto": "optical", "lanczos": "optical"}.get(a.engine, a.engine)
+    if eng != "optical":
+        _bulut_kip.yerel_yol_engelle(f"yerel yukseltme ({eng})")  # probe/ffmpeg'den once
     vopt, aopt = _upscale_video(a.codec)
     streams = probe(a.input)["streams"]
     fps = next(x for x in streams if x["codec_type"] == "video")["r_frame_rate"]
@@ -222,7 +225,9 @@ def cmd_interp(a):
     eng = a.engine
     ikili, model_yolu = _rife_bul(a.model)
     if eng == "auto":
-        eng = "rife" if ikili else "ffmpeg"
+        eng = "rife" if (ikili and not _bulut_kip.zorunlu_mu()) else "ffmpeg"
+    if eng == "rife":
+        _bulut_kip.yerel_yol_engelle("yerel kare ara degerleme (rife)")
     if eng == "rife" and not ikili:
         sys.exit(f"rife-ncnn-vulkan ya da {a.model} modeli bulunamadi (config.rife'a tam yol yaz, "
                  "vendor/videoturko/tools/rife altina kur, ya da --engine ffmpeg kullan)")
