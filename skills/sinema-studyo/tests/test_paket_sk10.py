@@ -189,7 +189,7 @@ def test_sk10_ters_koruma_insan_gecen_hikayede_insan_yasaklarini_temizler_digerl
         characters=[{"id": "deli_marangoz", "tarif": "aging Ottoman carpenter wearing tattered dark wool aba", "tr": "Deli Marangoz", "tur": "insan"}],
         capture_lock="35mm anamorphic lens, slow maritime drift",
         grade_lock="low-key chiaroscuro natural shadows",
-        kacinilacaklar="insan, insanlar, insan yok, ekip, modern plastik, parlak neon",
+        kacinilacaklar="insan, insanlar, insan yok, ekip, ekipman, insani, modern plastik, parlak neon",
         kacinilacaklar_en="no people, no humans, no human, no crew, no person, no persons, no neon lights, no modern cars",
         gorsel_kurallar={"bakis_yonu": "side profile facing the wooden hull", "anatomi": "natural human posture", "fizik": "grounded timber deck"},
         kurallar_tr={
@@ -204,7 +204,7 @@ def test_sk10_ters_koruma_insan_gecen_hikayede_insan_yasaklarini_temizler_digerl
     r = su.temizle(ham, V04_BRIEF, {s["id"] for s in V04_SHOTS}, anlatim=V04_ANLATIM, shots=V04_SHOTS)
     oneri = r["oneri"]
 
-    assert oneri["kacinilacaklar"] == "modern plastik, parlak neon"
+    assert oneri["kacinilacaklar"] == "ekipman, insani, modern plastik, parlak neon"
     assert oneri["kacinilacaklar_en"] == "no neon lights, no modern cars"
     assert oneri["kurallar_tr"]["capture_lock"] == "35mm anamorfik kamera"
     assert "bakis_yonu" not in oneri["kurallar_tr"]
@@ -422,8 +422,9 @@ def test_sk10_unvanli_adlar_tekil_temiz_ve_turkce_harf_uyumlu():
 
 def test_sk10_unvanli_adlar_kayitli_reddedilmis_ve_plan_mekan_ayrimi(tmp_path):
     anlatim = (
-        "1. sc01_sh01 · Plan 1 · Sahne 1: Kasımpaşa Tersanesi önünde Kaptan Kamarası ve Kaptan Köşkü görünür.\n"
-        "2. sc01_sh02 · Deli Dalgalar, Kırbaç Darbesi ve Kırbaç Sesi altında Karanlık Ambarda Mumlu Süleyman Reis bekler.\n"
+        "1. sc01_sh01 · Plan 1 · Sahne 1: Kasımpaşa Tersanesi önünde Kaptan Kamarası, Kaptan Kamarasında, "
+        "Kaptan Köşkü, Kaptan Köşkünde, Kaptan Köprüsünde ve Paşa Konağı görünür.\n"
+        "2. sc01_sh02 · Deli Dalgalar, Deli Rüzgar, Kırbaç Darbesi ve Kırbaç Sesi altında Karanlık Ambarda Mumlu Süleyman Reis bekler.\n"
         "3. sc02_sh01 · Solgun Kaptan\nMehmet değil, Diyavol Paşa, Deli Marangoz ve Kaptan Ali rıhtımda toplanır.\n"
     )
     shots = [
@@ -437,8 +438,9 @@ def test_sk10_unvanli_adlar_kayitli_reddedilmis_ve_plan_mekan_ayrimi(tmp_path):
     adlar_bos = {o["ad"] for o in oneriler_bos if o.get("tur") == "karakter"}
     assert {"Süleyman Reis", "Diyavol Paşa", "Deli Marangoz", "Kaptan Ali"} <= adlar_bos
     for yasak in (
-        "sc01_sh01", "Plan 1", "Sahne 1", "Kaptan Kamarası", "Kaptan Köşkü",
-        "Deli Dalgalar", "Kırbaç Darbesi", "Kırbaç Sesi", "Kaptan Mehmet",
+        "sc01_sh01", "Plan 1", "Sahne 1", "Kaptan Kamarası", "Kaptan Kamarasında",
+        "Kaptan Köşkü", "Kaptan Köşkünde", "Kaptan Köprüsünde", "Paşa Konağı",
+        "Deli Dalgalar", "Deli Rüzgar", "Kırbaç Darbesi", "Kırbaç Sesi", "Kaptan Mehmet",
         "Mumlu Süleyman Reis", "Kasımpaşa",
     ):
         assert yasak not in adlar_bos

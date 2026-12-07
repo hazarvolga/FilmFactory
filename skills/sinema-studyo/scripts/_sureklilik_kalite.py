@@ -486,6 +486,16 @@ _INSAN_IFADE_ANAHTARLARI: tuple[str, ...] = (
 )
 
 
+_UNVAN_DISI_EKLER = frozenset({
+    "inda", "inde", "unda", "unde", "sinda", "sinde", "sunda", "sunde",
+    "sinin", "sunun", "sini", "sunu", "sina", "sine", "suna", "sune",
+    "sindan", "sinden", "sundan", "sunden", "indan", "inden", "undan", "unden",
+    "la", "le", "yla", "yle", "siyla", "siyle", "suyla", "suyle",
+    "iyla", "iyle", "uyla", "uyle", "lari", "leri", "larin", "lerin",
+    "larda", "lerde", "lardan", "lerden", "lariyla", "leriyle",
+})
+
+
 def _yasak_ad_parcasi_mi(kelime: str) -> bool:
     """Kelime unvanli kisi adinin isim kismi olamazsa True (plan/mekan/zaman/nesne/baglac)."""
     kat = _kimlik_ad.katla(kelime)
@@ -496,7 +506,20 @@ def _yasak_ad_parcasi_mi(kelime: str) -> bool:
         return True
     if tok in _UNVAN_DISI_SOZCUKLER:
         return True
-    return any(_kimlik_ad.sozcuk_es(y, tok) for y in _UNVAN_DISI_SOZCUKLER if len(y) >= 3)
+    for y in _UNVAN_DISI_SOZCUKLER:
+        if len(y) < 3:
+            continue
+        if _kimlik_ad.sozcuk_es(y, tok):
+            return True
+        if tok.startswith(y) and tok[len(y):] in _UNVAN_DISI_EKLER:
+            return True
+        if len(y) >= 4 and y[-1] in ("p", "k", "t"):
+            yumusak = y[:-1] + {"p": "b", "k": "g", "t": "d"}[y[-1]]
+            if tok.startswith(yumusak) and (
+                tok[len(yumusak):] in _kimlik_ad._EKLER or tok[len(yumusak):] in _UNVAN_DISI_EKLER
+            ):
+                return True
+    return False
 
 
 def _alt_dizi_mi(kisa: tuple[str, ...], uzun: tuple[str, ...]) -> bool:

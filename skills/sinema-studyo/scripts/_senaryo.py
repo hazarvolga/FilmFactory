@@ -523,8 +523,7 @@ def yeni_oneri_topla(sahneler, ek=None):
             ad = str(y.get("ad") or "").strip()
             if not ad:
                 continue
-            kok = tuple(_kimlik_ad.katla(ad)) or (ad.casefold(),)
-            k = (tur, kok)
+            k = (tur, ad.casefold())
             e = toplam.setdefault(k, {
                 "tur": y.get("tur"),
                 "ad": ad,
@@ -545,8 +544,7 @@ def yeni_oneri_topla(sahneler, ek=None):
         ad = str(y.get("ad") or "").strip()
         if not ad:
             continue
-        kok = tuple(_kimlik_ad.katla(ad)) or (ad.casefold(),)
-        k = (tur, kok)
+        k = (tur, ad.casefold())
         sid = str(y.get("sahne_id") or "").strip()
         if not sid and isinstance(y.get("sahneler"), list) and y["sahneler"]:
             ilk = str(y["sahneler"][0] or "").strip()
