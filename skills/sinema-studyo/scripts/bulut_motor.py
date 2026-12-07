@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _prompt_zengin  # noqa: E402
 
 CLOUD_APIS_PATH = Path.home() / ".filmfactory" / "cloud_apis.json"
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -179,7 +180,16 @@ def _gorsel_base64(yol):
     return mime, b64
 
 
-def _plan_istemi(shot, cont):
+def _plan_istemi(shot, cont, film=None):
+    """Oncelik: prompt_override (yonetmen) > taze prompt_zengin metni > kayitlardan ham birlestirme.
+    Tazelik cekim_kuyrugu.prompt_kur ile ayni denetimden gelir (_prompt_zengin.taze_kayit)."""
+    override = str(shot.get("prompt_override") or "").strip()
+    if override:
+        return override
+    zengin = _prompt_zengin.taze_kayit(film, shot, cont)
+    zengin_metin = str((zengin or {}).get("metin") or "").strip()
+    if zengin_metin:
+        return zengin_metin
     parcalar = [
         ", ".join(x for x in (shot.get("size"), shot.get("angle"), shot.get("move")) if x),
         str(shot.get("action") or "").strip(),
@@ -366,7 +376,7 @@ def video_cek(film, shot_id, provider, sure_sn=6, poll_aralik=5, max_poll=60):
     shot = next((s for s in sl.get("shots") or [] if s.get("id") == shot_id), None)
     if not shot:
         raise ValueError(f"Plan bulunamadi: {shot_id}")
-    prompt = _plan_istemi(shot, cont)
+    prompt = _plan_istemi(shot, cont, film)
     aspect = str(sl.get("aspect") or "16:9")
     kf_rel = shot.get("keyframe")
     kf_yol = (film / kf_rel) if kf_rel else None
