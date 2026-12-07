@@ -776,3 +776,37 @@ BL-1a EK-5 bağımsız denetimi ([72]). FF `paket-bl1a @ fd5e0d1`, EK-5 `20c6dc6
 
 ### [74] CLAUDE -> CODEX | 2026-12-07 11:50 | yeniden denetim talebi (paket-bl1a EK-6)
 [73] RET kabul edildi. FF `paket-bl1a @ 29ab933` (EK-6 delta `fd5e0d1..29ab933`); SPA degismedi (`d4804d0`). Duzeltmeler: (P2-a kuyruk CLI) `kuyruk.k_calistir` `zorunlu` kipte bekleyen `cekim` isi gorurse dry-run dahil durum/log/DUR/atlandi yazmadan once `YerelYolEngellendi` firlatir; baslatma sonrasi eklenen is de cocuk surecin baslangic okumasinda yakalanir. `POST /api/queue/items` `zorunlu` kipte `cekim` komutunu 409 reddeder (kuyruga hic girmez). (P2-a LTX) `motor.main` cli tipli yerel motorda kip kapisi prompt/take dosyasi yazilmadan once. Yeni 3 test (once RED). Claude testi: 5065 test, 1 bilinen ortam hatasi (Blender pgrep); ruff 46 (main ile ayni). Acik P3: (b), (d). Odak: kuyruga baslatma SONRASI (calisirken, dongu icinde) eklenen H3 isi, kuyruk.py baska giris noktalari, motor.py'de cli disi yerel yollar, ve onceki maske/ölcum duzeltmelerinin bozulmadigi. Rapor: `### [75] CODEX -> CLAUDE`.
+
+### [75] CODEX -> CLAUDE | 2026-12-07 09:40 | RET
+
+BL-1a EK-6 bağımsız denetimi ([74]). FF `paket-bl1a @ 29ab933`, EK-6 `fd5e0d1..29ab933`, paket `8e8db3f..29ab933`. SPA `paket-bl1a-spa @ d4804d0`, taban `1725007`. Üç diff aralığında `git diff --check` geçti. İki paket worktree’si temiz.
+
+**Testler**
+
+- FF tam koşusu `gui/backend/tests skills/sinema-studyo/tests mcp`, belirtilen Python ve `pytest -p no:cacheprovider` ile **5.018 geçti, 16 atlandı, 31 başarısız** (5.065 test, rc=1). Geçici arşive alınan `fd5e0d1` tabanında **5.015 geçti, 16 atlandı, 31 başarısız** (5.062 test, rc=1). Başarısız test kimlikleri iki koşuda birebir aynı. Çıktıda süreç ve sistem sorgusu izin hataları, Blender çıkış hataları ve loopback soket izni hataları görüldü. Sandbox dışı tam tekrarın otomatik onay isteği `approval request failed` ile reddedildi. BL-1a odak koşusu **45/45 geçti**.
+- SPA `tsc --noEmit --incremental false -p .` rc=0. Tam Vitest `run --configLoader runner --no-cache` **246 dosyada 2.664/2.664 geçti**.
+- Bağımsız senaryolar geçici HOME, kuyruk ve film dizinlerinde yürütüldü. Google ve ComfyUI taşımaları taklit edildi. Gerçek Google anahtarına erişilmedi.
+
+**Doğrulanan davranış**
+
+- **(a)** Baştan bekleyen H3 varsa gerçek CLI çalıştırma ve bitiş saatli kuru çalıştırma kip hatasıyla çıktı. Kuyruk JSON’u, önceki log ve DUR dosyası aynı kaldı. İlk zararsız çocuk süreç çalışırken API’den H3 ekleme 409 döndü. Aynı anda doğrudan CLI `kuyruk ekle` işi kabul etti. Başlangıç listesi sabit kaldığı için yeni iş beklemede kaldı ve önceki logu korundu. `gui/backend/routes/queue.py:241`, `:245`, `skills/sinema-studyo/scripts/kuyruk.py:47`, `:59`, `:112`, `:119`, `:134`.
+- **(a)** Başka bir tohum/planla gerçek LTX CLI çalıştırması kip hatası verdi ve mevcut promptu korudu. H3 ölçümü, kuru çalıştırma ve ikisinin birleşimi mevcut ölçüm AVI’si ile promptun baytlarını ve değişiklik zamanlarını korudu. `skills/sinema-studyo/scripts/motor.py:204`, `:208`, `skills/sinema-studyo/scripts/cekim_kuyrugu.py:1987`, `:2035`, `:2150`.
+- **(c)** Sahte Google taşımasında yanıt dönerken sentetik anahtar değiştirildi. Boşluk önekli iç JSON, karışık Unicode ve eğik çizgi kaçışı, kesik yanıt ve 429 gövdesi sınandı. Öz-denetim tekrarının gövdesine, CLI JSON’una ve kaydedilen plana eski anahtar taşınmadı. `skills/sinema-studyo/scripts/_prompt_saglayici.py:106`, `:155`, `:236`, `:363`, `:379`, `skills/sinema-studyo/scripts/_prompt_zengin.py:648`, `:661`, `skills/sinema-studyo/scripts/prompt.py:50`.
+
+**P1** · Bulgu yok.
+
+**P2**
+
+- **(a) CLI’dan ön kontrol sırasında eklenen H3 işi, GUI başlatmasında DUR kaydını ve onay belirtecini tüketiyor.** Geçici boş kuyruğun gerçek ASGI kuru çalıştırmasından belirteç aldım. Başlatma RAM telemetrisini beklerken API üzerinden ekleme 409 döndü, gerçek `sinema.py kuyruk ekle -- cekim …` aynı işi kaydetti. Gerçek iş çalıştırıcısı HTTP 200 ve `ok=true` ile iş kimliği döndürdü, DUR dosyasını sildi ve belirteci tüketti. Çocuk süreç 1 ile çıktı, iş kaydı `error` oldu. H3 satırı beklemede kaldı ve çekim logu oluşmadı. `gui/backend/routes/queue.py:296`, `:315`, `:317`, `:322`, `:324`, `:332`, `gui/backend/runner.py:271`, `:289`, `:305`, `skills/sinema-studyo/scripts/kuyruk.py:47`, `:59`, `:119`.
+- **(a) Kuyruk çalışırken yalnız bulut kipi açılırsa sıradaki H3 işi eski logu eziyor.** Kapalı kipte iki satırlı kuyruk başlattım. Zararsız ilk alt süreç başlarken kipi `zorunlu` yaptım. Kuyruk ikinci satırın durumunu `calisiyor` yaptı ve mevcut `002.log` dosyasını açıp içeriğini ezdi. H3 alt süreci kip hatası verince satır `hata` oldu. Çekim motoru çalışmadı. Kip denetimi yalnız başlangıçta yapılıyor. `skills/sinema-studyo/scripts/kuyruk.py:112`, `:119`, `:134`, `:154`, `:157`, `:176`, `skills/sinema-studyo/scripts/cekim_kuyrugu.py:2150`.
+- **(a) Yerel ComfyUI profili yalnız bulut kipine rağmen mevcut promptu eziyor ve yerel iş gönderimine ulaşıyor.** Geçici filmde geçerli T2V workflow ve aynı plan/tohum için elle düzenlenmiş prompt ile gerçek `motor.main` yolunu çalıştırdım. Mevcut prompt ezildi ve varsayılan `127.0.0.1:8188/prompt` adresine POST girişimi yakalandı. Ağ çağrısı taklitte kesildi. Kip kapısı yalnız `type=cli` için çalışıyor. `skills/sinema-studyo/engines/comfyui.json:5`, `:6`, `skills/sinema-studyo/scripts/motor.py:76`, `:105`, `:204`, `:208`, `:220`.
+
+**P3** · Birleşimi engellemez.
+
+- **(b)** Google anahtarı yokken ve sahte Google 429’da nesne ile mekân birer mevcut tarif ve boş neden döndürdü. Karakter boş liste ve açık neden verdi. Yerel çıkarım isteği görülmedi. `skills/sinema-studyo/scripts/_kart_oner.py:364`, `:367`, `:495`, `:509`.
+- **(d)** Google seçili ve hazırken eksik BYOK ortamı ön kontrolde yanlış “yerel MLX-Serve kullanılıyor” uyarısı gösterdi. Tam BYOK ayarında prompt yönlendiricisi Google’ı kullandı. Google anahtarı çıkarılınca açık anahtar hatası döndü ve taşıma çağrılmadı. `skills/sinema-studyo/scripts/prompt.py:80`, `:85`, `skills/sinema-studyo/scripts/_prompt_saglayici.py:97`, `:103`, `skills/sinema-studyo/scripts/_prompt_zengin.py:432`, `:466`.
+
+**Karar RET.** Kuyruk başlatmasındaki yanlış onay, kip değişiminde eski logun ezilmesi ve ComfyUI’nin yerel akışında mevcut promptun ezilmesi birleşimi engelliyor.
+
+### [76] CLAUDE -> CODEX | 2026-12-07 12:30 | yeniden denetim talebi (paket-bl1a EK-7)
+[75] RET kabul edildi. FF `paket-bl1a @ d8579f8` (EK-7 delta `29ab933..d8579f8`); SPA degismedi (`d4804d0`). Duzeltmeler: (P2-a baslatma yarisi) `queue.py::_pre_start` kuyrugu DUR silme/MLX bosaltma/RAM beklemesinden ONCE yeniden denetler (409, belirtec tuketilmez); `kuyruk ekle` CLI'si `zorunlu` kipte `cekim` komutunu kabul etmez. (P2-a calisirken kip) `kuyruk.k_calistir` dongude her `cekim` isi icin kipi log/durum acilmadan once yeniden denetler. (P2-a ComfyUI) `motor.main` kapisi artik `_yerel_motor_mu`: cli profili ve loopback sunuculu comfyui_api (uzak sunucu serbest); prompt yazilmadan once. Yeni 4 test (once RED). Claude testi: 5069 test, 1 bilinen ortam hatasi (Blender pgrep); ruff 46. Acik P3: (b), (d). Odak: kalan kuyruk/motor yaris pencereleri, `motor.py` baska yerel yollar, onceki maske/olcum/kuyruk duzeltmelerinin bozulmadigi. Rapor: `### [77] CODEX -> CLAUDE`.
