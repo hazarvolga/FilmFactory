@@ -30,6 +30,8 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _google_medya  # noqa: E402
+import _google_muzik  # noqa: E402
 import _mlx_istemci  # noqa: E402
 import _ortak  # noqa: E402
 
@@ -249,7 +251,10 @@ def muzik_uret(prompt, out, sure=60, seed=42, bpm=None, keyscale=None, timesigna
                src_audio=None, ref_audio=None, lyrics=None, aday=1, model=None, ekstra=None,
                dry_run=False, yeniden=False, repaint=None, yeni_aday=False):
     """ACE-Step istegi kurar ve gonderir. Donus: uretilen dosya yollari (dry-run'da hedefler)."""
-    model = model_sec("music", model, dry_run)
+    google = None if model else _google_medya.secim_muzik()
+    if google and task in ("cover", "repaint", "extract", "complete"):
+        hata(f"Lyria (Google) task={task} desteklemez; --mod metin kullanin ya da yerel muzik modelini secin.")
+    model = google or model_sec("music", model, dry_run)
     ace_mi = dry_run or "ace" in model.lower()
     src_b64 = _b64(src_audio, dry_run, "src-audio")
     ref_b64 = _b64(ref_audio, dry_run, "ref-audio")
@@ -281,6 +286,16 @@ def muzik_uret(prompt, out, sure=60, seed=42, bpm=None, keyscale=None, timesigna
             hedef = out
         ciktilar.append(hedef)
         if not dry_run and atla(hedef, yeniden):
+            s += 1
+            continue
+        if google:
+            if dry_run:
+                print(f"DRY-RUN Google {google} muzik sure={sure} bpm={bpm} keyscale={keyscale} -> {hedef}")
+            else:
+                try:
+                    _google_muzik.uret(hedef, google, prompt, sure, bpm, keyscale, timesignature, lyrics)
+                except _google_medya.MedyaHatasi as e:
+                    hata(str(e))
             s += 1
             continue
         has_lyrics = bool(lyrics and str(lyrics).strip())

@@ -121,6 +121,8 @@ def comfy_calistir(p, kok, d, hedef):
 
 def _yerel_motor_mu(p):
     """cli profili yerel surectir; ComfyUI API'si yalniz loopback sunucuyu gosteriyorsa yereldir."""
+    if p.get("type") == "bulut":
+        return False
     if p.get("type") == "cli":
         return True
     host = (urllib.parse.urlparse(str(p.get("server") or "")).hostname or "").lower()
@@ -131,6 +133,30 @@ def _yerel_motor_mu(p):
     except ValueError:
         return False
     return ip.is_loopback or ip.is_unspecified
+
+
+def _bulut_cekim(a, p, film, sl, shots):
+    """Ucretli bulut video motoru (omni): plan basina `bulut_motor.video_cek`; yonetmen onayi (--ucret-onayi) olmadan cekmez."""
+    import bulut_motor
+    prov = p["provider"]
+    toplam = sum(float(s.get("duration_s") or 3) for s in shots)
+    print(f"{a.motor}: {len(shots)} plan, ~{toplam:g} sn, ücretli bulut çağrısı (plan başına bir istek, KR-1 defterine yazılır).")
+    if str(sl.get("aspect") or "16:9") not in ("16:9", "9:16"):
+        print(f"NOT: {sl.get('aspect')} desteklenmez; 16:9 üretilir, kurguda {sl.get('aspect')} için kırpılır.")
+    if a.dry_run:
+        for s in shots:
+            print(f"DRY-RUN {a.motor} {s['id']} {float(s.get('duration_s') or 3):g} sn")
+        return
+    if not a.ucret_onayi:
+        hata("Ücretli bulut çekimi: yönetmen onayıyla --ucret-onayi verin (plan sayısı ve süre yukarıda).")
+    if not bulut_motor.anahtar_oku(prov):
+        hata(f"{prov} için API anahtarı yok: Kurulum > Bulut API'leri bölümünden ekleyin.")
+    for s in shots:
+        try:
+            r = bulut_motor.video_cek(film, s["id"], prov, sure_sn=float(s.get("duration_s") or 3))
+        except (RuntimeError, ValueError) as e:
+            hata(f"{s['id']}: {e}")
+        print(f"{s['id']} -> {r['rel_path']} (take {r['take']})")
 
 
 def main():
@@ -144,6 +170,7 @@ def main():
     ap.add_argument("--oran", default="16:9", help="profil size.defaults anahtari")
     ap.add_argument("--katman", default="taslak", help="take adindaki katman etiketi")
     ap.add_argument("--kapi-atla", metavar="GEREKCE", help="kapiyi yonetmenin acik gerekcesiyle atla; onaylar.json ve durum raporuna yazilir")
+    ap.add_argument("--ucret-onayi", action="store_true", help="ucretli bulut motorlari (omni) icin yonetmen onayi")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
 
@@ -171,6 +198,8 @@ def main():
     if not shots:
         print(f"engine={a.motor} cekim yok.")
         return
+    if p.get("type") == "bulut":
+        return _bulut_cekim(a, p, film, sl, shots)
     if not p.get("verified"):
         print(f"UYARI: {a.motor} profili DOGRULANMADI: {p.get('verify_hint', 'argv bayraklarini --help ile kontrol et')}")
     lis = p.get("license", {})

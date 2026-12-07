@@ -40,6 +40,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _diyalog_kilidi  # noqa: E402
 import _bulut_kip  # noqa: E402
+import _google_medya  # noqa: E402
 import _ortak  # noqa: E402
 import _voxcpm2  # noqa: E402
 from _ortak import hata  # noqa: E402
@@ -175,12 +176,33 @@ def tts_google(metin, dil, ses, out, dry):
     Path(out).write_bytes(base64.b64decode(veri["audioContent"]))
 
 
+def tts_gemini(metin, ses, out, dry):
+    """Gemini TTS (Google bulut, AI Studio anahtari): 24 kHz mono WAV gelir, proje standardina (48 kHz 24-bit mono) cevrilir."""
+    ses = ses or _ortak.ayarlar()["tts"].get("gemini_ses") or _google_medya.VARSAYILAN_SES
+    govde = {"contents": [{"role": "user", "parts": [{"text": metin}]}],
+             "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"voice": ses}}}}
+    if dry:
+        print("DRY-RUN POST gemini-3.8-flash-tts:generateContent\n" + json.dumps(govde, ensure_ascii=False, indent=1))
+        return
+    try:
+        ham = _google_medya.ses_cagrisi(_google_medya.GEMINI_TTS, govde, "ses")
+        veri = _google_medya.wav_yap(ham, 48000, 1)
+    except _google_medya.MedyaHatasi as e:
+        hata(str(e))
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    Path(out).write_bytes(veri)
+
+
 def tts(metin, dil, saglayici, ses, ref, out, dry=False, yeniden=False):
     if Path(out).exists() and not yeniden and not dry:
         print(f"var, atlandi: {out}")
         return
     cfg = _ortak.ayarlar()["tts"]
+    if not saglayici and cfg.get("varsayilan") == _google_medya.GEMINI_TTS:
+        saglayici = _google_medya.GEMINI_TTS  # bulut secimi tum dillerde gecerli: "ingilizce" yerel ayari ezmez
     saglayici = saglayici or (cfg.get("ingilizce") if dil == "en" and cfg.get("ingilizce") else cfg.get("varsayilan", "chatterbox"))
+    if saglayici == "gemini":
+        saglayici = _google_medya.GEMINI_TTS
     if saglayici == "kokoro" and dil != "en":
         print("UYARI: Kokoro Turkce desteklemez; chatterbox kullaniliyor.")
         saglayici = "chatterbox"
@@ -194,6 +216,8 @@ def tts(metin, dil, saglayici, ses, ref, out, dry=False, yeniden=False):
         tts_kokoro(metin, ses, out, dry)
     elif saglayici == "google":
         tts_google(metin, dil, ses, out, dry)
+    elif _google_medya.secim_konusma(saglayici):
+        tts_gemini(metin, ses, out, dry)
     else:
         hata(f"bilinmeyen saglayici: {saglayici}")
     if not dry and Path(out).exists():
@@ -372,7 +396,7 @@ def main_args(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     alt = ap.add_subparsers(dest="komut", required=True)
     p = alt.add_parser("tts"); p.add_argument("--metin", required=True); p.add_argument("--dil", default="tr")
-    p.add_argument("--saglayici", choices=["chatterbox", "kokoro", "google", "voxcpm2"]); p.add_argument("--ses")
+    p.add_argument("--saglayici", choices=["chatterbox", "kokoro", "google", "gemini", "voxcpm2"]); p.add_argument("--ses")
     p.add_argument("--ref"); p.add_argument("--out", required=True); p.add_argument("--dry-run", action="store_true")
     p.add_argument("--yeniden", action="store_true")
     p = alt.add_parser("toplu"); p.add_argument("film"); p.add_argument("--dry-run", action="store_true")

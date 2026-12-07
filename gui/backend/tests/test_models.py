@@ -38,7 +38,8 @@ def test_scan_maps_models_to_roles_and_marks_fit():
     assert [o["id"] for o in _card(d, "metin")["options"] if not o.get("bulut")] == ["m/gemma-4b", "m/qwen-30b"]
     # BL-1b: gorsel ve duzenleme rollerine de Google ("bulut": True) secenekleri eklendi; yerel liste degismez
     assert [o["id"] for o in _card(d, "gorsel")["options"] if not o.get("bulut")] == ["r/flux-klein"]
-    assert [o["id"] for o in _card(d, "muzik")["options"]] == ["d/ace-step"]
+    # BL-1c: muzik rolune Lyria ("bulut": True) eklendi; yerel liste degismez
+    assert [o["id"] for o in _card(d, "muzik")["options"] if not o.get("bulut")] == ["d/ace-step"]
     assert [o["id"] for o in _card(d, "sfx")["options"]] == ["d/stable-audio"]
     assert [o["id"] for o in _card(d, "transkripsiyon")["options"]] == ["mlx-community/whisper-large-v3-turbo"]
     qwen = next(o for o in _card(d, "metin")["options"] if o["id"] == "m/qwen-30b")

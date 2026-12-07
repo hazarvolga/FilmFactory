@@ -18,6 +18,7 @@ from typing import Any
 import _bulut_kip
 import _google_bulut
 import _google_gorsel
+import _google_medya
 import _ortak
 import _prompt_saglayici
 import _voxcpm2
@@ -97,6 +98,12 @@ def _engines(cfg: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         name = e.get("name") or p.stem
         eid = ENGINE_ID.get(name, name)
+        if e.get("type") == "bulut":  # ucretli bulut motoru: kurulum yok, anahtar gerekir
+            var = _google_bulut.kurulu_mu()
+            out.append({"id": eid, "label": str(e.get("description") or name)[:90], "verified": bool(e.get("verified")),
+                        "installed": var, "bulut": True,
+                        "note": "Ücretli bulut çağrısı." + ("" if var else f" {_google_bulut.KURULUM_ISARETI}")})
+            continue
         if eid == "h3":
             kok = _ortak.ff_root()
             vt = cfg.get("videoturko") or (str(kok / "vendor" / "videoturko") if kok else "")
@@ -155,7 +162,8 @@ def scan() -> dict[str, Any]:
     roles["duzenleme"] = [{**e, "installed": True} for e in EDIT_ENGINES] + _google_gorsel.secenekler()
     roles["gorsel"] = roles["gorsel"] + _google_gorsel.secenekler()
     roles["video"] = _engines(cfg)
-    roles["konusma"] = tts_secenekleri()
+    roles["konusma"] = tts_secenekleri() + _google_medya.secenekler("konusma")
+    roles["muzik"] = roles["muzik"] + _google_medya.secenekler("muzik")
     roles["transkripsiyon"] = [{"id": n, "label": n.split("/")[-1], "installed": True} for n in cache if "whisper" in n.lower()]
     cards = []
     for rid, (title, help_, key) in ROLES.items():
@@ -207,7 +215,7 @@ def _kaydet_kilitli(cards: dict[str, Any], choices: dict[str, str]) -> None:
         secenekler = {o["id"]: o for o in cards[role]["options"]}
         if value not in secenekler:
             raise ModelHatasi(f"{ROLES[role][0]}: '{value}' kurulu seçenekler arasında değil.")
-        if _google_bulut.secim_mi(value) and not secenekler[value].get("installed"):
+        if (_google_bulut.secim_mi(value) or secenekler[value].get("bulut")) and not secenekler[value].get("installed"):
             raise ModelHatasi(f"{ROLES[role][0]}: Google anahtarı yok. {_google_bulut.KURULUM_ISARETI}")
         key = ROLES[role][2]
         cur = cfg

@@ -1,0 +1,14 @@
+{
+  "name": "omni",
+  "description": "Gemini Omni Flash (Google bulut): ücretli bulut video; plan başına çağrı, 3-15 sn, 16:9 ve 9:16.",
+  "verified": true,
+  "type": "bulut",
+  "provider": "google_ai",
+  "fps": 24,
+  "native_audio": true,
+  "license": {
+    "name": "Google Gemini API şartları",
+    "commercial": "kontrol et",
+    "doc": "https://ai.google.dev/gemini-api/terms"
+  }
+}
