@@ -37,6 +37,8 @@ from ..readers import list_projects, read_brief, read_continuity, read_project_s
 from ..runner import runner
 from .story import save_story_text
 
+import _bulut_kullanim  # skill module (on sys.path via brief_draft)  # isort: skip
+
 router = APIRouter(tags=["projects"])
 
 RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
@@ -294,11 +296,12 @@ async def post_continuity_draft(slug: str) -> dict[str, Any]:
         try:
             anlatim = read_brief(slug).get("anlatim", "") + _screenplay_summary(slug)
             kayitli_cont = read_continuity(slug).get("continuity") or {}
-            taslak = await asyncio.to_thread(draft_continuity, brief_md, shots, anlatim=anlatim,
-                                             kayitli=saved_ids_summary(kayitli_cont))
-            taslak = drop_registered(taslak, kayitli_cont)
-            taslak = apply_lock_suggestions(taslak, brief_md, anlatim, continuity=kayitli_cont)
-            return await asyncio.to_thread(enrich_draft, get_project_dir(slug), taslak)
+            with _bulut_kullanim.film_baglami(slug):
+                taslak = await asyncio.to_thread(draft_continuity, brief_md, shots, anlatim=anlatim,
+                                                 kayitli=saved_ids_summary(kayitli_cont))
+                taslak = drop_registered(taslak, kayitli_cont)
+                taslak = apply_lock_suggestions(taslak, brief_md, anlatim, continuity=kayitli_cont)
+                return await asyncio.to_thread(enrich_draft, get_project_dir(slug), taslak)
         finally:
             await asyncio.to_thread(unload_model)
 
@@ -351,28 +354,30 @@ async def post_continuity_fix(slug: str, body: ContinuityFixRequest) -> dict[str
     validate_slug(slug)
     film_dir = get_project_dir(slug)
     if not body.onizle:
-        payload, _ = await asyncio.to_thread(
-            fix_continuity,
-            film_dir,
-            body.kimlik,
-            grup=body.grup,
-            onizle=False,
-            if_match=body.if_match,
-            aday_token=body.aday_token,
-        )
-        return _normalize_fix_payload(payload)
-    llm_used = False
-    async with gpu_coordinator.lease(f"Sureklilik tarif duzeltme: {slug}", kind="mlx", wait_timeout_s=15.0):
-        try:
-            payload, llm_used = await asyncio.to_thread(
+        with _bulut_kullanim.film_baglami(slug):
+            payload, _ = await asyncio.to_thread(
                 fix_continuity,
                 film_dir,
                 body.kimlik,
                 grup=body.grup,
-                onizle=True,
+                onizle=False,
                 if_match=body.if_match,
                 aday_token=body.aday_token,
             )
+        return _normalize_fix_payload(payload)
+    llm_used = False
+    async with gpu_coordinator.lease(f"Sureklilik tarif duzeltme: {slug}", kind="mlx", wait_timeout_s=15.0):
+        try:
+            with _bulut_kullanim.film_baglami(slug):
+                payload, llm_used = await asyncio.to_thread(
+                    fix_continuity,
+                    film_dir,
+                    body.kimlik,
+                    grup=body.grup,
+                    onizle=True,
+                    if_match=body.if_match,
+                    aday_token=body.aday_token,
+                )
             return _normalize_fix_payload(payload)
         finally:
             if llm_used:

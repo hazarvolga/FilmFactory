@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import _brief_temel
+import _bulut_kullanim
 import _dramaturji_yuvasi
 import _gramer
 import _kimlik_ad
@@ -438,7 +439,7 @@ def sahne_tavani(olcek):
     return MAX_SAHNE
 
 
-def sahne_listesi_uret(sinopsis, anlatim, bilinen, gonder=None, olcek=None):
+def sahne_listesi_uret(sinopsis, anlatim, bilinen, gonder=None, olcek=None, film=None):
     """Anlatimda en az iki numarali pik satiri varsa liste BIREBIR onlardan kurulur (model kisaltip baslik uydurmasin);
     yoksa model yazar. Donus: (liste, model); satirlardan kurulduysa model 'anlatim'."""
     pik = pik_satirlari(anlatim)
@@ -451,15 +452,16 @@ def sahne_listesi_uret(sinopsis, anlatim, bilinen, gonder=None, olcek=None):
         mesaj += ("\n\nOLCEK (yonetmenin brief'i): " + (f"filmin toplam suresi {sure:g} sn; " if sure else "")
                   + (f"tahmini plan sayisi {olcek['plan_sayisi']}; " if olcek.get("plan_sayisi") else "")
                   + f"EN FAZLA {tavan} sahne yaz, her sahne ortalama en az {MIN_SAHNE_SN} sn surmeli.")
-    d, model = _model([{"role": "system", "content": SISTEM_LISTE}, {"role": "user", "content": mesaj}], _sema_liste(), "sahne_listesi",
-                      gonder, 1500)
+    with _bulut_kullanim.film_baglami(film):
+        d, model = _model([{"role": "system", "content": SISTEM_LISTE}, {"role": "user", "content": mesaj}], _sema_liste(), "sahne_listesi",
+                          gonder, 1500)
     liste = [x for x in (d.get("sahneler") or []) if isinstance(x, dict) and str(x.get("baslik", "")).strip()][:tavan]
     if not liste:
         _ortak.hata("model sahne listesi uretemedi; tekrar deneyin", 4)
     return liste, model
 
 
-def sahne_detay_uret(sahne, tum, sinopsis, anlatim, ids, bilinen, gonder=None, gecis=2):
+def sahne_detay_uret(sahne, tum, sinopsis, anlatim, ids, bilinen, gonder=None, gecis=2, film=None):
     ozetler = "\n".join(f"{x['no']}. {x['baslik']}: {x.get('ozet', '')}" for x in tum)
     onceki = next((x for x in reversed(tum) if x.get("no", 0) < sahne["no"] and str(x.get("olay") or "").strip()), None)
     onceki_blok = f"\nONCEKI SAHNE OLAYI (tekrar etme): {str(onceki['olay']).strip()[:400]}\n" if onceki else ""
@@ -477,28 +479,29 @@ def sahne_detay_uret(sahne, tum, sinopsis, anlatim, ids, bilinen, gonder=None, g
     mesaj = (f"SINOPSIS:\n{sinopsis.strip()}\n{anlatim_blok}\nTUM SAHNELER (akis):\n{ozetler}\n{onceki_blok}\n"
              f"{kimlik_blok}{sb_blok}\nYAZILACAK SAHNE {sahne['no']}: {sahne['baslik']} - {sahne.get('ozet', '')}"
              + _dramaturji_yuvasi.prompt_eki(sahne.get("dramaturji_ek")))
-    if gecis == 1:
-        d, model = _model(
-            [{"role": "system", "content": SISTEM_SAHNE_GECIS1}, {"role": "user", "content": mesaj}],
-            _sema_sahne_gecis1(), "sahne_gecis1", gonder, 1800,
-        )
-        return temizle_sahne(d, ids, gecis=1), model
-    mesajlar = [{"role": "system", "content": SISTEM_SAHNE}, {"role": "user", "content": mesaj}]
-    d, model = _model(mesajlar, _sema_sahne(ids), "sahne", gonder, 1600)
-    sahne_ham = temizle_sahne(d, ids, gecis=2)
-    # B14: bos derinlik alani sessizce kabul edilmez; bir kez yeniden uretim istenir, yine bossa uyari baglanti'da kalir.
-    eksik = _gramer.sahne_derinlik_eksikleri({**sahne_ham, "detay": True})
-    if eksik:
-        mesajlar = mesajlar[:1] + [{"role": "user", "content": mesaj + "\nONCEKI DENEMEDE BOS KALAN ALANLAR (mutlaka doldur): "
-                                    + ", ".join(eksik)}]
-        try:
-            d2, model2 = _model(mesajlar, _sema_sahne(ids), "sahne", gonder, 1600)
-        except SystemExit:
-            return sahne_ham, model   # yeniden uretim basarisiz: ilk sahne korunur, uyari baglanti'da kalir
-        yeniden = temizle_sahne(d2, ids, gecis=2)
-        if len(_gramer.sahne_derinlik_eksikleri({**yeniden, "detay": True})) < len(eksik):
-            sahne_ham, model = yeniden, model2
-    return sahne_ham, model
+    with _bulut_kullanim.film_baglami(film):
+        if gecis == 1:
+            d, model = _model(
+                [{"role": "system", "content": SISTEM_SAHNE_GECIS1}, {"role": "user", "content": mesaj}],
+                _sema_sahne_gecis1(), "sahne_gecis1", gonder, 1800,
+            )
+            return temizle_sahne(d, ids, gecis=1), model
+        mesajlar = [{"role": "system", "content": SISTEM_SAHNE}, {"role": "user", "content": mesaj}]
+        d, model = _model(mesajlar, _sema_sahne(ids), "sahne", gonder, 1600)
+        sahne_ham = temizle_sahne(d, ids, gecis=2)
+        # B14: bos derinlik alani sessizce kabul edilmez; bir kez yeniden uretim istenir, yine bossa uyari baglanti'da kalir.
+        eksik = _gramer.sahne_derinlik_eksikleri({**sahne_ham, "detay": True})
+        if eksik:
+            mesajlar = mesajlar[:1] + [{"role": "user", "content": mesaj + "\nONCEKI DENEMEDE BOS KALAN ALANLAR (mutlaka doldur): "
+                                        + ", ".join(eksik)}]
+            try:
+                d2, model2 = _model(mesajlar, _sema_sahne(ids), "sahne", gonder, 1600)
+            except SystemExit:
+                return sahne_ham, model   # yeniden uretim basarisiz: ilk sahne korunur, uyari baglanti'da kalir
+            yeniden = temizle_sahne(d2, ids, gecis=2)
+            if len(_gramer.sahne_derinlik_eksikleri({**yeniden, "detay": True})) < len(eksik):
+                sahne_ham, model = yeniden, model2
+        return sahne_ham, model
 
 
 def birlestir(sahne, detay):

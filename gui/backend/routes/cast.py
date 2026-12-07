@@ -37,6 +37,7 @@ from . import cast_gate
 
 import _karakter  # skill module  # isort: skip
 import _karakter_sayfa  # skill module  # isort: skip
+import _bulut_kullanim  # skill module  # isort: skip
 import _kart_oner  # skill module  # isort: skip
 import _kart_profil  # skill module  # isort: skip
 import _kimlik_eslestir  # skill module  # isort: skip
@@ -325,7 +326,8 @@ async def post_translate(slug: str, body: TranslateRequest) -> dict[str, Any]:
                 await asyncio.to_thread(unload_model)
     async with gpu_coordinator.lease(f"Kadro ceviri: {slug}", kind="mlx", wait_timeout_s=15.0):
         try:
-            return {"text": await asyncio.to_thread(translate, body.text, body.mode, body.kind)}
+            with _bulut_kullanim.film_baglami(slug):
+                return {"text": await asyncio.to_thread(translate, body.text, body.mode, body.kind)}
         finally:
             await asyncio.to_thread(unload_model)
 

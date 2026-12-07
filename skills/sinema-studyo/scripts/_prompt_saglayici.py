@@ -14,15 +14,27 @@ zaman asimi butcesi icindedir (her istek kalan sureyle sinirli). Anahtar yalniz 
 """
 from __future__ import annotations
 
+import ipaddress
 import json
+import logging
+import math
 import os
 import socket
+import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any
+
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import _bulut_kullanim  # noqa: E402
+
+logger = logging.getLogger(__name__)
 
 ORTAM_URL = "FF_PROMPT_BASE_URL"
 ORTAM_ANAHTAR = "FF_PROMPT_API_KEY"
@@ -159,21 +171,189 @@ def _gonder(ayar_: UcAyari, veri: bytes) -> bytes:
     raise SaglayiciHatasi(502, f"Prompt sağlayıcısı {ayar_.host} {EN_FAZLA_YONLENDIRME} yönlendirmeden sonra yanıt vermedi.")
 
 
-def sohbet(govde: dict[str, Any], ayar_: UcAyari) -> dict[str, Any]:
+def _yerel_uc_mu(base_url: str) -> bool:
+    """127.0.0.1 / localhost / ::1 / 0.0.0.0 uclarini tespit eder; bunlar bulut defterine yazilmaz."""
+    host = (urllib.parse.urlsplit(str(base_url or "")).hostname or "").strip().lower()
+    if not host:
+        return False
+    if host in ("localhost", "127.0.0.1", "::1", "0.0.0.0") or host.endswith(".localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        return ip.is_loopback or ip.is_unspecified
+    except ValueError:
+        return False
+
+
+def _saglayici_kimligi(ayar_: UcAyari) -> str:
+    host = (urllib.parse.urlsplit(ayar_.base_url).hostname or "").strip().lower()
+    if host == "generativelanguage.googleapis.com" or host.endswith(".googleapis.com"):
+        return "google_ai"
+    if host == "modal.com" or host.endswith(".modal.com") or host.endswith(".modal.run"):
+        return "modal"
+    return BYOK_ID
+
+
+_MAX_TOKEN = 10**12
+
+
+def _token_degeri(sozluk: dict[str, Any], *anahtarlar: str) -> tuple[int | None, bool]:
+    """(gecerli_deger, gecersiz_veri_goruldu). Asiri tamsayi/Inf/NaN/bool durumunda asla firlatmaz."""
+    for ad in anahtarlar:
+        if ad not in sozluk or sozluk[ad] is None:
+            continue
+        v = sozluk[ad]
+        if isinstance(v, bool):
+            return None, True
+        if isinstance(v, int):
+            if 0 <= v <= _MAX_TOKEN:
+                return v, False
+            return None, True
+        if isinstance(v, float):
+            if math.isfinite(v) and 0.0 <= v <= float(_MAX_TOKEN):
+                return int(v), False
+            return None, True
+        return None, True
+    return None, False
+
+
+def _usage_cikart(yanit: dict[str, Any], girdi_bayt: int, cikti_bayt: int) -> tuple[dict[str, int | float], str]:
+    gecersiz = False
+    usage = yanit.get("usage") if isinstance(yanit, dict) else None
+    if isinstance(usage, dict):
+        girdi, g_bad = _token_degeri(usage, "prompt_tokens", "input_tokens")
+        cikti, c_bad = _token_degeri(usage, "completion_tokens", "output_tokens")
+        gecersiz = gecersiz or g_bad or c_bad
+        if not (g_bad or c_bad) and (girdi is not None or cikti is not None):
+            return {
+                "token_girdi": girdi or 0,
+                "token_cikti": cikti or 0,
+                "adet": 1,
+            }, "gercek_usage"
+    meta = yanit.get("usageMetadata") if isinstance(yanit, dict) else None
+    if isinstance(meta, dict):
+        girdi, g_bad = _token_degeri(meta, "promptTokenCount")
+        cikti, c_bad = _token_degeri(meta, "candidatesTokenCount")
+        gecersiz = gecersiz or g_bad or c_bad
+        if not (g_bad or c_bad) and (girdi is not None or cikti is not None):
+            return {
+                "token_girdi": girdi or 0,
+                "token_cikti": cikti or 0,
+                "adet": 1,
+            }, "gercek_usage"
+    if gecersiz:
+        logger.warning("Prompt saglayici gecersiz/aralik disi usage degeri yok sayildi.")
+    return {
+        "token_girdi": max(0, girdi_bayt // 4),
+        "token_cikti": max(0, cikti_bayt // 4),
+        "adet": 1,
+    }, "tahmin"
+
+
+def _kullanim_kaydet(
+    ayar_: UcAyari,
+    *,
+    is_turu: str,
+    film: str,
+    saglayici: str | None,
+    birim: dict[str, int | float],
+    kaynak: str,
+    basarili: bool,
+    hata: str = "",
+) -> None:
+    if _yerel_uc_mu(ayar_.base_url):
+        return
+    try:
+        _bulut_kullanim.kaydet(
+            saglayici=saglayici or _saglayici_kimligi(ayar_),
+            model=ayar_.model,
+            is_turu=is_turu,
+            film=_bulut_kullanim.aktif_film(film),
+            birim=birim,
+            kaynak=kaynak,
+            basarili=basarili,
+            hata=hata,
+            gizliler=(ayar_.anahtar,),
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Prompt saglayici kullanim kaydi yazilamadi: %s", exc)
+
+
+def sohbet(
+    govde: dict[str, Any],
+    ayar_: UcAyari,
+    *,
+    is_turu: str = "prompt",
+    film: str = "",
+    saglayici: str | None = None,
+) -> dict[str, Any]:
     """OpenAI uyumlu /chat/completions cagrisi; govdedeki model uc modeliyle degistirilir."""
     veri = json.dumps({**govde, "model": ayar_.model}).encode("utf-8")
     try:
         ham = _gonder(ayar_, veri)
-    except SaglayiciHatasi:
+    except SaglayiciHatasi as err:
+        _kullanim_kaydet(
+            ayar_,
+            is_turu=is_turu,
+            film=film,
+            saglayici=saglayici,
+            birim={"token_girdi": 0, "token_cikti": 0, "saniye": 0.0, "adet": 0},
+            kaynak="tahmin",
+            basarili=False,
+            hata=err.mesaj,
+        )
         raise
     except (urllib.error.URLError, OSError) as exc:
         neden = getattr(exc, "reason", exc)
         if isinstance(exc, (TimeoutError, socket.timeout)) or isinstance(neden, (TimeoutError, socket.timeout)):
-            raise _zaman_asimi_hatasi(ayar_) from None
-        raise SaglayiciHatasi(503, _maskele(f"Prompt sağlayıcısına bağlanılamadı ({ayar_.host}): {neden}. Adresi ve ağ "
-                                            "bağlantısını denetleyin ya da FF_PROMPT_* değişkenlerini kaldırıp yerel "
-                                            "MLX-Serve'e dönün.", ayar_.anahtar)) from None
+            err = _zaman_asimi_hatasi(ayar_)
+        else:
+            err = SaglayiciHatasi(
+                503,
+                _maskele(
+                    f"Prompt sağlayıcısına bağlanılamadı ({ayar_.host}): {neden}. Adresi ve ağ "
+                    "bağlantısını denetleyin ya da FF_PROMPT_* değişkenlerini kaldırıp yerel "
+                    "MLX-Serve'e dönün.",
+                    ayar_.anahtar,
+                ),
+            )
+        _kullanim_kaydet(
+            ayar_,
+            is_turu=is_turu,
+            film=film,
+            saglayici=saglayici,
+            birim={"token_girdi": 0, "token_cikti": 0, "saniye": 0.0, "adet": 0},
+            kaynak="tahmin",
+            basarili=False,
+            hata=err.mesaj,
+        )
+        raise err from None
     try:
-        return json.loads(ham)
+        yanit = json.loads(ham)
     except ValueError:
-        raise SaglayiciHatasi(502, f"Prompt sağlayıcısı {ayar_.host} JSON olmayan bir yanıt döndürdü.") from None
+        err = SaglayiciHatasi(502, f"Prompt sağlayıcısı {ayar_.host} JSON olmayan bir yanıt döndürdü.")
+        _kullanim_kaydet(
+            ayar_,
+            is_turu=is_turu,
+            film=film,
+            saglayici=saglayici,
+            birim={"token_girdi": 0, "token_cikti": 0, "saniye": 0.0, "adet": 0},
+            kaynak="tahmin",
+            basarili=False,
+            hata=err.mesaj,
+        )
+        raise err from None
+    try:
+        birim, kaynak = _usage_cikart(yanit, len(veri), len(ham))
+        _kullanim_kaydet(
+            ayar_,
+            is_turu=is_turu,
+            film=film,
+            saglayici=saglayici,
+            birim=birim,
+            kaynak=kaynak,
+            basarili=True,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Prompt saglayici kullanim okuma/kaydi atlandi: %s", exc)
+    return yanit

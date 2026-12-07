@@ -9,7 +9,6 @@ calisir. Hicbir sey kaydedilmez; cagiran sonucu gosterir. `unload_model()` `_yor
 from __future__ import annotations
 
 import json
-import re
 import urllib.error
 from collections.abc import Callable
 from pathlib import Path
@@ -19,15 +18,11 @@ from fastapi import HTTPException
 
 from .brief_draft import _yorumcu  # puts the skill scripts on sys.path
 
+import _bulut_kullanim  # skill module  # isort: skip
 import _karakter_yapilandir  # skill module  # isort: skip
-import _kart_oner  # skill module  # isort: skip
-import _kart_profil  # skill module  # isort: skip
-import _look_dna  # skill module  # isort: skip
 import _mekan_denetim  # skill module  # isort: skip
 import _mlx_istemci  # skill module  # isort: skip
-import _ortak  # skill module  # isort: skip
 import _prompt_saglayici  # skill module  # isort: skip
-import _tarif_denetim  # skill module  # isort: skip
 
 MAX_METIN = _karakter_yapilandir.MAX_METIN
 AD_RE = _karakter_yapilandir.AD_RE
@@ -82,7 +77,8 @@ def _cagir_llm(
 
 
 def translate(text: str, mode: str, kind: str = "karakter",
-              gonder: Callable[[dict[str, Any]], dict[str, Any]] | None = None, context: str = "") -> str:
+              gonder: Callable[[dict[str, Any]], dict[str, Any]] | None = None, context: str = "",
+              film_dir: Path | None = None) -> str:
     text = (text or "").strip()
     if mode not in SISTEM or kind not in KINDS:
         raise HTTPException(status_code=422, detail="Gecersiz ceviri istegi.")
@@ -97,7 +93,8 @@ def translate(text: str, mode: str, kind: str = "karakter",
                       else f"{text}\n\n(Current English description, only to resolve ambiguous words: {context.strip()[:600]})"}],
         "response_format": {"type": "json_schema", "json_schema": {"name": "ceviri", "strict": True, "schema": SEMA}},
     }
-    sonuc, _ = _cagir_llm(govde, gonder)
+    with _bulut_kullanim.film_baglami(film_dir):
+        sonuc, _ = _cagir_llm(govde, gonder)
     metin = str(sonuc.get("text", "")).strip() if isinstance(sonuc, dict) else ""
     if not metin:
         raise HTTPException(status_code=502, detail="Dil modeli bos ceviri dondurdu; tekrar deneyin.")

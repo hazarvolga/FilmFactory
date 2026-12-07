@@ -117,7 +117,13 @@ MIKS_KATMAN_SPA = (
 SK7_TARIF_DUZELT_SPA = (
     "SK-7 tarif duzeltme (onizle + aday_token ile uygula). Cagirani codex-gui-spa (components/period-warnings.tsx, "
     "lib/period-warnings.ts, app/api/studio/[...path]/route.ts); eski gui/frontend'e baglanmadi.")
+KR1_BULUT_KREDI_SPA = (
+    "KR-1 bulut kredileri ve harcama defteri (Kurulum karti + %20 esik uyarisi). Cagirani codex-gui-spa "
+    "(components/setup-credits.tsx, components/capture-cloud.tsx, app/api/studio/[...path]/route.ts); "
+    "eski gui/frontend'e baglanmadi.")
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
+    "GET /api/system/cloud-usage": KR1_BULUT_KREDI_SPA,
+    "PUT /api/system/cloud-credits": KR1_BULUT_KREDI_SPA,
     "POST /api/projects/{slug}/continuity/fix": SK7_TARIF_DUZELT_SPA,
     "PATCH /api/projects/{slug}/audio/mix-plan/katman": MIKS_KATMAN_SPA,
     "POST /api/projects/{slug}/master/watched": MASTER_IZLEME_SPA,

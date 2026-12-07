@@ -14,6 +14,7 @@ from fastapi import HTTPException
 
 from .brief_draft import _yorumcu  # noqa: F401  (puts the skill scripts on sys.path)
 
+import _bulut_kullanim  # skill module
 import _kart_oner  # skill module
 import _kilit_oneri  # skill module
 import _kimlik  # skill module
@@ -26,11 +27,12 @@ temiz_id = _sureklilik.temiz_id
 
 def draft_continuity(brief_md: str, shots: list[dict[str, Any]],
                      gonder: Callable[[dict[str, Any]], dict[str, Any]] | None = None, anlatim: str = "",
-                     kayitli: str = "") -> dict[str, Any]:
+                     kayitli: str = "", *, film: str | Path = "") -> dict[str, Any]:
     """Returns {oneri: {...}, uyarilar: [...]}; raises HTTPException with a plain reason on failure.
     `kayitli`: saved ids block (`_kimlik.kayitli_ozet`) so the model reuses them instead of inventing new ids."""
     try:
-        return _sureklilik.oner(brief_md, shots, gonder=gonder, anlatim=anlatim, kayitli=kayitli)
+        with _bulut_kullanim.film_baglami(film):
+            return _sureklilik.oner(brief_md, shots, gonder=gonder, anlatim=anlatim, kayitli=kayitli)
     except _sureklilik.OneriHatasi as exc:
         raise HTTPException(status_code=422 if exc.kod == 2 else exc.kod, detail=exc.mesaj) from exc
 
@@ -71,7 +73,8 @@ def apply_lock_suggestions(
 def enrich_draft(film: Path, sonuc: dict[str, Any]) -> dict[str, Any]:
     """Enriches every proposed card with its own tab profile and the screenplay evidence (same core as "AI ile Oner").
     Nothing is saved; a card with no valid design keeps its short description and gets a warning."""
-    oneri, uyarilar = _kart_oner.toplu_zenginlestir(film, sonuc.get("oneri") or {})
+    with _bulut_kullanim.film_baglami(film):
+        oneri, uyarilar = _kart_oner.toplu_zenginlestir(film, sonuc.get("oneri") or {})
     return {**sonuc, "oneri": oneri, "uyarilar": [*(sonuc.get("uyarilar") or []), *uyarilar]}
 
 
@@ -88,15 +91,16 @@ def fix_continuity(
     """SK-7a: Fixes an existing continuity identity description (preview caches candidate; apply requires aday_token).
     Returns (payload, llm_used); maps skill errors to HTTPException (404/409/422/502/503)."""
     try:
-        res = _sureklilik.kimlik_tarif_duzelt(
-            film,
-            kimlik,
-            grup=grup,
-            onizle=onizle,
-            if_match=if_match,
-            aday_token=aday_token,
-            gonder=gonder,
-        )
+        with _bulut_kullanim.film_baglami(film):
+            res = _sureklilik.kimlik_tarif_duzelt(
+                film,
+                kimlik,
+                grup=grup,
+                onizle=onizle,
+                if_match=if_match,
+                aday_token=aday_token,
+                gonder=gonder,
+            )
     except _sureklilik.OneriHatasi as exc:
         raise HTTPException(status_code=422 if exc.kod == 2 else exc.kod, detail=exc.mesaj) from exc
     llm_used = bool(res.pop("_llm_kullanildi", False))

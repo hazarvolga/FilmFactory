@@ -8,6 +8,7 @@ import json
 import re
 from pathlib import Path
 
+import _bulut_kullanim
 import _mlx_istemci
 import _ortak
 import _prompt_saglayici
@@ -172,20 +173,21 @@ def _temizle(ham, kayit, uyarilar):
 def oner(film, gonder=None):
     """{sahneler: {sahne_id: {...}}, uyarilar: [...]}; hicbir dosya yazmaz. Kimlik yoksa 422."""
     film = Path(film)
-    kayit = _kayitli(film)
-    if not any(kayit.values()):
-        raise ZenginHatasi(422, "Önce Görsel dünya > Kadro ve mekânlar bölümünde kimlikleri kabul edin; ayrıntı kayıtlı kimliklerle yazılır.")
-    bekleyen = _bekleyen(film)
-    model = _yorumcu.hikaye_modeli()
-    parca_boyutu, token_sahne = butce_sec(None)
-    sonuc, uyarilar = {}, []
-    for i in range(0, len(bekleyen), parca_boyutu):
-        parca = bekleyen[i:i + parca_boyutu]
-        gecerli = {s["id"] for s in parca}
-        for ham in _parca_cagir(parca, kayit, gonder, token_sahne, model):
-            if ham.get("id") in gecerli:
-                sonuc[ham["id"]] = _temizle(ham, kayit, uyarilar)
-    return {"sahneler": sonuc, "uyarilar": uyarilar}
+    with _bulut_kullanim.film_baglami(film):
+        kayit = _kayitli(film)
+        if not any(kayit.values()):
+            raise ZenginHatasi(422, "Önce Görsel dünya > Kadro ve mekânlar bölümünde kimlikleri kabul edin; ayrıntı kayıtlı kimliklerle yazılır.")
+        bekleyen = _bekleyen(film)
+        model = _yorumcu.hikaye_modeli()
+        parca_boyutu, token_sahne = butce_sec(None)
+        sonuc, uyarilar = {}, []
+        for i in range(0, len(bekleyen), parca_boyutu):
+            parca = bekleyen[i:i + parca_boyutu]
+            gecerli = {s["id"] for s in parca}
+            for ham in _parca_cagir(parca, kayit, gonder, token_sahne, model):
+                if ham.get("id") in gecerli:
+                    sonuc[ham["id"]] = _temizle(ham, kayit, uyarilar)
+        return {"sahneler": sonuc, "uyarilar": uyarilar}
 
 
 def uygula(film, oneri):

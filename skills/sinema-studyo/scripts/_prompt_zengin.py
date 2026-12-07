@@ -24,6 +24,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
+import _bulut_kullanim
 import _isik_cevirici
 import _karakter
 import _kayitsiz_esya
@@ -1018,28 +1019,29 @@ def _kart_denetle(bolumler: dict[str, str]) -> set[str]:
 def uret(film: Path, shot_id: str, gonder=None, model: str | None = None) -> dict[str, Any]:
     """Kaydi uretir, YAZMAZ."""
     film = Path(film)
-    shot = plan_bul(film, shot_id)
-    if not shot.get("action") and not shot.get("slices"):
-        raise ZenginPromptHatasi(2, f"{shot_id}: 'action' ya da 'slices' bos; zenginlestirilecek plan metni yok.")
-    girdi = girdi_kur(film, shot)
-    secili = model or model_sec()
-    ham, ilk_hatalar, ek_uyarilar = model_bolumleri(secili, girdi, gonder)
-    ham, eklenen_kartlar = _teknik_kart.tamamla(ham, girdi.get("teknik_kod") or [], _kart_denetle)
-    metin, bolumler, uyarilar = birlestir(ham, girdi, _plan_insanli(film, shot))
-    uyarilar[:0] = ek_uyarilar
-    if eklenen_kartlar:
-        uyarilar.append(f"Teknik kart kavramı modelde eksik kaldı; kart parçası koda eklendi: {', '.join(eklenen_kartlar)}.")
-    if ilk_hatalar:
-        uyarilar.insert(0, f"Öz-denetim ilk turda düştü ({_prompt_denetim.tr_ozet(ilk_hatalar)}); model geri bildirimle yeniden yazdı.")
-    if gonder is None and _prompt_saglayici.eksik_uyarisi():
-        uyarilar.append(_prompt_saglayici.eksik_uyarisi())
-    import _plan_bagla
+    with _bulut_kullanim.film_baglami(film):
+        shot = plan_bul(film, shot_id)
+        if not shot.get("action") and not shot.get("slices"):
+            raise ZenginPromptHatasi(2, f"{shot_id}: 'action' ya da 'slices' bos; zenginlestirilecek plan metni yok.")
+        girdi = girdi_kur(film, shot)
+        secili = model or model_sec()
+        ham, ilk_hatalar, ek_uyarilar = model_bolumleri(secili, girdi, gonder)
+        ham, eklenen_kartlar = _teknik_kart.tamamla(ham, girdi.get("teknik_kod") or [], _kart_denetle)
+        metin, bolumler, uyarilar = birlestir(ham, girdi, _plan_insanli(film, shot))
+        uyarilar[:0] = ek_uyarilar
+        if eklenen_kartlar:
+            uyarilar.append(f"Teknik kart kavramı modelde eksik kaldı; kart parçası koda eklendi: {', '.join(eklenen_kartlar)}.")
+        if ilk_hatalar:
+            uyarilar.insert(0, f"Öz-denetim ilk turda düştü ({_prompt_denetim.tr_ozet(ilk_hatalar)}); model geri bildirimle yeniden yazdı.")
+        if gonder is None and _prompt_saglayici.eksik_uyarisi():
+            uyarilar.append(_prompt_saglayici.eksik_uyarisi())
+        import _plan_bagla
 
-    return {"metin": metin, "bolumler": bolumler, "girdi_imzasi": girdi_imzasi(girdi),
-            "plan_girdi_imzasi": _plan_bagla.prompt_zengin_girdi_imzasi(shot, _cont(film)),
-            "bayat": False, "bayat_neden": "", "model": secili,
-            "tarih": _simdi(), "uyarilar": uyarilar, "kaynak": "model",
-            "oz_denetim": {"tur": 2 if ilk_hatalar else 1, "ilk_tur_hatalari": [h["kural"] for h in ilk_hatalar]}}
+        return {"metin": metin, "bolumler": bolumler, "girdi_imzasi": girdi_imzasi(girdi),
+                "plan_girdi_imzasi": _plan_bagla.prompt_zengin_girdi_imzasi(shot, _cont(film)),
+                "bayat": False, "bayat_neden": "", "model": secili,
+                "tarih": _simdi(), "uyarilar": uyarilar, "kaynak": "model",
+                "oz_denetim": {"tur": 2 if ilk_hatalar else 1, "ilk_tur_hatalari": [h["kural"] for h in ilk_hatalar]}}
 
 
 def kaydet(film: Path, shot_id: str, kayit: dict[str, Any], yeniden: bool = True, var_olani_koru: bool = False,

@@ -16,6 +16,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _bulut_kullanim  # noqa: E402
 import _ortak  # noqa: E402
 import _sureklilik  # noqa: E402
 
@@ -23,14 +24,15 @@ import _sureklilik  # noqa: E402
 def k_duzelt(a: argparse.Namespace) -> None:
     film = _ortak.film_yolu(a.film)
     try:
-        sonuc = _sureklilik.kimlik_tarif_duzelt(
-            film,
-            a.id,
-            grup=a.grup,
-            onizle=bool(a.onizle),
-            if_match=a.if_match,
-            aday_token=a.aday_token,
-        )
+        with _bulut_kullanim.film_baglami(film):
+            sonuc = _sureklilik.kimlik_tarif_duzelt(
+                film,
+                a.id,
+                grup=a.grup,
+                onizle=bool(a.onizle),
+                if_match=a.if_match,
+                aday_token=a.aday_token,
+            )
     except _sureklilik.OneriHatasi as exc:
         kod = 3 if exc.kod == 409 else (2 if exc.kod == 422 else 1)
         _ortak.hata(exc.mesaj, kod=kod)
