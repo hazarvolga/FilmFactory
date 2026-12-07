@@ -10,6 +10,7 @@ import base64
 import json
 import math
 import shutil
+import struct
 import subprocess
 import urllib.error
 import urllib.request
@@ -101,6 +102,23 @@ def _png_yap(veri: bytes) -> bytes:
     return r.stdout
 
 
+def _boyutla(png: bytes, w: int, h: int) -> bytes:
+    """Google en yakin desteklenen oranda (2K) uretir; gorsel hattin istedigi w x h'ye kirparak olceklenir (yerel motorla ayni sozlesme).
+    PNG basligi okunamazsa ya da boyut zaten istenen ise dokunulmaz."""
+    if len(png) < 24 or png[12:16] != b"IHDR":
+        return png
+    pw, ph = struct.unpack(">II", png[16:24])
+    if (pw, ph) == (w, h) or not (w and h):
+        return png
+    ff = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
+    vf = f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}"
+    r = subprocess.run([ff, "-v", "error", "-i", "pipe:0", "-vf", vf, "-f", "image2pipe", "-vcodec", "png", "pipe:1"],
+                       input=png, capture_output=True)
+    if r.returncode or not r.stdout.startswith(PNG_IMZA):
+        raise GorselHatasi(f"Google görseli {w}x{h} boyutuna ölçeklenemedi.")
+    return r.stdout
+
+
 def _gorsel_cikar(yanit: dict[str, Any]) -> bytes:
     aday = (yanit.get("candidates") or [{}])[0]
     for p in (aday.get("content") or {}).get("parts") or []:
@@ -122,7 +140,7 @@ def uret(secim_id: str, prompt: str, cikti, w: int, h: int, gorseller=(), negati
     try:
         with _ac(istek, ZAMAN_ASIMI_SN) as r:
             yanit = json.loads(r.read())
-        png = _png_yap(_gorsel_cikar(yanit))
+        png = _boyutla(_png_yap(_gorsel_cikar(yanit)), w, h)
     except urllib.error.HTTPError as e:
         govde = _prompt_saglayici._maskele(e.read(600).decode("utf-8", "replace") if e.fp else "", anahtar)
         mesaj = _prompt_saglayici._maskele(f"Google görsel çağrısı HTTP {e.code} döndürdü: {govde}", anahtar)

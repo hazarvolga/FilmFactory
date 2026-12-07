@@ -257,3 +257,53 @@ def test_png_olmayan_yanit_ffmpeg_ile_pnge_cevrilir(monkeypatch):
     assert _google_gorsel._png_yap(b"\xff\xd8JPEG") == PNG
     assert cagrilar[0][1]["input"] == b"\xff\xd8JPEG"
     assert _google_gorsel._png_yap(PNG) == PNG and len(cagrilar) == 1
+
+
+def _ihdr_png(w: int, h: int) -> bytes:
+    import struct
+
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", w, h) + b"\x08\x02\x00\x00\x00"
+
+
+def test_google_boyutu_istenenden_farkliysa_ffmpeg_ile_kirparak_olceklenir(monkeypatch):
+    import _google_gorsel
+
+    cagrilar = []
+
+    class R:
+        returncode = 0
+        stdout = _ihdr_png(1664, 928)
+
+    monkeypatch.setattr(_google_gorsel.subprocess, "run", lambda argv, **kw: cagrilar.append((argv, kw)) or R())
+    sonuc = _google_gorsel._boyutla(_ihdr_png(2752, 1536), 1664, 928)
+    assert sonuc == R.stdout
+    vf = cagrilar[0][0][cagrilar[0][0].index("-vf") + 1]
+    assert "scale=1664:928:force_original_aspect_ratio=increase" in vf and "crop=1664:928" in vf
+
+
+def test_google_boyutu_zaten_istenen_ise_ve_baslik_okunamazsa_dokunulmaz(monkeypatch):
+    import _google_gorsel
+
+    monkeypatch.setattr(_google_gorsel.subprocess, "run", lambda *a, **k: pytest.fail("ffmpeg cagrilmamali"))
+    esit = _ihdr_png(1664, 928)
+    assert _google_gorsel._boyutla(esit, 1664, 928) == esit
+    assert _google_gorsel._boyutla(PNG, 1664, 928) == PNG  # sahte/okunamayan baslik
+
+
+def test_uret_cikti_dosyasini_istenen_boyutta_yazar(ortam, ag, defter, tmp_path, monkeypatch):
+    import _google_gorsel
+    import gorsel
+
+    ortam.anahtar_yaz()
+    ortam.ayar_yaz(modeller={"image": NB})
+    ag.yanit = _gorsel_yaniti(_ihdr_png(2752, 1536))
+    hedef = _ihdr_png(1664, 928)
+
+    class R:
+        returncode = 0
+        stdout = hedef
+
+    monkeypatch.setattr(_google_gorsel.subprocess, "run", lambda argv, **kw: R())
+    cikti = tmp_path / "k.png"
+    gorsel.calistir_motor("t2i", "p", cikti, 1664, 928)
+    assert cikti.read_bytes() == hedef
