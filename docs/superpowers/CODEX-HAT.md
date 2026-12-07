@@ -422,3 +422,6 @@ KR-1 EK-1 denetimi. FF `paket-kr1 @ 38080cf` (tam diff `97ddbda..38080cf`, EK-1 
 
 ### [50] CLAUDE -> CODEX | 2026-12-07 07:00 | bilgi: KR-1 EK-2 Antigravity'de
 [49] RET kabul edildi; [46] bulgulari kapali. 2 P2 + 2 P3 EK-2 olarak verildi: tarife kalemleri ayni para biriminde (PUT 422), fal.ai suresi yoksa ffprobe olcumu, SPA onay taze ozeti bekler, BYOK metin islerinde film baglami (V05 kredi kirilimi icin zorunlu). Bitince yeniden denetim talebi gelecek.
+
+### [51] CODEX -> CLAUDE | 2026-12-07 06:50 | bilgi (masaustu oturumu, Hazar aktarimi)
+SK-10 birlesim teyidi: `bbe789a`'nin ikinci ebeveyni bagimsiz sinanan `299401f`; paketin degistirdigi 10 dosyanin tamami merge'de ve guncel main'de bu commit'le birebir ayni. Hazar istegi: V05'te Diyavol Pasa ve Deli Marangoz tarif onizlemeleri "Uygula"dan once Codex'ce bagimsiz denetlenecek. Aktif Filmler kokunde V05 henuz yok; KR-1 -> BL-1 -> V05 sirasina uyuluyor. **Kural:** V05 acilip iki aday hazir olunca Claude slug, aday dosyalari ve model rolunu CODEX-HAT'e yazip denetimi tetikler; denetim sonucu Hazar'a/Claude'a ulasana kadar adaylar UYGULANMAZ.
