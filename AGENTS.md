@@ -37,3 +37,7 @@ Bu depodaki tum film, fragman, kisa film ve sinematik AI video uretimleri **isti
 - **Kimlikle sinirli:** sahnelerde mekan, saat, karakter ve nesne yalniz `continuity.json` kimligidir; kayitsiz oge `yeni_oneriler`e gider (iki ayri gemi iki ayri nesne kaydidir). Her uretimden once/sonra `hikaye baglanti --json` ile denetle.
 - **Gorsel referanslar:** `gorsel karakter|mekan|nesne|isik|revize|kare-al|foto-ekle|nesne-plan|onayla`; gercek yerler icin kullanicinin fotografi (`foto-ekle`, `revize --foto`), yeniden ureterek icat edilmez.
 - **Model secimi:** `sinema.py ayar modeller` (listele) ve `--sec rol=deger` (yaz); secim bos ise ilk hazir model.
+
+## 6. Ekip Protokolu (Claude + Antigravity + Codex)
+- Roller, kanallar ve paket dongusu tek kaynakta: `docs/superpowers/EKIP.md`. Her ajan oturum basinda okur.
+- Antigravity uygular, Codex salt okunur denetler (`docs/superpowers/CODEX-HAT.md`), Claude test + merge + skills-sync yapar; GPU, H3 lisansi, yaratici onay ve push Hazar'indir.

@@ -1,3 +1,5 @@
+> **ESKİ (2026-12-07):** Bu plan 2026-11-30 düzenidir. Güncel ekip protokolü: [EKIP.md](EKIP.md).
+
 # Ekip planı: Claude + Codex (otonom çalışma sistemi)
 
 Hedef: FilmFactory'yi, hikâye anlatıcısının sürecine uyan ve kaliteli filmler üreten bir uygulamaya dönüştürmek. Kullanıcı (Hazar) ekibe 2026-11-30'da kod işleri için ayrı onay beklemeden çalışma yetkisi verdi. Aşağıdaki sınırlar yetkiden bağımsızdır.
