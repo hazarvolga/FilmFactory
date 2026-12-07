@@ -17,6 +17,7 @@ from typing import Any
 
 import _bulut_kip
 import _google_bulut
+import _google_gorsel
 import _ortak
 import _prompt_saglayici
 import _voxcpm2
@@ -151,7 +152,8 @@ def scan() -> dict[str, Any]:
     roles["prompt"] = [dict(o) for o in roles["metin"]]  # prompt zenginlestirme de
     for rol in ("metin", "hikaye", "prompt", "kod"):  # her metin rolune "Bulut (Google)" ikinci secenek
         roles[rol] = roles[rol] + _google_bulut.secenekler()
-    roles["duzenleme"] = [{**e, "installed": True} for e in EDIT_ENGINES]
+    roles["duzenleme"] = [{**e, "installed": True} for e in EDIT_ENGINES] + _google_gorsel.secenekler()
+    roles["gorsel"] = roles["gorsel"] + _google_gorsel.secenekler()
     roles["video"] = _engines(cfg)
     roles["konusma"] = tts_secenekleri()
     roles["transkripsiyon"] = [{"id": n, "label": n.split("/")[-1], "installed": True} for n in cache if "whisper" in n.lower()]

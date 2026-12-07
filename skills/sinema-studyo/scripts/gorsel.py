@@ -64,6 +64,7 @@ import _kayitsiz_esya  # noqa: E402
 import _look_dna  # noqa: E402
 import _prompt_zengin  # noqa: E402
 import _bulut_kip  # noqa: E402
+import _google_gorsel  # noqa: E402
 import _ortak  # noqa: E402
 import _kaynak_komut  # noqa: E402
 import _karakter_sayfa_komut  # noqa: E402
@@ -316,10 +317,30 @@ def hizala(n, k=16):
     return max(k, int(round(n / k)) * k)
 
 
+def _google_motor(secim, islem, prompt, cikti, w, h, seed, gorseller, dry, negatif):
+    """Google (Nano Banana) yolu: duzenleme mevcut kareyi girdi alir (sifirdan uretim yok); seed Google'da kullanilmaz."""
+    if islem == "edit" and not gorseller:
+        hata("Google duzenleme icin en az bir kaynak goruntu gerekir")
+    if dry:
+        print(f"DRY-RUN Google {secim} {islem} oran={_google_gorsel.oran(w, h)} referans={len(gorseller)} prompt={prompt[:120]!r}")
+        return cikti
+    try:
+        yan = _google_gorsel.uret(secim, prompt, cikti, w, h, gorseller, negatif)
+    except _google_gorsel.GorselHatasi as e:
+        hata(str(e))
+    Path(str(cikti) + ".json").write_text(json.dumps({"islem": islem, "seed": seed, **yan}, ensure_ascii=False, indent=1), encoding="utf-8")
+    return cikti
+
+
 def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), dry=False, negatif=""):
     """islem: t2i | edit. Donus: cikti yolu."""
     c = gcfg()
+    g = None if _flux_model else _google_gorsel.secim(islem)
+    if g:
+        return _google_motor(g, islem, prompt, cikti, w, h, seed, gorseller, dry, negatif)
     ad = "mlx-serve" if _flux_model else c[islem]
+    if ad == "mlx-serve" and not dry:
+        _bulut_kip.yerel_yol_engelle("yerel görsel motoru (mlx-serve)")  # mkdir/ag cagrisindan once
     Path(cikti).parent.mkdir(parents=True, exist_ok=True)
     if ad == "mlx-serve":
         if islem == "t2i":
