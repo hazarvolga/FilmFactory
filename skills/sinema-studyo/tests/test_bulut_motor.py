@@ -190,3 +190,60 @@ def test_google_video_gemini_omni_flash_interactions_ile_cekilir(tmp_path, monke
         raise AssertionError("hata bekleniyordu")
     except RuntimeError as exc:
         assert "Paid tier required" in str(exc) and "AIzaSy" not in str(exc)
+
+
+# --- paket-bulut1: _plan_istemi oncelik sirasi (prompt_override > taze prompt_zengin > ham birlestirme) ---
+
+def _istem_hazirla(tmp_path):
+    film = _film_hazirla(tmp_path)
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    cont = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
+    return film, sl["shots"][0], cont
+
+
+def test_plan_istemi_prompt_override_her_seyden_once_gelir(tmp_path, monkeypatch):
+    film, shot, cont = _istem_hazirla(tmp_path)
+    shot = {**shot, "prompt_override": "  Director override text.  ", "prompt_zengin": {"metin": "zengin metin"}}
+    monkeypatch.setattr(bm._prompt_zengin, "taze_kayit", lambda f, s, c=None: s.get("prompt_zengin"))
+    assert bm._plan_istemi(shot, cont, film) == "Director override text."
+
+
+def test_plan_istemi_taze_prompt_zengin_metnini_kullanir(tmp_path, monkeypatch):
+    film, shot, cont = _istem_hazirla(tmp_path)
+    shot = {**shot, "prompt_zengin": {"metin": "  Enriched cinematic prompt for the lighthouse.  "}}
+    cagri = []
+    monkeypatch.setattr(bm._prompt_zengin, "taze_kayit",
+                        lambda f, s, c=None: cagri.append((f, s.get("id"))) or s.get("prompt_zengin"))
+    assert bm._plan_istemi(shot, cont, film) == "Enriched cinematic prompt for the lighthouse."
+    assert cagri == [(film, "sc01_sh01")]
+
+
+def test_plan_istemi_bayat_prompt_zengin_atlanir_ham_birlestirme_kullanilir(tmp_path, monkeypatch):
+    film, shot, cont = _istem_hazirla(tmp_path)
+    shot = {**shot, "prompt_zengin": {"metin": "eski bayat metin", "bayat": True}}
+    monkeypatch.setattr(bm._prompt_zengin, "taze_kayit", lambda f, s, c=None: None)
+    istem = bm._plan_istemi(shot, cont, film)
+    assert "eski bayat metin" not in istem
+    assert "Old stone lighthouse slowly rotates" in istem and "dark foggy sea" in istem
+
+
+def test_plan_istemi_zengin_kaydi_yoksa_ham_birlestirme(tmp_path):
+    film, shot, cont = _istem_hazirla(tmp_path)
+    istem = bm._plan_istemi(shot, cont, film)
+    assert istem.startswith("Wide shot, eye level, static")
+    assert "neutral cool tones" in istem
+
+
+def test_video_cek_taze_zengin_metni_saglayiciya_gider(tmp_path, monkeypatch):
+    film, _, _ = _istem_hazirla(tmp_path)
+    _sahte_depo(tmp_path, monkeypatch, {"google_ai": "test-anahtar"})
+    monkeypatch.setattr(bm._prompt_zengin, "taze_kayit", lambda f, s, c=None: {"metin": "ZENGIN ISTEM"})
+    giden = {}
+
+    def sahte_omni(key, prompt, aspect, sure_sn, kf_yol, poll_aralik, max_poll):
+        giden["prompt"] = prompt
+        return b"\x00\x00\x00\x18ftypmp42fake"
+
+    monkeypatch.setattr(bm, "_omni_cek", sahte_omni)
+    bm.video_cek(film, "sc01_sh01", "google_ai", sure_sn=6)
+    assert giden["prompt"] == "ZENGIN ISTEM"
