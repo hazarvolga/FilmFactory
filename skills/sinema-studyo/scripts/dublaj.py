@@ -30,6 +30,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _altyazi  # noqa: E402
 import _diyalog_kilidi  # noqa: E402
+import _bulut_kip  # noqa: E402
 import _ortak  # noqa: E402
 from _ortak import hata, json_oku, json_yaz  # noqa: E402
 
@@ -69,6 +70,7 @@ def k_hazirla(a):
 
 
 def whisper(ses, dil, kelime=False):
+    _bulut_kip.yerel_yol_engelle("yerel whisper (transkripsiyon)")
     cfg = _ortak.ayarlar()
     klasor = tempfile.mkdtemp(prefix="whisper_")
     d = {"ses": str(Path(ses).resolve()), "model": cfg.get("whisper_model", "mlx-community/whisper-large-v3-turbo"),
@@ -257,6 +259,8 @@ def k_surum(a):
 
 
 def k_dudak(a):
+    if not a.dry_run:
+        _bulut_kip.yerel_yol_engelle("yerel dudak esleme (dublaj)")  # segment WAV'ine/edit dosyasina dokunmadan once
     film = _ortak.film_yolu(a.film)
     degisen = sorted(k for k, v in _diyalog_kilidi.kilit_durumu(film).items() if v == "degisti")
     if degisen:
@@ -272,6 +276,7 @@ def k_dudak(a):
     hedefler = {y["shot"] for y in db.get("yuzler", [])}
     if not hedefler:
         hata("dublaj.json 'yuzler' bos: dudak eslemesi gereken planlari yaz ([{'shot': 'sc02_sh03'}]).")
+    uretilen, basarisiz = 0, []
     for (bas, son, shot), klip in zip(kes, ed["klipler"]):
         if shot not in hedefler:
             continue
@@ -297,16 +302,36 @@ def k_dudak(a):
             subprocess.run([sys.executable, str(_ortak.SCRIPTS / "ses.py"), "dudak", str(kaynak), "--ses", str(seg),
                             "-o", str(hedef), "--dry-run"])
             continue
-        r = subprocess.run(["ffmpeg", "-v", "error", "-y", *girdi, "-filter_complex", ";".join(fc), "-map", "[o]", str(seg)],
+        # Gecici hedeflere yaz; yalniz cocuk basarili olunca yayimla (mevcut WAV/video basarisizlikta korunur).
+        seg_gecici = seg.with_name(seg.stem + ".yeni.wav")
+        hedef_gecici = hedef.with_name(hedef.stem + ".yeni.mp4")
+        seg.parent.mkdir(parents=True, exist_ok=True)
+        hedef.parent.mkdir(parents=True, exist_ok=True)
+        for g in (seg_gecici, hedef_gecici):
+            g.unlink(missing_ok=True)
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", *girdi, "-filter_complex", ";".join(fc), "-map", "[o]", str(seg_gecici)],
                            capture_output=True, text=True)
         if r.returncode:
+            seg_gecici.unlink(missing_ok=True)
             hata("segment sesi kurulamadi: " + r.stderr[-400:])
-        hedef.parent.mkdir(parents=True, exist_ok=True)
-        r = subprocess.run([sys.executable, str(_ortak.SCRIPTS / "ses.py"), "dudak", str(kaynak), "--ses", str(seg),
-                            "-o", str(hedef)])
-        if r.returncode == 0 and hedef.exists():
+        r = subprocess.run([sys.executable, str(_ortak.SCRIPTS / "ses.py"), "dudak", str(kaynak), "--ses", str(seg_gecici),
+                            "-o", str(hedef_gecici)])
+        if r.returncode == 0 and hedef_gecici.is_file():
+            os.replace(seg_gecici, seg)
+            os.replace(hedef_gecici, hedef)
             klip["take"] = str(hedef.relative_to(film))
+            uretilen += 1
+        else:
+            basarisiz.append(shot)
+        for g in (seg_gecici, hedef_gecici):
+            g.unlink(missing_ok=True)
     if not a.dry_run:
+        if basarisiz:
+            hata("dudak esleme basarisiz: " + ", ".join(basarisiz) + (
+                "; edit dosyasi guncellenmedi." if not uretilen else "; basarili take'ler yazilmadi, tekrar dene."))
+        if not uretilen:
+            print("dudak eslemesi gereken take uretilmedi; edit dosyasi degismedi.")
+            return
         json_yaz(ed_dil, ed)
         print(f"{ed_dil} dudak eslemeli take'lerle guncellendi.")
 

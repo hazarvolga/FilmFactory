@@ -44,7 +44,7 @@ def test_hikaye_rolu_taramada_gorunur_ve_bossa_niyet_modeline_duser(cfg):
     veri = _modeller.scan()
     kart = _kart(veri, "hikaye")
     assert kart["title"] == "Hikâye yazımı"
-    assert [o["id"] for o in kart["options"]] == ["m/gemma-4b", "m/qwen-30b"]
+    assert [o["id"] for o in kart["options"] if not o.get("bulut")] == ["m/gemma-4b", "m/qwen-30b"]  # BL-1a: Google secenekleri ayri
     assert kart["current"] == "m/gemma-4b"
     assert _yorumcu.hikaye_modeli() == "m/gemma-4b"
 

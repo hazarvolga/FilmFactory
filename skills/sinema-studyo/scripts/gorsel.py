@@ -63,6 +63,7 @@ import _asset_state  # noqa: E402
 import _kayitsiz_esya  # noqa: E402
 import _look_dna  # noqa: E402
 import _prompt_zengin  # noqa: E402
+import _bulut_kip  # noqa: E402
 import _ortak  # noqa: E402
 import _kaynak_komut  # noqa: E402
 import _karakter_sayfa_komut  # noqa: E402
@@ -366,6 +367,7 @@ def calistir_motor(islem, prompt, cikti, w=1344, h=768, seed=42, gorseller=(), d
     print("$ " + " ".join(a if " " not in a else repr(a) for a in argv))
     if dry:
         return cikti
+    _bulut_kip.yerel_yol_engelle(f"yerel görsel motoru ({ad})")
     if not shutil.which(argv[0]) and not Path(argv[0]).exists():
         hata(f"{argv[0]} bulunamadi. Kurulum: uv tool install mflux  (veya config gorsel.argv'yi duzelt)")
     model = c.get("edit_model", "") if "{edit_model}" in sablon else ""

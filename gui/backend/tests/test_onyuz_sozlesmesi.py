@@ -121,7 +121,11 @@ KR1_BULUT_KREDI_SPA = (
     "KR-1 bulut kredileri ve harcama defteri (Kurulum karti + %20 esik uyarisi). Cagirani codex-gui-spa "
     "(components/setup-credits.tsx, components/capture-cloud.tsx, app/api/studio/[...path]/route.ts); "
     "eski gui/frontend'e baglanmadi.")
+BL1A_BULUT_KIP_SPA = (
+    "BL-1a yalniz-bulut kilidi ve dusunme butcesi (Kurulum > Modeller). Cagirani codex-gui-spa "
+    "(components/setup-panels.tsx ModelChoices, app/api/studio/[...path]/route.ts); eski gui/frontend'e baglanmadi.")
 ARAYUZSUZ_ROTALAR: dict[str, str] = {
+    "PUT /api/settings/cloud-mode": BL1A_BULUT_KIP_SPA,
     "GET /api/system/cloud-usage": KR1_BULUT_KREDI_SPA,
     "PUT /api/system/cloud-credits": KR1_BULUT_KREDI_SPA,
     "POST /api/projects/{slug}/continuity/fix": SK7_TARIF_DUZELT_SPA,

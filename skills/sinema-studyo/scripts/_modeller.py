@@ -5,6 +5,8 @@ Salt okunur tarama (MLX-Serve /v1/models, Hugging Face onbellegi, `engines/*.jso
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import os
 import shutil
@@ -13,6 +15,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+import _bulut_kip
+import _google_bulut
 import _ortak
 import _prompt_saglayici
 import _voxcpm2
@@ -145,6 +149,8 @@ def scan() -> dict[str, Any]:
     roles["hikaye"] = [dict(o) for o in roles["metin"]] + _byok_secenek()
     roles["kod"] = [dict(o) for o in roles["metin"]]  # kod modeli de bir sohbet modelidir (Qwen3-Coder)
     roles["prompt"] = [dict(o) for o in roles["metin"]]  # prompt zenginlestirme de
+    for rol in ("metin", "hikaye", "prompt", "kod"):  # her metin rolune "Bulut (Google)" ikinci secenek
+        roles[rol] = roles[rol] + _google_bulut.secenekler()
     roles["duzenleme"] = [{**e, "installed": True} for e in EDIT_ENGINES]
     roles["video"] = _engines(cfg)
     roles["konusma"] = tts_secenekleri()
@@ -167,22 +173,49 @@ def scan() -> dict[str, Any]:
             o["fits"] = (not o.get("size_gb")) or free_gb == 0 or o["size_gb"] <= free_gb
         cards.append({"role": rid, "title": title, "help": help_, "current": current, "options": options})
     return {"roles": cards, "free_gb": free_gb, "server_online": bool(server),
+            "bulut": {"kip": _bulut_kip.kip(), "dusunme": _google_bulut.dusunme(), "google_anahtar_var": _google_bulut.kurulu_mu()},
             "cache_only": [n for n in cache if not any(n.split("/")[-1].lower() in m["id"].lower() for m in server)]}
+
+
+@contextlib.contextmanager
+def _config_kilidi():
+    """Okuma-guncelle-yaz dongusunu surecler/is parcaciklari arasinda siraya koyar (kip ile model kaydi birbirini ezmesin)."""
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path.with_name(path.name + ".lock"), "a+") as kilit:
+        fcntl.flock(kilit, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(kilit, fcntl.LOCK_UN)
 
 
 def kaydet(choices: dict[str, str]) -> dict[str, Any]:
     cards = {c["role"]: c for c in scan()["roles"]}
+    with _config_kilidi():
+        _kaydet_kilitli(cards, choices)
+    return scan()
+
+
+def _kaydet_kilitli(cards: dict[str, Any], choices: dict[str, str]) -> None:
     cfg = read_config()
     for role, value in choices.items():
         if role not in ROLES:
             raise ModelHatasi(f"Bilinmeyen rol: {role}")
-        if value not in {o["id"] for o in cards[role]["options"]}:
+        secenekler = {o["id"]: o for o in cards[role]["options"]}
+        if value not in secenekler:
             raise ModelHatasi(f"{ROLES[role][0]}: '{value}' kurulu seçenekler arasında değil.")
+        if _google_bulut.secim_mi(value) and not secenekler[value].get("installed"):
+            raise ModelHatasi(f"{ROLES[role][0]}: Google anahtarı yok. {_google_bulut.KURULUM_ISARETI}")
         key = ROLES[role][2]
         cur = cfg
         for k in key[:-1]:
             cur = cur.setdefault(k, {})
         cur[key[-1]] = value
+    _config_yaz(cfg)
+
+
+def _config_yaz(cfg: dict[str, Any]) -> None:
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
@@ -190,4 +223,19 @@ def kaydet(choices: dict[str, str]) -> dict[str, Any]:
     tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
     tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, path)
+
+
+def bulut_ayari_kaydet(kip: str | None = None, dusunme: str | None = None) -> dict[str, Any]:
+    """`bulut_kip` (kapali|zorunlu) ve `bulut_dusunme` (minimal|low|medium|high) ayarlarini yazar; gecersiz deger reddedilir."""
+    if kip is not None and kip not in (_bulut_kip.KAPALI, _bulut_kip.ZORUNLU):
+        raise ModelHatasi(f"bulut_kip '{kip}' geçersiz (kapali | zorunlu).")
+    if dusunme is not None and dusunme not in _google_bulut.DUSUNME_DEGERLERI:
+        raise ModelHatasi(f"bulut_dusunme '{dusunme}' geçersiz ({' | '.join(_google_bulut.DUSUNME_DEGERLERI)}).")
+    with _config_kilidi():
+        cfg = read_config()
+        if kip is not None:
+            cfg["bulut_kip"] = kip
+        if dusunme is not None:
+            cfg["bulut_dusunme"] = dusunme
+        _config_yaz(cfg)
     return scan()

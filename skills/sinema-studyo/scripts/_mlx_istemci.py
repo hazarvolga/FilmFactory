@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import _bulut_kip
 import _ortak
 
 _ORIJINAL_URLOPEN = urllib.request.urlopen
@@ -234,8 +235,8 @@ def modeller_listele(taban=None, timeout=5.0, urlopen_fn=None):
 
 
 def model_bosalt(model, taban=None, timeout=5.0, urlopen_fn=None):
-    """Tek bir modeli best-effort bosaltir (POST /v1/unload-model, kilit almaz)."""
-    if not model:
+    """Tek bir modeli best-effort bosaltir (POST /v1/unload-model, kilit almaz). `bulut_kip=zorunlu`: yerel durum degistirilmez."""
+    if not model or _bulut_kip.zorunlu_mu():
         return False
     url_taban = (taban or _ortak.mlx_url()).rstrip("/")
     fn = urlopen_fn or _varsayilan_urlopen
@@ -262,6 +263,8 @@ def baska_modelleri_bosalt(
     bekle_fn=time.sleep,
 ):
     """hedef_model disindaki yuklu/bosta modelleri best-effort bosaltir; bosaltilan kimlikleri doner."""
+    if _bulut_kip.zorunlu_mu():
+        return []
     url_taban = (taban or _ortak.mlx_url()).rstrip("/")
     fn = urlopen_fn or _varsayilan_urlopen
     bosaltilan = []
@@ -323,6 +326,7 @@ def istek_yap(
     bosalt_urlopen_fn=None,
 ):
     """Dayanikli MLX-Serve POST istegi: kilit + 503 siniflandirma + bosaltma + kademeli yeniden deneme."""
+    _bulut_kip.yerel_yol_engelle("MLX-Serve")
     url_taban = (taban or _ortak.mlx_url()).rstrip("/")
     cap = _toplam_bekleme_sn(toplam_bekleme_sn)
     adimlar = tuple(BEKLEME_ADIMLARI if bekleme_adimlari is None else bekleme_adimlari)

@@ -366,7 +366,7 @@ def test_modeller_prompt_rolu(tmp_path, monkeypatch):
                         lambda: ([{"id": "m/qwen", "capabilities": ["chat"], "state": "ready", "bytes_on_disk": 1}], {"free_mib": 20480}))
     monkeypatch.setattr(_modeller, "hf_cache_names", lambda: [])
     kart = next(c for c in _modeller.scan()["roles"] if c["role"] == "prompt")
-    assert [o["id"] for o in kart["options"]] == ["m/qwen"] and kart["current"]
+    assert [o["id"] for o in kart["options"] if not o.get("bulut")] == ["m/qwen"] and kart["current"]
     _modeller.kaydet({"prompt": "m/qwen"})
     assert json.loads((tmp_path / "config.json").read_text(encoding="utf-8"))["prompt_modeli"] == "m/qwen"
 

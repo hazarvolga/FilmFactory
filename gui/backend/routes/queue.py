@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from .. import guards
-from ..config import CONFIG_DIR, FILMFACTORY_ROOT, QUEUE_DUR_FILE
+from ..config import CONFIG_DIR, FILMFACTORY_ROOT, QUEUE_DUR_FILE, SINEMA_PY
 from ..guards import (
     check_ram_preflight,
     dry_run_store,
@@ -201,6 +202,28 @@ def _sahipsiz_iletisi(sahipsiz: list[dict[str, Any]]) -> str:
             "Kuyruk bu işlerle başlatılmaz; önce bu işleri kuyruktan silin.")
 
 
+def _yerel_komut(komut: Any) -> bool:
+    return bool(komut) and isinstance(komut, list) and str(komut[0]) in ("cekim", "motor")
+
+
+def _yalniz_bulut_kapisi(q: dict[str, Any]) -> None:
+    """`bulut_kip=zorunlu` iken yerel H3 `cekim` isi bekleyen kuyruk, belirtec/MLX/DUR/durum degisikligi oncesi 409 ile reddedilir."""
+    if not any(_yerel_komut(i.get("komut")) and i.get("durum") == "bekliyor" for i in q.get("items", [])):
+        return
+    _yerel_h3_engeli()
+
+
+def _yerel_h3_engeli() -> None:
+    if str(SINEMA_PY.parent) not in sys.path:
+        sys.path.insert(0, str(SINEMA_PY.parent))
+    import _bulut_kip
+
+    try:
+        _bulut_kip.yerel_yol_engelle("yerel H3 çekimi (kuyruk)")
+    except _bulut_kip.YerelYolEngellendi as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 class QueueAddRequest(BaseModel):
     ad: str
     tahmin_dk: float = 30.0
@@ -222,6 +245,8 @@ async def get_queue() -> dict[str, Any]:
 @router.post("/queue/items")
 async def add_queue_item(body: QueueAddRequest) -> dict[str, Any]:
     clean_komut = _validate_queue_command(body.komut)
+    if _yerel_komut(clean_komut):
+        _yerel_h3_engeli()  # zorunlu kipte yerel H3 isi kuyruga hic girmez
     film = _komut_filmi(clean_komut)
     if film:
         guards.get_project_dir(film)
@@ -272,10 +297,12 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
     if body.hata_durdur:
         argv.append("--hata-durdur")
 
+    _yalniz_bulut_kapisi(_kuyruk_gorunumu())
     sahipsiz = _sahipsiz_bekleyenler(_kuyruk_gorunumu())
     if body.dry_run:
         code, out, err = await runner.run_capture("kuyruk", [*argv, "--dry-run"], timeout=20.0)
         telemetry = await collect_telemetry()
+        _yalniz_bulut_kapisi(_kuyruk_gorunumu())  # kuru calistirma/RAM sirasinda kip degistiyse belirtec verme
         ok = code == 0 and not sahipsiz
         token = dry_run_store.issue(["kuyruk", *argv]) if ok else None  # basarisiz on kontrol onaylanamaz
         return {
@@ -292,11 +319,23 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
 
     dry_run_store.verify(body.confirm_token, ["kuyruk", *argv])
 
+    dur_vardi: dict[str, Any] = {"v": False, "icerik": ""}
+
+    def _dur_geri_yukle(kod: int) -> None:
+        """Son kip denetiminden sonra kip degisip cocuk kapida reddettiyse silinen DUR kaydi geri konur."""
+        if kod != 0 and dur_vardi["v"]:
+            QUEUE_DUR_FILE.parent.mkdir(parents=True, exist_ok=True)
+            QUEUE_DUR_FILE.write_text(dur_vardi["icerik"], encoding="utf-8")
+
     async def _pre_start() -> None:
+        _yalniz_bulut_kapisi(_kuyruk_gorunumu())  # RAM beklerken eklenen H3 isi: DUR/belirtec/MLX'e dokunmadan once yeniden denetle
         await asyncio.to_thread(unload_mlx_and_wait)
         telemetry = await collect_telemetry()
         check_ram_preflight(telemetry)
+        _yalniz_bulut_kapisi(_kuyruk_gorunumu())  # RAM beklemesinden sonra, DUR silinmeden hemen once son denetim
         if QUEUE_DUR_FILE.exists():
+            dur_vardi["v"] = True
+            dur_vardi["icerik"] = QUEUE_DUR_FILE.read_text(encoding="utf-8", errors="replace")
             QUEUE_DUR_FILE.unlink(missing_ok=True)
 
     job = await runner.start_job(
@@ -305,6 +344,7 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
         label="Gece GPU Kuyrugu",
         is_gpu=True,
         pre_start=_pre_start,
+        on_finish=_dur_geri_yukle,
         wait_timeout_s=20.0,
     )
     dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir (RAM/GPU reddi yeniden denenebilir)

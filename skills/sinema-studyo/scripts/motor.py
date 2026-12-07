@@ -16,6 +16,7 @@ Desteklenen tipler: cli (argv sablonu), comfyui_api (API bicimli workflow + {{pl
 import argparse
 import datetime
 import hashlib
+import ipaddress
 import json
 import math
 import os
@@ -31,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _kapi  # noqa: E402
+import _bulut_kip  # noqa: E402
 import _ortak  # noqa: E402
 from _ortak import hata  # noqa: E402
 
@@ -117,6 +119,20 @@ def comfy_calistir(p, kok, d, hedef):
     hata("ComfyUI cikti uretmedi")
 
 
+def _yerel_motor_mu(p):
+    """cli profili yerel surectir; ComfyUI API'si yalniz loopback sunucuyu gosteriyorsa yereldir."""
+    if p.get("type") == "cli":
+        return True
+    host = (urllib.parse.urlparse(str(p.get("server") or "")).hostname or "").lower()
+    if host in ("localhost", ""):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_unspecified
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "liste":
         return k_liste()
@@ -200,6 +216,8 @@ def main():
                 print(f"  ComfyUI {p.get('server')} workflow={p.get('workflows', {}).get(mod, p.get('workflow'))}")
             if a.dry_run:
                 continue
+            if _yerel_motor_mu(p):
+                _bulut_kip.yerel_yol_engelle(f"yerel video motoru ({a.motor})")  # prompt/take dosyasina dokunmadan once
             prm.mkdir(parents=True, exist_ok=True)
             takes.mkdir(parents=True, exist_ok=True)
             Path(d["prompt_file"]).write_text(prompt, encoding="utf-8")

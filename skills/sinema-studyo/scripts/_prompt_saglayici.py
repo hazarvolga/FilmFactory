@@ -19,6 +19,7 @@ import json
 import logging
 import math
 import os
+import re
 import socket
 import sys
 import time
@@ -32,6 +33,7 @@ _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
+import _bulut_kip  # noqa: E402
 import _bulut_kullanim  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -101,8 +103,20 @@ def eksik_uyarisi() -> str:
     return f"OpenAI uyumlu uç için {', '.join(eksik)} eksik; yerel MLX-Serve kullanılıyor."
 
 
+def _anahtar_deseni(anahtar: str) -> "re.Pattern[str]":
+    """Anahtarin her karakteri duz ya da JSON `\\uXXXX` (buyuk/kucuk hex) kacisiyla eslesir; '/' icin `\\/` da."""
+    parcalar = []
+    for c in anahtar:
+        secenek = [re.escape(c), f"\\\\+u{ord(c):04x}"]
+        if c == "/":
+            secenek.append("\\\\+/")
+        parcalar.append("(?:" + "|".join(secenek) + ")")
+    return re.compile("".join(parcalar), re.IGNORECASE)
+
+
 def _maskele(metin: str, anahtar: str) -> str:
-    return metin.replace(anahtar, "***") if anahtar else metin
+    """Anahtari duz ya da unicode-kacisli biciminde `***` yapar (kesilmis/ic ice metinlerde de)."""
+    return _anahtar_deseni(anahtar).sub("***", metin) if anahtar else metin
 
 
 def _ac(istek: urllib.request.Request, timeout: float):
@@ -140,7 +154,7 @@ def _ayni_koken(a: str, b: str) -> bool:
 
 def _http_hatasi(exc: urllib.error.HTTPError, ayar_: UcAyari) -> SaglayiciHatasi:
     try:
-        govde = exc.read().decode("utf-8", errors="replace")[:HATA_GOVDE_SINIRI] if exc.fp else ""
+        govde = _maskele(exc.read(4 * HATA_GOVDE_SINIRI).decode("utf-8", errors="replace"), ayar_.anahtar)[:HATA_GOVDE_SINIRI] if exc.fp else ""
     except OSError:
         govde = ""
     kod = 503 if exc.code in (408, 429) or exc.code >= 500 else 502
@@ -165,6 +179,9 @@ def _gonder(ayar_: UcAyari, veri: bytes) -> bytes:
             if not konum:
                 raise _http_hatasi(exc, ayar_) from None
             yeni = urllib.parse.urljoin(hedef, konum)
+            if _yerel_uc_mu(yeni):
+                _parca = urllib.parse.urlsplit(yeni)  # kullanici bilgisi (anahtar) mesaja girmesin: yalniz ana makine
+                _bulut_kip.yerel_yol_engelle(f"yerel yönlendirme ({_parca.hostname or '?'})")
             anahtar = anahtar if (anahtar and _ayni_koken(hedef, yeni)) else None
             govde = govde if exc.code in GOVDE_KORUYAN_KODLAR else None
             hedef = yeni
@@ -215,6 +232,19 @@ def _token_degeri(sozluk: dict[str, Any], *anahtarlar: str) -> tuple[int | None,
             return None, True
         return None, True
     return None, False
+
+
+def _yanit_maskele(deger: Any, anahtar: str) -> Any:
+    """Ayristirilmis yanitin tum metinlerinde (ic ice JSON, bosluklu/kesik dahil) anahtari `***` yapar."""
+    if not anahtar:
+        return deger
+    if isinstance(deger, str):
+        return _maskele(deger, anahtar)
+    if isinstance(deger, dict):
+        return {k: _yanit_maskele(v, anahtar) for k, v in deger.items()}
+    if isinstance(deger, list):
+        return [_yanit_maskele(v, anahtar) for v in deger]
+    return deger
 
 
 def _usage_cikart(yanit: dict[str, Any], girdi_bayt: int, cikti_bayt: int) -> tuple[dict[str, int | float], str]:
@@ -288,6 +318,8 @@ def sohbet(
     saglayici: str | None = None,
 ) -> dict[str, Any]:
     """OpenAI uyumlu /chat/completions cagrisi; govdedeki model uc modeliyle degistirilir."""
+    if _yerel_uc_mu(ayar_.base_url):
+        _bulut_kip.yerel_yol_engelle(f"yerel OpenAI uyumlu uç ({ayar_.host})")
     veri = json.dumps({**govde, "model": ayar_.model}).encode("utf-8")
     try:
         ham = _gonder(ayar_, veri)
@@ -328,6 +360,8 @@ def sohbet(
             hata=err.mesaj,
         )
         raise err from None
+    if ayar_.anahtar:  # istekte kullanilan anahtar yanitta yansirsa (anahtar sonradan degisse bile) hic donmez
+        ham = _maskele(ham.decode("utf-8", errors="replace"), ayar_.anahtar).encode("utf-8")
     try:
         yanit = json.loads(ham)
     except ValueError:
@@ -343,6 +377,7 @@ def sohbet(
             hata=err.mesaj,
         )
         raise err from None
+    yanit = _yanit_maskele(yanit, ayar_.anahtar)
     try:
         birim, kaynak = _usage_cikart(yanit, len(veri), len(ham))
         _kullanim_kaydet(

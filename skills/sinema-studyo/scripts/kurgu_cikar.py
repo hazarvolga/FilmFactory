@@ -36,6 +36,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _ortak  # noqa: E402
+import _bulut_kip  # noqa: E402
 import _miks_kaynak  # noqa: E402
 import _ses_seviye  # noqa: E402
 import _renk  # noqa: E402
@@ -123,6 +124,8 @@ def motor_coz(motor):
     """auto: realesrgan ikilisi varsa AI, yoksa optik."""
     if motor != "auto":
         return motor
+    if _bulut_kip.zorunlu_mu():
+        return "optical"
     import finish
     return "realesrgan" if finish._realesrgan_bul()[0] else "optical"
 

@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 import _bulut_kullanim
+import _google_bulut
 import _isik_cevirici
 import _karakter
 import _kayitsiz_esya
@@ -412,8 +413,16 @@ def _uc() -> _prompt_saglayici.UcAyari | None:
         raise ZenginPromptHatasi(exc.kod, exc.mesaj) from None
 
 
+def _google_secimi() -> str:
+    """Ayarda prompt_modeli `google:<model>` ise o secim (BYOK env'den once gelir: acik secim kazanir), degilse ''."""
+    secili = str(_ortak.ayarlar().get("prompt_modeli") or "").strip()
+    return secili if _google_bulut.secim_mi(secili) else ""
+
+
 def saglayici_adi() -> str:
-    """'openai_uyumlu' | 'mlx' (anahtar ve adres icermez)."""
+    """'google' | 'openai_uyumlu' | 'mlx' (anahtar ve adres icermez)."""
+    if _google_secimi():
+        return "google"
     try:
         return "openai_uyumlu" if _uc() else "mlx"
     except ZenginPromptHatasi:
@@ -423,6 +432,9 @@ def saglayici_adi() -> str:
 def model_durumu() -> tuple[str, bool]:
     """(model, sunucuda var mi). BYOK ucu varsa onun modeli (ag cagrisi yok). Yoksa yerel secim:
     ayar `prompt_modeli` > mevcut Qwen (`kod_modeli`) > ilk hazir sohbet modeli."""
+    google = _google_secimi()
+    if google:  # acik Google secimi: (secim, anahtar var mi); yerel/BYOK'a dusmez
+        return google, _google_bulut.kurulu_mu()
     try:
         uc = _uc()
     except ZenginPromptHatasi:
@@ -451,6 +463,11 @@ def llm_cagir(govde: dict[str, Any], gonder: Callable[[dict[str, Any]], dict[str
     """Tek cagri noktasi (OpenAI uyumlu sohbet govdesi): FF_PROMPT_* verilmisse o uc, degilse yerel MLX-Serve."""
     if gonder is not None:
         return gonder(govde)
+    if _google_bulut.secim_mi(govde.get("model")):
+        try:
+            return _google_bulut.sohbet(govde, govde["model"], is_turu="prompt")
+        except _prompt_saglayici.SaglayiciHatasi as exc:
+            raise ZenginPromptHatasi(exc.kod, exc.mesaj) from None
     uc = _uc()
     if uc:
         return _prompt_saglayici.sohbet(govde, uc)
@@ -581,8 +598,15 @@ def _maskeli(bolumler: dict[str, str]) -> dict[str, str]:
         uc = _uc()
     except ZenginPromptHatasi:
         uc = None
-    anahtar = uc.anahtar if uc else ""
-    return {k: _prompt_saglayici._maskele(str(v), anahtar) for k, v in bolumler.items()}
+    anahtarlar = [a for a in (uc.anahtar if uc else "", _google_bulut._anahtar()) if a]
+
+    def temizle(v: Any) -> str:
+        s = str(v)
+        for a in anahtarlar:
+            s = _prompt_saglayici._maskele(s, a)
+        return s
+
+    return {k: temizle(v) for k, v in bolumler.items()}
 
 
 def model_bolumleri(model: str, girdi: dict[str, Any], gonder=None) -> tuple[dict[str, str], list[dict[str, str]], list[str]]:
@@ -621,6 +645,7 @@ def model_bolumleri(model: str, girdi: dict[str, Any], gonder=None) -> tuple[dic
                 raise ZenginPromptHatasi(502, f"Dil modelinin yaniti iki denemede de semaya uymadi: {exc}") from exc
             sema_hakki -= 1
             continue
+        bolumler = _maskeli(bolumler)  # saglayici anahtari yansirsa geri bildirime, ciktiya ve plana hic girmez
         temiz = {k: _tire(v) for k, v in bolumler.items()}
         hatalar = [*_prompt_denetim.oz_denetim(temiz), *_teknik_kart.eksik_kontroller(temiz, girdi.get("teknik_kod") or [])]
         if not hatalar:

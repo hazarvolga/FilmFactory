@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _bulut_kip  # noqa: E402
 import _ortak  # noqa: E402
 import _surec_agaci  # noqa: E402
 from _ortak import hata  # noqa: E402
@@ -47,6 +48,8 @@ def k_ekle(a):
     if not a.komut:
         hata("komut yok: kuyruk.py ekle --tahmin 30 -- <sinema komutu>")
     kom = a.komut[1:] if a.komut[0] == "--" else a.komut
+    if _bulut_kip.yerel_kuyruk_komutu(kom):
+        _bulut_kip.yerel_yol_engelle(f"yerel iş ({kom[0]}) kuyruğu")  # zorunlu kipte yerel is kuyruga hic girmez
     if getattr(a, "bellek_devri", False):
         if not kom or kom[0] != "cekim":
             hata("--bellek-devri yalniz cekim islerinde gecerli (kuyruk.py ekle --bellek-devri -- cekim <film> ...)")
@@ -114,6 +117,8 @@ def k_calistir(a):
     if not bekleyen:
         print("kuyruk bos")
         return
+    if any(_bulut_kip.yerel_kuyruk_komutu(i.get("komut")) for i in bekleyen):
+        _bulut_kip.yerel_yol_engelle("yerel iş kuyruğu")  # dry-run dahil: durum/log/DUR degismeden once
     bitis = bitis_zamani(a.bitis)
     LOG.mkdir(parents=True, exist_ok=True)
     kafein = ["caffeinate", "-i"] if shutil.which("caffeinate") else []
@@ -132,7 +137,12 @@ def k_calistir(a):
             if aktif["iptal"] or DUR.exists():
                 print("DUR dosyasi veya iptal sinyali alindi, kuyruk durdu.")
                 break
+            if _bulut_kip.yerel_kuyruk_komutu(is_.get("komut")):  # kip calisirken degismis olabilir: durum/log yazmadan once
+                _bulut_kip.yerel_yol_engelle(f"yerel iş ({is_['komut'][0]}) kuyruğu")
             if bitis and datetime.datetime.now() + datetime.timedelta(minutes=is_["tahmin_dk"]) > bitis:
+                if a.dry_run:  # onizleme kuyruk kaydini degistirmez: yalniz cikti
+                    print(f"#{is_['id']} atlanacak (bitis saatine ({a.bitis}) sigmiyor)")
+                    continue
                 is_["durum"] = "atlandi"
                 is_["not"] = f"bitis saatine ({a.bitis}) sigmiyor"
                 _is_guncelle(is_["id"], durum="atlandi", **{"not": is_["not"]})
@@ -146,12 +156,16 @@ def k_calistir(a):
             if a.dry_run:
                 print("   $ " + " ".join(cmd))
                 continue
+            if _bulut_kip.yerel_kuyruk_komutu(is_komut):  # en son an: durum/log acilmadan hemen once yeniden
+                _bulut_kip.yerel_yol_engelle(f"yerel iş ({is_komut[0]}) kuyruğu")
             bas_zaman = datetime.datetime.now().isoformat(timespec="seconds")
             is_.update(durum="calisiyor", baslangic=bas_zaman)
             _is_guncelle(is_["id"], durum="calisiyor", baslangic=bas_zaman)
             log = LOG / f"{is_['id']:03d}.log"
             t0 = time.time()
-            with open(log, "w", encoding="utf-8") as f:
+            with open(log, "a", encoding="utf-8") as f:  # eklemeli: ayni numarayi alan yeni isin eski logu asla ezilmez
+                f.write(f"\n===== calisma {bas_zaman} =====\n")
+                f.flush()
                 proc = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
                 aktif["proc"], aktif["is"] = proc, is_
                 rc = proc.wait()
