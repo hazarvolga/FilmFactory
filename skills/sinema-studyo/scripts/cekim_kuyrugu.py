@@ -44,6 +44,7 @@ import _kapi  # noqa: E402
 import _karakter  # noqa: E402
 import _kurtarma  # noqa: E402
 import _look_dna  # noqa: E402
+import _bulut_kip  # noqa: E402
 import _ortak  # noqa: E402
 import _pickup  # noqa: E402
 import _prompt_zengin  # noqa: E402
@@ -1574,6 +1575,7 @@ def durduruldu_yaz(film, satir):
 
 def sd_cli_calistir(cmd, logf, heartbeat_s=15.0, out_stream=None, stall_timeout_s=None, bellek_ornek_cb=None):
     """sd-cli ciktisini log dosyasina kaydederken ilerleme satirlarini, nabzi ve takilma bekcisini izler."""
+    _bulut_kip.yerel_yol_engelle("yerel H3 motoru (sd-cli)")
     out = out_stream if out_stream is not None else sys.stdout
     t0 = time.monotonic()
     proc = subprocess.Popen(

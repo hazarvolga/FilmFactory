@@ -5,6 +5,8 @@ Salt okunur tarama (MLX-Serve /v1/models, Hugging Face onbellegi, `engines/*.jso
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import os
 import shutil
@@ -175,8 +177,27 @@ def scan() -> dict[str, Any]:
             "cache_only": [n for n in cache if not any(n.split("/")[-1].lower() in m["id"].lower() for m in server)]}
 
 
+@contextlib.contextmanager
+def _config_kilidi():
+    """Okuma-guncelle-yaz dongusunu surecler/is parcaciklari arasinda siraya koyar (kip ile model kaydi birbirini ezmesin)."""
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path.with_name(path.name + ".lock"), "a+") as kilit:
+        fcntl.flock(kilit, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(kilit, fcntl.LOCK_UN)
+
+
 def kaydet(choices: dict[str, str]) -> dict[str, Any]:
     cards = {c["role"]: c for c in scan()["roles"]}
+    with _config_kilidi():
+        _kaydet_kilitli(cards, choices)
+    return scan()
+
+
+def _kaydet_kilitli(cards: dict[str, Any], choices: dict[str, str]) -> None:
     cfg = read_config()
     for role, value in choices.items():
         if role not in ROLES:
@@ -192,7 +213,6 @@ def kaydet(choices: dict[str, str]) -> dict[str, Any]:
             cur = cur.setdefault(k, {})
         cur[key[-1]] = value
     _config_yaz(cfg)
-    return scan()
 
 
 def _config_yaz(cfg: dict[str, Any]) -> None:
@@ -207,14 +227,15 @@ def _config_yaz(cfg: dict[str, Any]) -> None:
 
 def bulut_ayari_kaydet(kip: str | None = None, dusunme: str | None = None) -> dict[str, Any]:
     """`bulut_kip` (kapali|zorunlu) ve `bulut_dusunme` (minimal|low|medium|high) ayarlarini yazar; gecersiz deger reddedilir."""
-    cfg = read_config()
-    if kip is not None:
-        if kip not in (_bulut_kip.KAPALI, _bulut_kip.ZORUNLU):
-            raise ModelHatasi(f"bulut_kip '{kip}' geçersiz (kapali | zorunlu).")
-        cfg["bulut_kip"] = kip
-    if dusunme is not None:
-        if dusunme not in _google_bulut.DUSUNME_DEGERLERI:
-            raise ModelHatasi(f"bulut_dusunme '{dusunme}' geçersiz ({' | '.join(_google_bulut.DUSUNME_DEGERLERI)}).")
-        cfg["bulut_dusunme"] = dusunme
-    _config_yaz(cfg)
+    if kip is not None and kip not in (_bulut_kip.KAPALI, _bulut_kip.ZORUNLU):
+        raise ModelHatasi(f"bulut_kip '{kip}' geçersiz (kapali | zorunlu).")
+    if dusunme is not None and dusunme not in _google_bulut.DUSUNME_DEGERLERI:
+        raise ModelHatasi(f"bulut_dusunme '{dusunme}' geçersiz ({' | '.join(_google_bulut.DUSUNME_DEGERLERI)}).")
+    with _config_kilidi():
+        cfg = read_config()
+        if kip is not None:
+            cfg["bulut_kip"] = kip
+        if dusunme is not None:
+            cfg["bulut_dusunme"] = dusunme
+        _config_yaz(cfg)
     return scan()

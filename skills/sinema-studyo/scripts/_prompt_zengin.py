@@ -598,8 +598,15 @@ def _maskeli(bolumler: dict[str, str]) -> dict[str, str]:
         uc = _uc()
     except ZenginPromptHatasi:
         uc = None
-    anahtar = uc.anahtar if uc else ""
-    return {k: _prompt_saglayici._maskele(str(v), anahtar) for k, v in bolumler.items()}
+    anahtarlar = [a for a in (uc.anahtar if uc else "", _google_bulut._anahtar()) if a]
+
+    def temizle(v: Any) -> str:
+        s = str(v)
+        for a in anahtarlar:
+            s = _prompt_saglayici._maskele(s, a)
+        return s
+
+    return {k: temizle(v) for k, v in bolumler.items()}
 
 
 def model_bolumleri(model: str, girdi: dict[str, Any], gonder=None) -> tuple[dict[str, str], list[dict[str, str]], list[str]]:

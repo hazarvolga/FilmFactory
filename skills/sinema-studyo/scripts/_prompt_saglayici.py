@@ -141,7 +141,7 @@ def _ayni_koken(a: str, b: str) -> bool:
 
 def _http_hatasi(exc: urllib.error.HTTPError, ayar_: UcAyari) -> SaglayiciHatasi:
     try:
-        govde = exc.read().decode("utf-8", errors="replace")[:HATA_GOVDE_SINIRI] if exc.fp else ""
+        govde = _maskele(exc.read(4 * HATA_GOVDE_SINIRI).decode("utf-8", errors="replace"), ayar_.anahtar)[:HATA_GOVDE_SINIRI] if exc.fp else ""
     except OSError:
         govde = ""
     kod = 503 if exc.code in (408, 429) or exc.code >= 500 else 502
@@ -166,6 +166,8 @@ def _gonder(ayar_: UcAyari, veri: bytes) -> bytes:
             if not konum:
                 raise _http_hatasi(exc, ayar_) from None
             yeni = urllib.parse.urljoin(hedef, konum)
+            if _yerel_uc_mu(yeni):
+                _bulut_kip.yerel_yol_engelle(f"yerel yönlendirme ({urllib.parse.urlsplit(yeni).netloc})")
             anahtar = anahtar if (anahtar and _ayni_koken(hedef, yeni)) else None
             govde = govde if exc.code in GOVDE_KORUYAN_KODLAR else None
             hedef = yeni

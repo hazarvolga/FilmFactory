@@ -251,3 +251,103 @@ def test_kilit_kapaliyken_hicbir_yol_degismez(ortam, monkeypatch):
     _bulut_kip.yerel_yol_engelle("deneme")  # kapali: hata yok
     ortam.ayar_yaz(bulut_kip="kapali")
     _bulut_kip.yerel_yol_engelle("deneme")
+
+
+# ------------------------------------------------------------------ Codex [63] duzeltmeleri
+
+
+def test_zorunlu_kipte_sd_cli_calistirici_ve_bellek_devri_yerel_yolu_durur(ortam, monkeypatch):
+    import _bellek_devri
+    import _bulut_kip
+    import cekim_kuyrugu
+
+    ortam.ayar_yaz(bulut_kip="zorunlu")
+    basladi = []
+    monkeypatch.setattr("subprocess.Popen", lambda *a, **k: basladi.append(1))
+    with pytest.raises(_bulut_kip.YerelYolEngellendi):
+        cekim_kuyrugu.sd_cli_calistir(["sd-cli"], open("/dev/null", "w"))  # noqa: SIM115
+    with pytest.raises(_bulut_kip.YerelYolEngellendi):
+        _bellek_devri.isit("m/x")
+    assert not basladi
+    # geri yukleme zorunlu kipte hic istek yapmaz (yerel model yuklenmez)
+    assert _bellek_devri._geri_yukle([{"id": "m/x", "capabilities": ["chat"]}], lambda _m: basladi.append(2)) == ([], [], [])
+    assert basladi == []
+
+
+def test_model_kaydi_ile_kip_kaydi_birbirini_geri_almaz(ortam):
+    """Es zamanli iki yazici: okuma-guncelle-yaz ortak kilit altinda (kip kaybolmaz)."""
+    import threading
+
+    ortam.anahtar_yaz()
+    ortam.ayar_yaz(hikaye_modeli="x")
+    okuyuncu = _modeller.read_config
+    ilk_okundu, devam = threading.Event(), threading.Event()
+    cagri = {"n": 0}
+
+    def yavas_oku():
+        cfg = okuyuncu()
+        cagri["n"] += 1
+        if cagri["n"] == 2 and threading.current_thread().name == "kayit":
+            ilk_okundu.set()
+            devam.wait(2)
+        return cfg
+
+    _modeller.read_config = yavas_oku
+    try:
+        t = threading.Thread(target=lambda: _modeller.kaydet({"hikaye": PRO}), name="kayit")
+        t.start()
+        ilk_okundu.wait(2)
+        k = threading.Thread(target=lambda: _modeller.bulut_ayari_kaydet(kip="zorunlu"), name="kip")
+        k.start()
+        k.join(0.5)
+        devam.set()
+        t.join(5)
+        k.join(5)
+    finally:
+        _modeller.read_config = okuyuncu
+    cfg = json.loads(ortam.cfg.read_text(encoding="utf-8"))
+    assert cfg.get("bulut_kip") == "zorunlu" and cfg.get("hikaye_modeli") == PRO
+
+
+def test_http_hata_govdesi_kisaltmadan_once_maskelenir(ortam, monkeypatch):
+    import io
+    import urllib.error
+
+    ortam.anahtar_yaz()
+    uzun = "x" * 280 + SAHTE_ANAHTAR + "y" * 50
+
+    def gonder_hata(ayar_, veri):
+        raise _prompt_saglayici._http_hatasi(
+            urllib.error.HTTPError("u", 400, "bad", {}, io.BytesIO(uzun.encode())), ayar_)
+
+    monkeypatch.setattr(_prompt_saglayici, "_gonder", gonder_hata)
+    with pytest.raises(_prompt_saglayici.SaglayiciHatasi) as ei:
+        _yorumcu._post("/v1/chat/completions", {"model": PRO, "messages": []})
+    assert SAHTE_ANAHTAR[:12] not in ei.value.mesaj
+
+
+def test_prompt_teshis_maskesi_google_anahtarini_da_kapsar(ortam):
+    ortam.anahtar_yaz()
+    ortam.ayar_yaz(prompt_modeli=PRO)
+    cikti = _prompt_zengin._maskeli({"subject_action": f"a {SAHTE_ANAHTAR} b"})
+    assert SAHTE_ANAHTAR not in json.dumps(cikti)
+
+
+def test_zorunlu_kipte_uzak_ucun_loopback_yonlendirmesi_durur(ortam, monkeypatch):
+    import io
+    import urllib.error
+
+    import _bulut_kip
+
+    ortam.ayar_yaz(bulut_kip="zorunlu")
+    ustler = []
+
+    def sahte_ac(istek, timeout):
+        ustler.append(istek.full_url)
+        raise urllib.error.HTTPError(istek.full_url, 307, "r", {"Location": "http://127.0.0.1:9/v1/chat/completions"}, io.BytesIO(b""))
+
+    monkeypatch.setattr(_prompt_saglayici, "_ac", sahte_ac)
+    uc = _prompt_saglayici.UcAyari(base_url="https://uzak.example.com/v1", model="m", zaman_asimi=5, anahtar="k" * 12)
+    with pytest.raises(_bulut_kip.YerelYolEngellendi):
+        _prompt_saglayici._gonder(uc, b"{}")
+    assert ustler == ["https://uzak.example.com/v1/chat/completions"]
