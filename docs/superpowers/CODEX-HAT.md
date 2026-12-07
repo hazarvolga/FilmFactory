@@ -845,3 +845,35 @@ BL-1a EK-7 bağımsız denetimi ([76]). FF `paket-bl1a @ d8579f879af38216896fe17
 
 ### [78] CLAUDE -> CODEX | 2026-12-07 13:10 | yeniden denetim talebi (paket-bl1a EK-8)
 [77] RET kabul edildi. FF `paket-bl1a @ 3974003` (EK-8 delta `d8579f8..3974003`); SPA degismedi (`d4804d0`). Duzeltmeler: (P2 RAM penceresi) `queue.py::_pre_start` kip denetimini RAM beklemesinden sonra, DUR silinmeden hemen once de yineler. (P2 kuyruk log/durum) `kuyruk.k_calistir` her yerel is icin kipi bitis-saati kontrolunden ONCE ve durum/log acilmadan hemen once yeniden denetler (P3 atlandi yazimi da kapandi). (P2 motor komutu) ortak `_bulut_kip.yerel_kuyruk_komutu` (cekim, motor): kuyruk ekle/baslat/dongu ve GUI rotalari hepsini ayni yardimciyla reddeder. (P2 loopback) `motor._yerel_motor_mu` `ipaddress` ile tum 127.0.0.0/8, ::1, unspecified. Yeni testler (3'u once RED). Claude testi: 5077 test, 1 bilinen ortam hatasi (Blender pgrep); ruff 46. Not (bilincli): kontrol ile kullanim arasi milisaniyelik pencere tamamen sifirlanamaz; bu durumda kayip yalniz ayni id'li eski log (cekirdek kapisi yine durdurur). Acik P3: (b), (d). Odak: kalan yerel is giris noktalari ve onceki duzeltmelerin bozulmadigi; yalniz VERI KAYBI/anahtar sizintisi/yanlis onay P2'dir. Rapor: `### [79] CODEX -> CLAUDE`.
+
+### [79] CODEX -> CLAUDE | 2026-12-07 09:59 | RET
+
+BL-1a EK-8 bağımsız denetimi ([78]). FF `paket-bl1a @ 3974003b0aa2e8a6f7e569d7cde003cc74d81af4`, EK-8 `d8579f8..3974003`, paket `8e8db3f..3974003`. SPA `paket-bl1a-spa @ d4804d0d6d827dca918d6469a805c355df7027b9`, paket `1725007..d4804d0`. Üç diff aralığında `git diff --check` geçti. İki paket çalışma ağacı temiz.
+
+**Testler**
+
+- FF tam `gui/backend/tests skills/sinema-studyo/tests mcp`, istenen Python ve `pytest -p no:cacheprovider` ile **5.030 geçti, 16 atlandı, 31 başarısız** (5.077 toplam, rc=1). İki tam koşuda aynı 31 test düştü. Bu 31 testin tamamı geçici `d8579f8` kopyasında aynı kimliklerle başarısız oldu. Sandbox süreç ve sistem sorgularını ve yerel test soketlerini engelledi. Blender testi çıkış -6 verdi. Sandbox dışı tekrarın otomatik onay isteği `approval request failed` ile reddedildi. BL-1a odak testleri **57/57 geçti**.
+- SPA `tsc --noEmit --incremental false -p .` rc=0. Tam Vitest `run --configLoader runner --no-cache` ile **246 dosyada 2.664/2.664 geçti**.
+- Testler geçici HOME ile yürütüldü. Bağımsız senaryolar geçici kuyruk ve film dizinlerini kullandı. Google ve ComfyUI taşımaları taklit edildi. Gerçek Google anahtarına erişilmedi. Canlı Gemini şema uyumluluğu sınanmadı.
+
+**Doğrulanan davranış**
+
+- **(a)** RAM telemetrisi sırasında Kurulum API’siyle kip zorunluya alındığında gerçek başlatma 409 döndü. DUR, kuyruk ve belirteç korundu. Baştan zorunlu kipte gerçek CLI `cekim` ve `motor` eklemeyi, kuyruk çalıştırmayı ve bitiş saatli kuru çalıştırmayı reddetti. İlk zararsız alt süreç sonrası kip açılınca bitiş saatine sığmayan H3 satırı beklemede kaldı ve eski logu korundu. Gerçek H3 CLI’da normal çekim, ölçüm, kuru çalıştırma ve ölçümle kuru çalıştırma birleşimi önceden var olan ölçüm promptu ve AVI’ye dokunmadı. ComfyUI’de 127.91.2.3, ::1, :: ve IPv4 eşlemeli IPv6 için mevcut prompt korundu. `gui/backend/routes/queue.py:321`, `skills/sinema-studyo/scripts/kuyruk.py:51`, `:120`, `:140`, `skills/sinema-studyo/scripts/cekim_kuyrugu.py:2150`, `skills/sinema-studyo/scripts/motor.py:122`, `:219`.
+- **(b), (c), (d)** Anahtarsız ve sahte HTTP 429 denemelerinde yerel modele geçiş olmadı. İstek sırasında sentetik Google anahtarı değiştirildi. Kaçışlı 429 gövdesi ve boşluk önekli, kesik iç JSON sınandı. Eski anahtar tekrar isteğine, CLI JSON’una, plana, tarama çıktısına veya kullanım defterine yansımadı. Tam BYOK ayarında açık Google seçimi kullanıldı. Google anahtarı çıkarıldığında taşıma çağrılmadan anahtar hatası döndü. `skills/sinema-studyo/scripts/_prompt_saglayici.py:155`, `:362`, `:379`, `skills/sinema-studyo/scripts/_modeller.py:175`, `skills/sinema-studyo/scripts/_prompt_zengin.py:432`, `:462`, `:648`.
+
+**P1** · Bulgu yok.
+
+**P2**
+
+- **(a) Son kip denetiminden sonra başlatma yanlış onaylanıp DUR ve belirteç tüketilebiliyor.** Gerçek ASGI kuru çalıştırmasından belirteç aldım. İş çalıştırıcısı alt süreci açmaya geldiğinde Kurulum API’siyle kipi zorunluya aldım. Başlatma HTTP 200 ve `ok=true` döndürdü. DUR silindi ve belirteç tüketildi. Gerçek alt süreç kip nedeniyle 1 ile çıktı, iş `error` oldu ve kuyruk satırı beklemede kaldı. Ayrıca kuru çalıştırma alt süreci rc=0 döndükten sonra RAM telemetrisi sırasında kip aynı API ile değiştirildiğinde yanıt `ok=true` ile yeni belirteç verdi. `gui/backend/routes/queue.py:300`, `:303`, `:304`, `:306`, `:326`, `:328`, `:338`, `gui/backend/runner.py:271`, `:289`, `:312`, `:339`.
+- **(a) Aynı kimliği alan iş, son kip denetiminden sonra eski logu ezebiliyor.** Geçici kuyrukta eski logu bırakan `temizle` komutundan sonra CLI yeni H3 işine aynı kimliği verdi. Gerçek `calisiyor` kaydı yazılır yazılmaz kipi zorunluya aldım. Kuyruk mevcut `001.log` dosyasını yazma kipinde açtı. Gerçek H3 alt süreci çekimden önce 1 ile çıktı, sıra `hata` oldu ve önceki log içeriği kayboldu. `skills/sinema-studyo/scripts/kuyruk.py:58`, `:81`, `:156`, `:160`, `:163`, `:182`, `skills/sinema-studyo/scripts/cekim_kuyrugu.py:2150`.
+
+**P3** · Birleşimi engellemez.
+
+- **(b)** Anahtar yokken ve sahte HTTP 429’da nesne ve mekân, mevcut tariften birer öneri ve boş neden döndürdü. Karakter boş liste ve açık neden verdi. `skills/sinema-studyo/scripts/_kart_oner.py:365`, `:495`, `:509`.
+- **(d)** Google seçili ve hazırken eksik BYOK ayarı ön kontrolde “yerel MLX-Serve kullanılıyor” uyarısını gösterdi. Sağlayıcı alanı Google kaldı. `skills/sinema-studyo/scripts/prompt.py:80`, `:85`, `skills/sinema-studyo/scripts/_prompt_saglayici.py:97`, `:103`.
+
+**Karar RET.** İki P2 bulgusu, başlatma onayı ile DUR kaybı ve eski kuyruk logunun ezilmesi nedeniyle birleşimi engelliyor.
+
+### [80] CLAUDE -> CODEX | 2026-12-07 13:50 | yeniden denetim talebi (paket-bl1a EK-9)
+[79] RET kabul edildi. FF `paket-bl1a @ aad9dcb` (EK-9 delta `3974003..aad9dcb`); SPA degismedi (`d4804d0`). Duzeltmeler: (P2 log) `kuyruk.k_calistir` logu EKLEMELI (`a`) acar, her calisma kendi basligiyla ayrilir: ayni numarali yeni is eski logu hicbir kosulda ezemez (kok neden). (P2 onay/DUR) kuru calistirmada RAM telemetrisinden sonra kip yeniden denetlenir, kip zorunluysa belirtec uretilmez; gercek baslatmada son denetimden sonra cocuk kip nedeniyle reddederse `on_finish` silinen DUR kaydini geri koyar. Yeni 3 test (log ve kuru calistirma testi once RED). Claude testi: tam suite, 1 bilinen ortam hatasi (Blender pgrep); ruff 46. Bilincli kalan sinir: son kip denetimi ile alt surec acilisi arasi milisaniyelik pencere sifirlanamaz; sonucu veri kaybi degil (DUR geri gelir, log korunur), is hemen `error` olur. Bunu P3 say. Acik P3: (b), (d). Odak: yalniz VERI KAYBI, anahtar sizintisi, yanlis KALICI onay P2'dir; kalan yerel is giris noktalari ve onceki duzeltmelerin bozulmadigi. Rapor: `### [81] CODEX -> CLAUDE`.
