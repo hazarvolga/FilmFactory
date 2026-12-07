@@ -672,7 +672,7 @@ def test_kr1_colab_kullanim_sorgula_cli_yok_hata_ve_gercek_cikti(monkeypatch: py
     assert bk.colab_kullanim_sorgula() == {"durum": "bilinmiyor", "ozet": "bilinmiyor", "ham": ""}
 
 
-def test_kr1_colab_sahte_betik_path_uzerinden_gercek_subprocess_okur(
+def test_kr1_colab_sahte_betik_path_uzerinden_bulunur_ve_gecici_yol_onaylanir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     import _bulut_kullanim as bk
@@ -684,6 +684,44 @@ def test_kr1_colab_sahte_betik_path_uzerinden_gercek_subprocess_okur(
     colab_betik.chmod(0o755)
     monkeypatch.setenv("PATH", str(sahte_bin))
 
+    assert bk._gecici_yol_mu(str(colab_betik)) is True
+    assert bk._gecici_yol_mu("/opt/homebrew/bin/colab") is False
+
+    cagrilan: list[list[str]] = []
+
+    def sahte_run(cmd, **_kw):
+        cagrilan.append(list(cmd))
+        return types.SimpleNamespace(returncode=0, stdout="Compute units: 73.2 remaining\n", stderr="")
+
+    monkeypatch.setattr(bk.subprocess, "run", sahte_run)
     res = bk.colab_kullanim_sorgula()
     assert res["durum"] == "hazir"
     assert "73.2" in res["ozet"]
+    assert cagrilan == [[str(colab_betik), "usage"]]
+
+
+def test_kr1_krediler_ve_fiyatlar_birlestir_kilit_altinda_kayip_vermez(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import _bulut_kullanim as bk
+
+    _izole_home(tmp_path, monkeypatch)
+    saglayicilar = ("google_ai", "minimax_h3", "fal_ai", "elevenlabs", "meshy_3d", "higgsfield")
+    hatalar: list[Exception] = []
+
+    def isci(pid: str, deger: float) -> None:
+        try:
+            bk.krediler_yaz({pid: {"baslangic_kredisi": deger, "para_birimi": "USD", "donem": "aylik"}}, birlestir=True)
+            bk.fiyatlar_yaz({pid: {"para_birimi": "USD", "saniye": deger / 100.0}}, birlestir=True)
+        except Exception as exc:  # noqa: BLE001
+            hatalar.append(exc)
+
+    ipler = [threading.Thread(target=isci, args=(pid, float(i + 1) * 10.0)) for i, pid in enumerate(saglayicilar)]
+    for t in ipler:
+        t.start()
+    for t in ipler:
+        t.join()
+
+    assert hatalar == []
+    assert set(bk.krediler_oku().keys()) == set(saglayicilar)
+    assert set(bk.fiyatlar_oku().keys()) == set(saglayicilar)

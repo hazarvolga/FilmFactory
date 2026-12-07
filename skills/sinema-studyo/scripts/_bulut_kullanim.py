@@ -276,28 +276,33 @@ def _birim_normalle(birim: dict[str, Any] | None) -> dict[str, int | float]:
     }
 
 
-def _atomik_json_yaz_0600(yol: Path, veri: dict[str, Any]) -> None:
+def _atomik_json_yaz_0600_kilitsiz(yol: Path, veri: dict[str, Any]) -> None:
     yol = Path(yol)
     yol.parent.mkdir(parents=True, exist_ok=True)
     metin = json.dumps(veri, ensure_ascii=False, indent=2) + "\n"
+    tmp_yol: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=yol.parent, delete=False, encoding="utf-8") as f:
+            tmp_yol = f.name
+            os.chmod(tmp_yol, 0o600)
+            f.write(metin)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_yol, yol)
+        os.chmod(yol, 0o600)
+    except BaseException:
+        if tmp_yol and os.path.exists(tmp_yol):
+            try:
+                os.unlink(tmp_yol)
+            except OSError:
+                pass
+        raise
+
+
+def _atomik_json_yaz_0600(yol: Path, veri: dict[str, Any]) -> None:
+    yol = Path(yol)
     with _ortak.dosya_kilidi(yol):
-        tmp_yol: str | None = None
-        try:
-            with tempfile.NamedTemporaryFile(mode="w", dir=yol.parent, delete=False, encoding="utf-8") as f:
-                tmp_yol = f.name
-                os.chmod(tmp_yol, 0o600)
-                f.write(metin)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp_yol, yol)
-            os.chmod(yol, 0o600)
-        except BaseException:
-            if tmp_yol and os.path.exists(tmp_yol):
-                try:
-                    os.unlink(tmp_yol)
-                except OSError:
-                    pass
-            raise
+        _atomik_json_yaz_0600_kilitsiz(yol, veri)
 
 
 def _fiyat_girisi_temizle(girdi: dict[str, Any]) -> dict[str, Any]:
@@ -321,9 +326,7 @@ def _fiyat_girisi_temizle(girdi: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def fiyat_dosyasi_oku() -> dict[str, Any]:
-    """~/.filmfactory/fiyatlar.json dosyasini okur; yoksa bos iskelet {'fiyatlar': {}} doner."""
-    yol = fiyatlar_yolu()
+def _fiyat_dosyasi_oku_yol(yol: Path) -> dict[str, Any]:
     if not yol.is_file():
         return {"fiyatlar": {}}
     try:
@@ -342,21 +345,28 @@ def fiyat_dosyasi_oku() -> dict[str, Any]:
     return {"fiyatlar": temiz}
 
 
+def fiyat_dosyasi_oku() -> dict[str, Any]:
+    """~/.filmfactory/fiyatlar.json dosyasini okur; yoksa bos iskelet {'fiyatlar': {}} doner."""
+    return _fiyat_dosyasi_oku_yol(fiyatlar_yolu())
+
+
 def fiyatlar_oku() -> dict[str, dict[str, Any]]:
     return dict(fiyat_dosyasi_oku().get("fiyatlar") or {})
 
 
 def fiyatlar_yaz(fiyatlar: dict[str, dict[str, Any]], *, birlestir: bool = False) -> dict[str, dict[str, Any]]:
-    tablo = fiyatlar_oku() if birlestir else {}
-    for pid, val in (fiyatlar or {}).items():
-        if not isinstance(pid, str) or not isinstance(val, dict):
-            continue
-        eski = tablo.get(pid) if isinstance(tablo.get(pid), dict) else {}
-        yeni = _fiyat_girisi_temizle(val)
-        if birlestir and "modeller" not in val and isinstance(eski.get("modeller"), dict):
-            yeni["modeller"] = dict(eski["modeller"])
-        tablo[pid] = yeni
-    _atomik_json_yaz_0600(fiyatlar_yolu(), {"fiyatlar": tablo})
+    yol = fiyatlar_yolu()
+    with _ortak.dosya_kilidi(yol):
+        tablo = dict(_fiyat_dosyasi_oku_yol(yol).get("fiyatlar") or {}) if birlestir else {}
+        for pid, val in (fiyatlar or {}).items():
+            if not isinstance(pid, str) or not isinstance(val, dict):
+                continue
+            eski = tablo.get(pid) if isinstance(tablo.get(pid), dict) else {}
+            yeni = _fiyat_girisi_temizle(val)
+            if birlestir and "modeller" not in val and isinstance(eski.get("modeller"), dict):
+                yeni["modeller"] = dict(eski["modeller"])
+            tablo[pid] = yeni
+        _atomik_json_yaz_0600_kilitsiz(yol, {"fiyatlar": tablo})
     return tablo
 
 
@@ -373,9 +383,7 @@ def _kredi_girisi_temizle(pid: str, girdi: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def kredi_dosyasi_oku() -> dict[str, Any]:
-    """~/.filmfactory/krediler.json dosyasini okur; yoksa {'krediler': {}} doner."""
-    yol = krediler_yolu()
+def _kredi_dosyasi_oku_yol(yol: Path) -> dict[str, Any]:
     if not yol.is_file():
         return {"krediler": {}}
     try:
@@ -392,17 +400,24 @@ def kredi_dosyasi_oku() -> dict[str, Any]:
     return {"krediler": temiz}
 
 
+def kredi_dosyasi_oku() -> dict[str, Any]:
+    """~/.filmfactory/krediler.json dosyasini okur; yoksa {'krediler': {}} doner."""
+    return _kredi_dosyasi_oku_yol(krediler_yolu())
+
+
 def krediler_oku() -> dict[str, dict[str, Any]]:
     return dict(kredi_dosyasi_oku().get("krediler") or {})
 
 
 def krediler_yaz(krediler: dict[str, dict[str, Any]], *, birlestir: bool = False) -> dict[str, dict[str, Any]]:
-    tablo = krediler_oku() if birlestir else {}
-    for pid, val in (krediler or {}).items():
-        if not isinstance(pid, str) or not isinstance(val, dict):
-            continue
-        tablo[pid] = _kredi_girisi_temizle(pid, val)
-    _atomik_json_yaz_0600(krediler_yolu(), {"krediler": tablo})
+    yol = krediler_yolu()
+    with _ortak.dosya_kilidi(yol):
+        tablo = dict(_kredi_dosyasi_oku_yol(yol).get("krediler") or {}) if birlestir else {}
+        for pid, val in (krediler or {}).items():
+            if not isinstance(pid, str) or not isinstance(val, dict):
+                continue
+            tablo[pid] = _kredi_girisi_temizle(pid, val)
+        _atomik_json_yaz_0600_kilitsiz(yol, {"krediler": tablo})
     return tablo
 
 
