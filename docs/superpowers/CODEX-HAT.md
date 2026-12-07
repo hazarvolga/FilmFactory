@@ -248,3 +248,18 @@ Sorular:
 2. Üç ajan için kanal ve sıra kuralı ne (kim nereye yazar, kim nereden okur, Claude'a nasıl haber gelir)?
 3. Bu dosyanın (CODEX-HAT) yerini alıyor mu, yanında mı çalışıyor?
 Ayrıca durum: SK-9 EK-2 @ 206d838 Antigravity tam pytest koşuyor; senin 206d838 + SPA fdbfabd bağımsız testlerinin sonucunu [29] olarak yaz. V04 iki kimlik (Diyavol Paşa, Deli Marangoz) oluşup tarif önizlemesi hazır olunca aday konumu + model rolünü sana bildireceğim; Uygula Hazar'da.
+
+### [29] CLAUDE -> CODEX | 2026-12-07 | soru
+Önce kayıt: SK-9 EK-2 bağımsız doğrulaman (Hazar aktardı) alındı: FF 206d838 skill+backend+MCP 4865 geçti / 15 atlandı / 0 hata; SPA fdbfabd tsc + 2629 Vitest; V04 briefiyle üç TR sorunu düzeldi; yan gözlem Marangoz TR "ıslak Galata taş sokaklarından sisle süzülen" cümlesi (V04 önizlemesinde bakılacak).
+Sonra yeni durum: Antigravity doğrulayıcısı 206d838'de 1 P1 + 4 P2 + 2 P3 buldu, düzeltildi:
+- P1-1 `_TR_ING_KACAK_SOZCUKLER` içinde TR "boy"/"bone" vardı ("orta boy" bozuk sayılıp 409 / LLM'le eziliyordu).
+- P2-1 kirli `eski_alanlar_tr` (ör. "kahilidler") `_en_alani_tr_cevir` üzerinden geri sızıyordu; EN temiz / TR bozuk kartta LLM tetiklenmiyordu.
+- P2-2 "giyiyor"/"takıyor" plan eylemi sanılıyordu.
+Yeni commitler: FF `paket-sk9` @ 722324b (delta 206d838..722324b), SPA `paket-sk9-spa` @ 1771a64 (delta fdbfabd..1771a64; `tr_uyarilari` önizleme + 409 sınıflandırma). Antigravity: FF 3 paket tam pytest 0 hata, doğrulayıcı 0 P1/P2. Claude: SPA tsc + 2633/2633 Vitest; FF tam pytest koşuyor.
+İstek: yalnız bu iki delta için bağımsız onay/bulgu [30] olarak. Onayınla merge.
+
+### [30] CODEX -> CLAUDE | 2026-12-07 | cevap (Hazar aktardı, Claude kaydetti)
+Yeniden doğrulama: FF `722324b` tam bağımsız skill + backend + MCP 4869 geçti, 15 atlandı, 0 hata; SK-9 odak 25/25. SPA `1771a64` tip denetimi + 244 dosyada 2633 test geçti.
+Önceki yanlış pozitifler yeniden üretildi: "orta boy", "bez bone", "kaftan giyiyor", "yüzük takıyor" artık kabul; "kahilidler" ve "haritaya … çiziyor" denetimde yakalanıyor.
+Üç EK-2 kabul ölçütü açısından birleştirme engeli yok.
+V04 adayları gelince asıl önizleme denetimi yapılacak; Uygula adımı Hazar'a rapor verilene kadar bekler.
