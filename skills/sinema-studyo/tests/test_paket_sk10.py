@@ -541,3 +541,296 @@ def test_sk10_unvanli_adlar_kayitli_reddedilmis_ve_plan_mekan_ayrimi(tmp_path):
     assert not any("Süleyman" in a for a in eksik_adlar)
     assert not any("Diyavol" in a for a in eksik_adlar)
     assert "Kaptan Ali" not in eksik_adlar
+
+
+# ------------------------------------------------------------------ 5. EK-1: P1 (oto 2. gecis) + P2 (tek plan insan yok)
+
+def test_sk10_ek1_oto_senaryo_gecis2_yan_kimlik_varken_tekrar_durur_karakter_eklenince_gecer(tmp_path, monkeypatch):
+    """EK-1 P1: continuity.json'da yalniz yan kimlik (locations: galata, characters: {}) yaziliyken
+    oto.py senaryo 2. gecis (sureklilik atlansa bile) ve baglanti adimi durur; karakter eklenince gecer."""
+    film = _film_kur(
+        tmp_path,
+        "ek1_oto_gecis2",
+        cont={
+            "characters": {},
+            "locations": {"galata": {"description": "wet Galata street", "kaynak": "otomatik"}},
+            "objects": {},
+            "time_of_day": {},
+        },
+        senaryo={
+            "son_gecis": 1,
+            "sahneler": [{"id": "s01", "no": 1, "baslik": "Deli Marangoz", "olay": "Deli Marangoz yürür.", "detay": True}],
+        },
+    )
+    monkeypatch.setattr(oto, "_dogrudan_yol", lambda _f: (False, ""))
+
+    # (a) Normal hazir/son_gecis=1 tekrar denemesi: sureklilik hala characters={} birakir -> gecis 2 calismaz
+    komutlar: list[tuple[str, list[str]]] = []
+
+    def runner_bos(komut, args):
+        komutlar.append((komut, list(args)))
+        if komut == "hikaye" and args[0] == "sureklilik":
+            return 0, json.dumps({"oneri": {"characters": {}}, "uyarilar": []}), ""
+        return 0, "{}", ""
+
+    uyarilar: list[str] = []
+    hata = oto._durak1_adim_yurut(film, "senaryo", "hazir", runner_bos, [], uyarilar)
+    assert hata is not None
+    assert "kadro" in hata.lower() or "karakter" in hata.lower()
+    assert oto._oto_oku(film).get("sureklilik_tamam") is False
+    assert not any(k == "hikaye" and a[0] == "senaryo" and "2" in a for k, a in komutlar)
+
+    # (b) Dogrudan gecis 2 cagrisi (sureklilik komutu listede olmasa bile) bos kadro kapisinda durur!
+    monkeypatch.setattr(
+        oto,
+        "_durak1_komutlari",
+        lambda f, _aid, _dur: [("hikaye", ["senaryo", str(f), "--gecis", "2"])],
+    )
+    komutlar2: list[tuple[str, list[str]]] = []
+    uyarilar2: list[str] = []
+    hata2 = oto._durak1_adim_yurut(
+        film,
+        "senaryo",
+        "hazir",
+        lambda k, a: komutlar2.append((k, list(a))) or (0, "{}", ""),
+        [],
+        uyarilar2,
+    )
+    assert hata2 is not None
+    assert "kadro" in hata2.lower() or "karakter" in hata2.lower()
+    assert oto._oto_oku(film).get("sureklilik_tamam") is False
+    assert komutlar2 == []
+
+    # (c) baglanti adimi da yalniz yan kimlik varken (yeni_oneriler=[] donse bile) baglanti_tamam=True yazmaz
+    bag_komut: list[str] = []
+
+    def runner_bag(komut, args):
+        bag_komut.append(args[0])
+        if komut == "hikaye" and args[0] == "baglanti":
+            return 0, json.dumps({"temiz": True, "yeni_oneriler": []}), ""
+        return 0, "{}", ""
+
+    uyarilar_b: list[str] = []
+    hata_b = oto._baglanti_yurut(film, runner_bag, [], uyarilar_b)
+    assert hata_b is not None
+    assert "kadro" in hata_b.lower() or "karakter" in hata_b.lower()
+    assert "lining" not in bag_komut
+    assert oto._oto_oku(film).get("baglanti_tamam") is False
+    assert oto._oto_oku(film).get("sureklilik_tamam") is False
+
+    # (d) continuity.json'a karakter eklenince gecis 2 ve baglanti artik gecer
+    cont = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
+    cont["characters"] = {
+        "diyavol_pasa": {"description": "pale Ottoman pasha in dark wool kaftan", "tr": "Diyavol Paşa", "tur": "insan"}
+    }
+    (film / "continuity.json").write_text(json.dumps(cont, ensure_ascii=False), encoding="utf-8")
+
+    komutlar3: list[tuple[str, list[str]]] = []
+    hata3 = oto._durak1_adim_yurut(
+        film,
+        "senaryo",
+        "hazir",
+        lambda k, a: komutlar3.append((k, list(a))) or (0, "{}", ""),
+        [],
+        [],
+    )
+    assert hata3 is None
+    assert any(k == "hikaye" and a[0] == "senaryo" and "2" in a for k, a in komutlar3)
+
+    bag_komut2: list[str] = []
+    hata_b2 = oto._baglanti_yurut(
+        film,
+        lambda k, a: bag_komut2.append(a[0]) or (0, json.dumps({"temiz": True, "yeni_oneriler": []}) if a[0] == "baglanti" else "ok", ""),
+        [],
+        [],
+    )
+    assert hata_b2 is None
+    assert "lining" in bag_komut2
+    assert oto._oto_oku(film).get("baglanti_tamam") is True
+
+
+def test_sk10_ek1_tek_plan_insan_yok_tum_filmi_silmez_plan_duzeyi_uygular():
+    """EK-1 P2: Anlatimda TEK plan satirinda 'İnsan yok' varken baska plandaki Diyavol Paşa korunur,
+    global kacinilacaklar_en'e 'no people' yazilmaz, yalnizca Plan 1'in plan_baglari kaydi insansiz olur."""
+    import _sureklilik_kalite as sk
+
+    anlatim = (
+        "Plan 1: Boş güverte, sis. İnsan yok.\n"
+        "Plan 2: Diyavol Paşa haritaya bakar.\n"
+    )
+    shots = [
+        {"id": "sc01_sh01", "purpose": "Boş güverte, sis. İnsan yok."},
+        {"id": "sc01_sh02", "purpose": "Diyavol Paşa haritaya bakar."},
+    ]
+    assert sk.film_insansiz_mi(brief_md=V04_BRIEF, anlatim=anlatim, shots=shots) is False
+    assert sk.insansiz_plan_kimlikleri(anlatim=anlatim, shots=shots) == {"sc01_sh01"}
+
+    ham = {
+        "characters": [
+            {"id": "diyavol_pasa", "tarif": "pale Ottoman pasha wearing dark wool kaftan", "tr": "Diyavol Paşa", "tur": "insan"},
+        ],
+        "locations": [
+            {"id": "guverte", "tarif": "wet dark timber Ottoman galleon deck in cold sea fog", "tr": "Güverte"},
+        ],
+        "objects": [
+            {"id": "harita", "tarif": "aged parchment Ottoman naval chart with ink sea routes", "tr": "Harita", "tur": "diger"},
+        ],
+        "time_of_day": [
+            {"id": "sisli_gece", "tarif": "cold foggy night over dark ocean water", "tr": "Sisli gece"},
+        ],
+        "donem": "1670 Ottoman Istanbul",
+        "capture_lock": "steady 35mm cinema camera",
+        "grade_lock": "cool moody maritime palette",
+        "kacinilacaklar": "insan yok, modern tabela",
+        "kacinilacaklar_en": "no people, no humans, no crew, no modern logos",
+        "gorsel_kurallar": {"bakis_yonu": "", "anatomi": "", "fizik": ""},
+        "kurallar_tr": {},
+        "plan_baglari": [
+            {"shot": "sc01_sh01", "location": "guverte", "time": "sisli_gece", "characters": ["diyavol_pasa"]},
+            {"shot": "sc01_sh02", "location": "guverte", "time": "sisli_gece", "characters": ["diyavol_pasa"]},
+        ],
+    }
+
+    for sonuc in (
+        su.temizle(ham, V04_BRIEF, {"sc01_sh01", "sc01_sh02"}, anlatim=anlatim, shots=shots),
+        su.oner(V04_BRIEF, shots, gonder=lambda _g: _yanit(ham), anlatim=anlatim),
+    ):
+        oneri = sonuc["oneri"]
+        assert "diyavol_pasa" in oneri["characters"]
+        assert "no people" not in (oneri.get("kacinilacaklar_en") or "").lower()
+        assert "no humans" not in (oneri.get("kacinilacaklar_en") or "").lower()
+        assert "no crew" not in (oneri.get("kacinilacaklar_en") or "").lower()
+        assert "no modern logos" in (oneri.get("kacinilacaklar_en") or "").lower()
+        assert "insan" not in (oneri.get("kacinilacaklar") or "").lower()
+
+        bag_map = {b["shot"]: b for b in oneri["plan_baglari"]}
+        p1 = bag_map["sc01_sh01"]
+        p2 = bag_map["sc01_sh02"]
+        assert p1["characters"] == []
+        assert p1.get("insan_yok") is True
+        assert "no people" in str(p1.get("kacinilacaklar_en") or "").lower()
+        assert p2["characters"] == ["diyavol_pasa"]
+        assert not p2.get("insan_yok")
+        assert "no people" not in str(p2.get("kacinilacaklar_en") or "").lower()
+
+
+def test_sk10_ek1_tek_plan_insan_yok_plan_bagla_gorsel_negatif_ve_kisi_kapisi(tmp_path):
+    """EK-1 P2: tek plan insansizligi _plan_bagla, gorsel.keyframe_negatif, _prompt_zengin ve oto kisi kapisina
+    yalnizca o plan icin tasinir; baska plandaki karakter onerisi ve baglamasi bozulmaz."""
+    import _prompt_zengin as pz
+    import gorsel
+
+    anlatim = (
+        "Plan 1: Boş güverte, sis. İnsan yok.\n"
+        "Plan 2: Diyavol Paşa haritaya bakar.\n"
+    )
+    shots = [
+        {"id": "sc01_sh01", "purpose": "Boş güverte, sis. İnsan yok.", "characters": [], "location": "", "time": "", "props": []},
+        {"id": "sc01_sh02", "purpose": "Diyavol Paşa haritaya bakar.", "characters": [], "location": "", "time": "", "props": []},
+    ]
+
+    # (a) continuity.json bosken eksik_kimlik_onerileri Diyavol Pasa'yi yine de onerir
+    eksik = pb.eksik_kimlik_onerileri(shots, {"characters": {}, "locations": {}, "objects": {}, "time_of_day": {}}, anlatim=anlatim, brief_md=V04_BRIEF)
+    assert "Diyavol Paşa" in [o["ad"] for o in eksik if o.get("tur") == "karakter"]
+
+    # (b) planlari_bagla Plan 1'e insan_yok + shot-duzeyi kacinilacaklar_en yazar, Plan 2'ye diyavol_pasa baglar
+    cont = {
+        "donem": "1670 Ottoman Istanbul",
+        "kacinilacaklar_en": "",
+        "characters": {
+            "diyavol_pasa": {"description": "pale Ottoman pasha wearing dark wool kaftan", "tr": "Diyavol Paşa", "tur": "insan"}
+        },
+        "locations": {
+            "guverte": {"description": "wet dark timber Ottoman galleon deck in sea fog", "tr": "Güverte"}
+        },
+        "objects": {},
+        "time_of_day": {},
+    }
+    film = _film_kur(tmp_path, "ek1_karma_plan", brief=V04_BRIEF, anlatim=anlatim, shots=shots, cont=cont)
+    ipucu = [
+        {"shot": "sc01_sh01", "location": "guverte", "time": "", "characters": [], "insan_yok": True, "kacinilacaklar_en": "no people, no humans, no crew"},
+        {"shot": "sc01_sh02", "location": "guverte", "time": "", "characters": ["diyavol_pasa"]},
+    ]
+    pb.planlari_bagla(film, yaz=True, plan_baglari_ipucu=ipucu, kaynak="otomatik")
+    sl = json.loads((film / "03_previz" / "shotlist.json").read_text(encoding="utf-8"))
+    sh_map = {s["id"]: s for s in sl["shots"]}
+    sh1, sh2 = sh_map["sc01_sh01"], sh_map["sc01_sh02"]
+
+    assert sh1["characters"] == []
+    assert sh1.get("insan_yok") is True
+    assert "no people" in str(sh1.get("kacinilacaklar_en") or "").lower()
+    assert sh2["characters"] == ["diyavol_pasa"]
+    assert not sh2.get("insan_yok")
+
+    # (c) gorsel.keyframe_negatif yalniz Plan 1'de 'no people' tasir
+    neg1 = gorsel.keyframe_negatif(film, cont, shot=sh1).lower()
+    neg2 = gorsel.keyframe_negatif(film, cont, shot=sh2).lower()
+    assert "no people" in neg1
+    assert "no people" not in neg2
+
+    # (d) _prompt_zengin.girdi_kur yalniz Plan 1'de 'no people' tasir
+    g1 = pz.girdi_kur(film, sh1, cont=cont, sl=sl)
+    g2 = pz.girdi_kur(film, sh2, cont=cont, sl=sl)
+    assert any("no people" in x.lower() for x in g1["kacinilacaklar"])
+    assert not any("no people" in x.lower() for x in g2["kacinilacaklar"])
+
+    # (e) oto kisi kapisi Plan 1'i insansiz tanir (kimlik_eksik muafiyeti vermez -> 0 kisi zorlanir)
+    assert oto._kimlik_eksik_kisi_denetimi_mi(film, sh1, cont) is False
+
+
+def test_sk10_ek1_tek_plan_insan_yok_bos_kadro_uyarisini_bastirmaz():
+    """EK-1 P2: Plan 1 'İnsan yok' derken Plan 2'de Diyavol Paşa varsa ve model characters=[] donerse
+    bos kadro tekrar turu ve uyarisi yine calisir."""
+    anlatim = (
+        "Plan 1: Boş güverte, sis. İnsan yok.\n"
+        "Plan 2: Diyavol Paşa haritaya bakar.\n"
+    )
+    shots = [
+        {"id": "sc01_sh01", "purpose": "Boş güverte, sis. İnsan yok."},
+        {"id": "sc01_sh02", "purpose": "Diyavol Paşa haritaya bakar."},
+    ]
+    cagrilar: list[dict] = []
+
+    def sahte_gonder(govde):
+        cagrilar.append(govde)
+        return _yanit(_v04_leaked_ham(characters=[]))
+
+    r = su.oner(V04_BRIEF, shots, gonder=sahte_gonder, anlatim=anlatim)
+    assert len(cagrilar) == 2
+    assert "Diyavol Paşa" in cagrilar[1]["messages"][-1]["content"]
+    assert any("Boş kadro" in u for u in r["uyarilar"])
+
+
+def test_sk10_ek1_tum_film_insansiz_global_koruma_aynen_calisir():
+    """EK-1 P2: Brief global insani yasakliyorsa veya tum hikaye insansizsa (baska planda insan yok)
+    global 'no people, no humans, no crew' ve insan karakter temizligi aynen calisir."""
+    import _sureklilik_kalite as sk
+
+    assert sk.metinde_insan_geciyor_mu("Fırtınalı denizde insansız kalyon.") is False
+
+    # (a) Brief global yasak
+    insansiz_brief = (
+        "# Brief: Kalyon\n"
+        "- Amaç: Fırtınalı gecede kalyon\n"
+        "- Yasaklar: İnsan yok\n"
+    )
+    ham = _v04_leaked_ham(
+        characters=[
+            {"id": "captain", "tarif": "bearded Ottoman captain on deck", "tur": "insan"},
+            {"id": "giant", "tarif": "towering giant silhouette", "tur": "insan"},
+        ],
+        kacinilacaklar="",
+        kacinilacaklar_en="no modern boats",
+    )
+    assert sk.film_insansiz_mi(brief_md=insansiz_brief, anlatim="Plan 1: Fırtınalı denizde kalyon.") is True
+    r_brief = su.temizle(ham, insansiz_brief, set(), anlatim="Plan 1: Fırtınalı denizde kalyon.")
+    assert r_brief["oneri"]["characters"] == {}
+    assert "no people, no humans, no crew" in r_brief["oneri"]["kacinilacaklar_en"].lower()
+    assert r_brief["oneri"]["kacinilacaklar"] == "insan, ekip, figüran yok"
+
+    # (b) Tum hikaye global duz metin insansiz (brief yasaklar bos ama baska planda insan yok)
+    duz_anlatim = "Fırtınalı bir gecede, dev dalgaların arasında ilerleyen eski bir Osmanlı kalyonu. İnsan yok; tek kahraman gemi."
+    assert sk.film_insansiz_mi(brief_md=V04_BRIEF, anlatim=duz_anlatim, oneri={"characters": {"captain": "Ottoman captain"}}) is True
+    r_duz = su.temizle(ham, V04_BRIEF, set(), anlatim=duz_anlatim)
+    assert r_duz["oneri"]["characters"] == {}
+    assert "no people, no humans, no crew" in r_duz["oneri"]["kacinilacaklar_en"].lower()

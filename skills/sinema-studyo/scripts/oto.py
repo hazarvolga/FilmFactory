@@ -1027,6 +1027,11 @@ def _baglanti_yurut(film, runner_fn, calistirilan, uyarilar):
             uyarilar.append(f"Senaryoda {len(yeni)} kayitsiz oge kaldi ({adlar}); Sureklilik'ten ekleyebilirsiniz.")
             _oto_bayrak(film, baglanti_tamam=False)
             return None
+    bos_kadro_hata = _bos_kadro_engeli(film)
+    if bos_kadro_hata:
+        _uyari_ekle(uyarilar, bos_kadro_hata)
+        _oto_bayrak(film, sureklilik_tamam=False, baglanti_tamam=False)
+        return bos_kadro_hata
     rc, out, err = _calistir_kaydet(runner_fn, calistirilan, "baglanti", "hikaye", ["lining", f, "--yaz"])
     if rc != 0:
         return (err or out or f"lining cikis {rc}").strip()[-400:]
@@ -1689,7 +1694,18 @@ def _kimlik_eksik_kisi_denetimi_mi(film, shot, cont):
         return False
     brief_p = Path(film) / "00_brief" / "brief.md"
     brief_m = brief_p.read_text(encoding="utf-8") if brief_p.is_file() else ""
-    if _sureklilik._INSAN_YOK_RE.search(brief_m) or "no people" in str((cont or {}).get("kacinilacaklar_en") or "").lower():
+    anlatim_p = Path(film) / "00_brief" / "anlatim.md"
+    anlatim_m = anlatim_p.read_text(encoding="utf-8") if anlatim_p.is_file() else ""
+    plan_insansiz = (
+        bool(shot.get("insan_yok"))
+        or "no people" in str(shot.get("kacinilacaklar_en") or "").lower()
+        or bool(_sureklilik_kalite._INSAN_YOK_RE.search(_plan_bagla.plan_metinleri(shot)["tam"]))
+    )
+    if (
+        plan_insansiz
+        or _sureklilik_kalite.film_insansiz_mi(brief_md=brief_m, anlatim=anlatim_m, shots=[shot])
+        or "no people" in str((cont or {}).get("kacinilacaklar_en") or "").lower()
+    ):
         return False
     return _plan_bagla.plan_bagsiz_mi(shot) or _plan_bagla.planda_kayitsiz_insan_var_mi(shot, cont)
 
@@ -2018,6 +2034,17 @@ def _durak1_adim_yurut(film, adim_id, adim_durum, runner_fn, calistirilan, uyari
             uyarilar.append(f"Sekans yazilmadi: {_sahne_sayisi(film)} sahne (pilot {PILOT_SEKANS_MIN_SAHNE}+ sahnede perde yazar); "
                             "gerekirse Hikaye > Sekanslar'dan onerin.")
             continue
+        if komut == "hikaye" and args and args[0] == "senaryo":
+            gecis1_mi = False
+            if "--gecis" in args:
+                idx_g = args.index("--gecis")
+                gecis1_mi = idx_g + 1 < len(args) and str(args[idx_g + 1]) == "1"
+            if not gecis1_mi:
+                bos_kadro_hata = _bos_kadro_engeli(film)
+                if bos_kadro_hata:
+                    _uyari_ekle(uyarilar, bos_kadro_hata)
+                    _oto_bayrak(film, sureklilik_tamam=False)
+                    return bos_kadro_hata
         onceki_kar_cmd = (
             set(((_json_oku_sessiz(Path(film) / "continuity.json", {}) or {}).get("characters") or {}).keys())
             if (komut == "hikaye" and args and args[0] == "sureklilik")

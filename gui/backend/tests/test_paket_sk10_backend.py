@@ -10,6 +10,7 @@ Tum testler izole gecici proje kokunde ve sahte LLM ile calisir; canli Filmler/ 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -76,7 +77,8 @@ V04_HAM = {
 
 @pytest.fixture()
 def slug(request):
-    ad = "sk10-" + request.node.name.replace("_", "-")[:28]
+    ozet = hashlib.sha1(request.node.name.encode("utf-8")).hexdigest()[:8]
+    ad = f"sk10-{request.node.name.replace('_', '-')[:18]}-{ozet}"
     subprocess.run([sys.executable, str(SCRIPTS / "film_baslat.py"), ad, "--kok", str(ROOT)], check=True, capture_output=True)
     film = ROOT / ad
     (film / "00_brief" / "brief.md").write_text(V04_BRIEF, encoding="utf-8")
@@ -224,4 +226,94 @@ def test_sk10_backend_continuity_suggest_unvanli_kopyayi_kayitli_sayar(slug, mon
     assert veri["ok"] is True
     assert veri.get("zaten_kayitli") is True
     assert veri.get("kimlik") == "suleyman_reis"
+
+
+def test_sk10_ek1_backend_story_senaryo_ikinci_istekte_yan_kimlik_varken_yine_409_karakter_eklenince_200(
+    slug, monkeypatch
+):
+    """EK-1 P1: 1. POST yalniz locations yazar (characters={}) -> 409; AYNI 2. POST -> yine 409;
+    continuity.json'a karakter eklenince 3. POST -> 200."""
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
+    film = ROOT / slug
+    cagrilar: list[list[str]] = []
+
+    async def sahte_hikaye(args: list[str], **_: Any) -> dict[str, Any]:
+        cagrilar.append(list(args))
+        if args[0] == "durum":
+            return {"sinopsis": {"durum": "onayli"}}
+        if args[0] == "sureklilik":
+            cont = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
+            cont["locations"] = {
+                "galata": {"description": "wet 17th-century Ottoman cobblestone street in Galata", "kaynak": "otomatik"}
+            }
+            cont["characters"] = {}
+            (film / "continuity.json").write_text(json.dumps(cont, ensure_ascii=False), encoding="utf-8")
+            return {"oneri": {"characters": {}, "locations": {"galata": "wet street"}}, "uyarilar": ["Boş kadro uyarısı"]}
+        return {}
+
+    async def sahte_state(_slug: str) -> dict[str, Any]:
+        return {"ok": True}
+
+    monkeypatch.setattr(story_route, "_hikaye", sahte_hikaye)
+    monkeypatch.setattr(story_route, "_state", sahte_state)
+
+    # 1. istek: sureklilik yalniz galata mekanini yazar, characters={} -> 409
+    r1 = client.post(f"/api/projects/{slug}/story/senaryo", json={"sureklilik_oner": True})
+    assert r1.status_code == 409, r1.text
+    assert "kadro" in r1.json()["detail"].lower() or "karakter" in r1.json()["detail"].lower()
+    assert not any(c[0] == "senaryo" for c in cagrilar)
+    cont1 = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
+    assert "galata" in (cont1.get("locations") or {})
+    assert cont1.get("characters") == {}
+
+    # 2. AYNI istek: continuity artik bos degil (galata var) ama characters hala {} -> yine 409!
+    cagrilar.clear()
+    r2 = client.post(f"/api/projects/{slug}/story/senaryo", json={"sureklilik_oner": True})
+    assert r2.status_code == 409, r2.text
+    assert "kadro" in r2.json()["detail"].lower() or "karakter" in r2.json()["detail"].lower()
+    assert not any(c[0] == "senaryo" for c in cagrilar)
+
+    # 2b. sureklilik_oner olmadan gecis=2 istegi de ayni bos kadro kapisinda durur -> 409
+    cagrilar.clear()
+    r2b = client.post(f"/api/projects/{slug}/story/senaryo", json={"gecis": 2})
+    assert r2b.status_code == 409, r2b.text
+    assert not any(c[0] == "senaryo" for c in cagrilar)
+
+    # 3. istek: continuity.json'a karakter eklenince artik 200 ve senaryo calisir
+    cont1["characters"] = {
+        "diyavol_pasa": {"description": "pale Ottoman pasha in dark wool kaftan", "tr": "Diyavol Paşa", "tur": "insan"}
+    }
+    (film / "continuity.json").write_text(json.dumps(cont1, ensure_ascii=False), encoding="utf-8")
+    cagrilar.clear()
+    r3 = client.post(f"/api/projects/{slug}/story/senaryo", json={"sureklilik_oner": True})
+    assert r3.status_code == 200, r3.text
+    assert [c[0] for c in cagrilar] == ["senaryo"]
+
+
+def test_sk10_ek1_backend_story_senaryo_yan_kimlikli_sinopsis_onaysizsa_sahte_409_atmaz(slug, monkeypatch):
+    """EK-1 P1: continuity.json'da yalniz yan kimlik varken sinopsis onaysizsa sahte bos kadro 409 atilmaz."""
+    monkeypatch.setattr(guards, "detect_external_gpu_process", lambda: None)
+    film = ROOT / slug
+    cont = json.loads((film / "continuity.json").read_text(encoding="utf-8"))
+    cont["locations"] = {"galata": {"description": "wet Galata street", "kaynak": "otomatik"}}
+    cont["characters"] = {}
+    (film / "continuity.json").write_text(json.dumps(cont, ensure_ascii=False), encoding="utf-8")
+
+    cagrilar: list[list[str]] = []
+
+    async def sahte_hikaye(args: list[str], **_: Any) -> dict[str, Any]:
+        cagrilar.append(list(args))
+        if args[0] == "durum":
+            return {"sinopsis": {"durum": "taslak"}}
+        return {}
+
+    async def sahte_state(_slug: str) -> dict[str, Any]:
+        return {"ok": True}
+
+    monkeypatch.setattr(story_route, "_hikaye", sahte_hikaye)
+    monkeypatch.setattr(story_route, "_state", sahte_state)
+
+    r = client.post(f"/api/projects/{slug}/story/senaryo", json={"sureklilik_oner": True})
+    assert r.status_code == 200, r.text
+    assert [c[0] for c in cagrilar] == ["durum", "senaryo"]
 

@@ -274,19 +274,28 @@ async def post_scenario(slug: str, body: ScenarioRequest) -> dict[str, Any]:
     """Writes the details of the scenes that have none (or one scene with a Turkish note); ids stay within continuity."""
     validate_slug(slug)
     if body.gecis != 1:
+        film_dir = get_project_dir(slug)
         bostu = _continuity_is_empty(slug)
         if (not body.sureklilik_oner and bostu
-                and (get_project_dir(slug) / "00_brief" / "brief.md").exists()):
+                and (film_dir / "00_brief" / "brief.md").exists()):
             raise HTTPException(
                 status_code=409,
                 detail="Süreklilik boş: 2. geçiş önce kimlikleri otomatik önerip continuity.json'a yazar. "
                        "Bunu onaylayarak yeniden dene ya da yalnız eksikleri 1. geçişle yaz.",
             )
         sureklilik_calisti = await _ensure_continuity(slug)
-        if sureklilik_calisti:
-            bos_kadro_hata = _sureklilik.bos_kadro_uyarisi_film(get_project_dir(slug))
-            if bos_kadro_hata:
+        bos_kadro_hata = _sureklilik.bos_kadro_uyarisi_film(film_dir)
+        if bos_kadro_hata:
+            if sureklilik_calisti:
                 raise HTTPException(status_code=409, detail=bos_kadro_hata)
+            if not _continuity_is_empty(slug):
+                try:
+                    durum = await _hikaye(["durum", film_arg(slug), "--json"])
+                    sin_durum = str((durum.get("sinopsis") or {}).get("durum") or "")
+                except HTTPException:
+                    sin_durum = ""
+                if sin_durum == "onayli" or sin_durum.startswith("atlandi"):
+                    raise HTTPException(status_code=409, detail=bos_kadro_hata)
     args = ["senaryo", film_arg(slug), "--json"]
     if body.gecis is not None:
         args += ["--gecis", str(body.gecis)]
