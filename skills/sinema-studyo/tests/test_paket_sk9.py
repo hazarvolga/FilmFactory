@@ -1222,3 +1222,439 @@ def test_sk9_fix_p2_siradan_karakter_llm_halusinasyonla_kendini_muaf_kilamaz(tmp
         )
     assert exc_h.value.kod == 409
 
+
+# =====================================================================
+# SK-9 EK-2 (Madde 1: alanlar_tr byte-esit koruma + bozuk TR sozcuk;
+#            Madde 2: serbest tr tutarliligi - yas, yalinayak, plan eylemi)
+# =====================================================================
+
+
+def test_sk9_ek2_m1_degismeyen_en_alanlar_tr_byte_esit_korunur(tmp_path):
+    film = _sk9_film_kur(tmp_path, "sk9_ek2_byte_esit")
+    cont_yol = film / "continuity.json"
+    cont = json.loads(cont_yol.read_text(encoding="utf-8"))
+    eski_palet_tr = "derin kahveler, soluk siyahlar, okra"
+    eski_ten_tr = "rüzgârda yıpranmış ten"
+    cont["characters"]["diyavol_pasa"].update({
+        "description": (
+            "Adult man, slight stoop, gaunt features, pale deep-set eyes, short dark hair, "
+            "weathered wind-beaten skin, wearing dark heavy wool coat, fitted breeches, worn leather boots, "
+            "deep browns, faded blacks, ochre, captain's ring on left hand"
+        ),
+        "tr": "Yetişkin erkek, koyu yün ceket ve deri çizmeler giyer.",
+        "alanlar": {
+            "yas": "adult man",
+            "yapi": "slight stoop",
+            "yuz": "gaunt features",
+            "goz": "pale deep-set eyes",
+            "sac": "short dark hair",
+            "ten": "weathered, wind-beaten skin",
+            "kiyafet": "dark heavy wool coat, fitted breeches",
+            "ayakkabi": "worn leather boots",
+            "eller": "long-fingered stained hands",
+            "tasinan": "",
+            "palet": "deep browns, faded blacks, ochre",
+            "ayirt": "captain's ring on left hand",
+        },
+        "alanlar_tr": {
+            "yas": "yetişkin erkek",
+            "yapi": "hafif kamburluk",
+            "yuz": "çökük yüz hatları",
+            "goz": "solgun çukur gözler",
+            "sac": "kısa koyu saç",
+            "ten": eski_ten_tr,
+            "kiyafet": "ağır koyu yün ceket, vücuda oturan pantolon",
+            "ayakkabi": "eski deri çizmeler",
+            "eller": "uzun parmaklı lekeli eller",
+            "tasinan": "",
+            "palet": eski_palet_tr,
+            "ayirt": "sol elde kaptan yüzüğü",
+        },
+    })
+    _yaz_json(cont_yol, cont)
+
+    # LLM EN palet ve ten'i HIC degistirmiyor ama alanlar_tr karsiliklarini bozup yeniden yaziyor!
+    bozan_llm_yanit = {
+        "description": (
+            "Adult man, slight stoop, gaunt features, pale deep-set eyes, short dark hair, "
+            "weathered wind-beaten skin, wearing dark wool Ottoman kaftan over coarse linen entari, "
+            "loose dark salvar, woven waist sash, worn leather boots, deep browns, faded blacks, ochre, "
+            "captain's ring on left hand"
+        ),
+        "tr": (
+            "Yetişkin erkek, hafif kamburluk, kaba keten entari üzerine koyu yün Osmanlı kaftanı, "
+            "bol koyu şalvar, dokuma bel kuşağı, eski deri çizmeler, sol elde kaptan yüzüğü."
+        ),
+        "alanlar": {
+            "yas": "adult man",
+            "yapi": "slight stoop",
+            "yuz": "gaunt features",
+            "goz": "pale deep-set eyes",
+            "sac": "short dark hair",
+            "ten": "weathered, wind-beaten skin",
+            "kiyafet": "dark wool Ottoman kaftan over coarse linen entari, loose dark salvar, woven waist sash",
+            "ayakkabi": "worn leather boots",
+            "eller": "long-fingered stained hands",
+            "tasinan": "",
+            "palet": "deep browns, faded blacks, ochre",
+            "ayirt": "captain's ring on left hand",
+        },
+        "alanlar_tr": {
+            "yas": "yetişkin erkek",
+            "yapi": "hafif kamburluk",
+            "yuz": "çökük yüz hatları",
+            "goz": "solgun çukur gözler",
+            "sac": "kısa koyu saç",
+            "ten": "rüzgârlara dayanmış cilt",
+            "kiyafet": "kaba keten entari üzerine koyu yün Osmanlı kaftanı, bol koyu şalvar, dokuma bel kuşağı",
+            "ayakkabi": "eski deri çizmeler",
+            "eller": "uzun parmaklı lekeli eller",
+            "tasinan": "",
+            "palet": "derin kahilidler, solmuş siyahlar, okra",
+            "ayirt": "sol elde kaptan yüzüğü",
+        },
+    }
+
+    res = su.kimlik_tarif_duzelt(
+        film,
+        "diyavol_pasa",
+        grup="characters",
+        onizle=True,
+        gonder=lambda _g: {"choices": [{"message": {"content": json.dumps(bozan_llm_yanit, ensure_ascii=False)}}]},
+    )
+    assert res["degisti"] is True
+    alan_tr = res["yeni"]["alanlar_tr"]
+    # EN degismedigi icin eski temiz TR degerleri BYTE-ESIT korunur!
+    assert alan_tr["palet"] == eski_palet_tr, alan_tr
+    assert alan_tr["ten"] == eski_ten_tr, alan_tr
+    # Degisen kiyafet ise yeni Osmanli kiyafetiyle guncellenir
+    assert "kaftan" in alan_tr["kiyafet"].lower() and "şalvar" in alan_tr["kiyafet"].lower(), alan_tr
+
+
+def test_sk9_ek2_m1_degisen_en_alaninda_bozuk_tr_sozcuk_yakalanir_ve_apply_409_engeller(tmp_path):
+    # 1) Birim kontrol: bozuk sozcukler yakalanir; gecerli Turkce ve Osmanli terimlerinde 0 yanlis pozitif!
+    bozuk = td.tr_bozuk_sozcukler("derin kahilidler, solmuş siyahlar, okra")
+    assert any("kahilidler" in b.lower() for b in bozuk), bozuk
+    assert td.tr_bozuk_sozcukler("deep browns, faded blacks, ochre")
+    assert td.tr_bozuk_sozcukler("koyu Ã§izme ve ÅŸalvar")
+    assert td.tr_bozuk_sozcukler(
+        "Genç miço, Diyavol Paşa, Deli Marangoz, kaba keten entari, koyu yün Osmanlı kaftanı, "
+        "yırtık kara aba, bol şalvar, dokuma bel kuşağı, aşınmış deri yemeni, "
+        "derin kahveler, soluk siyahlar, okra, rüzgârda yıpranmış ten."
+    ) == []
+
+    # 2) Degisen EN alaninda LLM 1. turda "derin kahilidler..." dondururse reddedilip 2. tur istenir!
+    film = _sk9_film_kur(tmp_path, "sk9_ek2_bozuk_retry")
+    cont_yol = film / "continuity.json"
+    cont = json.loads(cont_yol.read_text(encoding="utf-8"))
+    cont["characters"]["diyavol_pasa"].update({
+        "description": (
+            "Adult man, slight stoop, wearing dark heavy wool coat, fitted breeches, worn leather boots, "
+            "deep browns, faded blacks, ochre"
+        ),
+        "tr": "Yetişkin erkek, koyu yün ceket giyer.",
+        "alanlar": {
+            "yas": "adult man",
+            "yapi": "slight stoop",
+            "kiyafet": "dark heavy wool coat, fitted breeches",
+            "ayakkabi": "worn leather boots",
+            "palet": "deep browns, faded blacks, ochre",
+            "ayirt": "captain's ring on left hand",
+        },
+        "alanlar_tr": {
+            "yas": "yetişkin erkek",
+            "yapi": "hafif kamburluk",
+            "kiyafet": "koyu yün ceket, pantolon",
+            "ayakkabi": "eski deri çizmeler",
+            "palet": "derin kahveler, soluk siyahlar, okra",
+            "ayirt": "sol elde kaptan yüzüğü",
+        },
+    })
+    _yaz_json(cont_yol, cont)
+
+    temiz_desc = (
+        "Adult man, slight stoop, wearing dark wool Ottoman kaftan over coarse linen entari, "
+        "loose dark salvar, woven waist sash, worn leather boots, deep browns, dark charcoal, burnt ochre, "
+        "captain's ring on left hand"
+    )
+    alanlar_degisen = {
+        "yas": "adult man",
+        "yapi": "slight stoop",
+        "kiyafet": "dark wool Ottoman kaftan over coarse linen entari, loose dark salvar, woven waist sash",
+        "ayakkabi": "worn leather boots",
+        "palet": "deep browns, dark charcoal, burnt ochre",
+        "ayirt": "captain's ring on left hand",
+    }
+    tur1_bozuk = {
+        "description": temiz_desc,
+        "tr": "Yetişkin erkek, kaba keten entari üzerine koyu yün Osmanlı kaftanı, bol koyu şalvar, eski deri çizmeler.",
+        "alanlar": alanlar_degisen,
+        "alanlar_tr": {
+            "yas": "yetişkin erkek",
+            "yapi": "hafif kamburluk",
+            "kiyafet": "kaba keten entari üzerine koyu yün Osmanlı kaftanı, bol koyu şalvar, dokuma bel kuşağı",
+            "ayakkabi": "eski deri çizmeler",
+            "palet": "derin kahilidler, koyu kömür, yanık okra",
+            "ayirt": "sol elde kaptan yüzüğü",
+        },
+    }
+    tur2_temiz = {
+        **tur1_bozuk,
+        "alanlar_tr": {
+            **tur1_bozuk["alanlar_tr"],
+            "palet": "derin kahveler, koyu kömür, yanık okra",
+        },
+    }
+
+    cagrilar: list[dict] = []
+    kuyruk = iter([tur1_bozuk, tur2_temiz])
+
+    def _gonder(g):
+        cagrilar.append(g)
+        return {"choices": [{"message": {"content": json.dumps(next(kuyruk), ensure_ascii=False)}}]}
+
+    res = su.kimlik_tarif_duzelt(film, "diyavol_pasa", grup="characters", onizle=True, gonder=_gonder)
+    assert len(cagrilar) == 2, "Degisen EN alanindaki bozuk TR sozcugu (kahilidler) 1. turda reddedilmeliydi"
+    assert "kahilidler" not in res["yeni"]["alanlar_tr"]["palet"].lower()
+    assert "kahveler" in res["yeni"]["alanlar_tr"]["palet"].lower()
+
+    # 2b) LLM iki turda da bozuk sozcuk dondururse yedek temiz doner (kahilidler asla sizmaz)
+    #     ve eski tr icinde "kahilidler" olsa bile beyaz listeye alinmaz!
+    cagrilar_2: list[dict] = []
+
+    def _hep_bozuk(g):
+        cagrilar_2.append(g)
+        return {"choices": [{"message": {"content": json.dumps(tur1_bozuk, ensure_ascii=False)}}]}
+
+    res_fb = su.kimlik_tarif_duzelt(film, "diyavol_pasa", grup="characters", onizle=True, gonder=_hep_bozuk)
+    assert len(cagrilar_2) == 2
+    assert "kahilidler" not in res_fb["yeni"]["alanlar_tr"]["palet"].lower()
+    assert td.tr_bozuk_sozcukler("derin kahilidler", izinli_adlar=["Yetişkin erkek, derin kahilidler giyer."])
+
+    # 3) Uygula savunma derinligi (onizle=False): bozuk sozcuklu TR adayi 409 ile reddedilir, diske yazilmaz!
+    cont_once = cont_yol.read_bytes()
+    imza = su.kimlik_imzasi("characters", "diyavol_pasa", cont["characters"]["diyavol_pasa"])
+    eski_g = su._kayit_gorunumu(cont["characters"]["diyavol_pasa"])
+    for etiket, kotu_yeni in (
+        ("bozuk_alanlar_tr", tur1_bozuk),
+        ("bozuk_tr", {**tur2_temiz, "tr": "Yetişkin erkek, derin kahilidler içinde Osmanlı kaftanı giyer."}),
+    ):
+        tok = su._aday_token_hesapla("characters", "diyavol_pasa", imza, kotu_yeni)
+        su._aday_kaydet(
+            film,
+            "characters",
+            "diyavol_pasa",
+            onceki_imza=imza,
+            aday_token=tok,
+            degisti=True,
+            eski=eski_g,
+            yeni_gorunum=kotu_yeni,
+            duzeltmeler=["test"],
+        )
+        with pytest.raises(su.OneriHatasi) as exc:
+            su.kimlik_tarif_duzelt(
+                film,
+                "diyavol_pasa",
+                grup="characters",
+                onizle=False,
+                aday_token=tok,
+                if_match=imza,
+            )
+        assert exc.value.kod == 409, (etiket, exc.value.kod, exc.value.mesaj)
+        assert cont_yol.read_bytes() == cont_once, etiket
+        assert list(film.glob("continuity.json.*.v1.bak")) == [], etiket
+
+
+def test_sk9_ek2_m2_diyavol_pasa_yas_ve_tr_plan_eylemi_uyari_duzeltme_ve_409(tmp_path):
+    film = _sk9_film_kur(tmp_path, "sk9_ek2_pasa_tr")
+    cont_yol = film / "continuity.json"
+    cont = json.loads(cont_yol.read_text(encoding="utf-8"))
+    temiz_pasa_en = (
+        "Adult man, slight stoop, gaunt features, pale deep-set eyes, short dark hair, "
+        "weathered wind-beaten skin, wearing dark wool Ottoman kaftan over coarse linen entari, "
+        "loose dark salvar, woven waist sash, worn curved-toe leather boots, captain's ring on left hand"
+    )
+    bozuk_pasa_tr = (
+        "Solgun kaptan, orta yaşlı, loş odasında titrek gaz lambası altında parşömen haritaya karanlık rotayı çiziyor."
+    )
+    pasa_alanlar = {
+        "yas": "adult man",
+        "yapi": "slight stoop",
+        "kiyafet": "dark wool Ottoman kaftan over coarse linen entari, loose dark salvar, woven waist sash",
+        "ayakkabi": "worn curved-toe leather boots",
+        "ayirt": "captain's ring on left hand",
+    }
+    pasa_alanlar_tr = {
+        "yas": "yetişkin erkek",
+        "yapi": "hafif kamburluk",
+        "kiyafet": "kaba keten entari üzerine koyu yün Osmanlı kaftanı, bol koyu şalvar, dokuma bel kuşağı",
+        "ayakkabi": "kıvrık burunlu eski deri çizmeler",
+        "ayirt": "sol elde kaptan yüzüğü",
+    }
+    cont["characters"]["diyavol_pasa"].update({
+        "description": temiz_pasa_en,
+        "tr": bozuk_pasa_tr,
+        "alanlar": pasa_alanlar,
+        "alanlar_tr": pasa_alanlar_tr,
+    })
+    _yaz_json(cont_yol, cont)
+
+    # 1) Oz-denetim (denetle + tarif_uyarilari) hem yas celiskisini hem TR plan eylemini yakalar!
+    den = td.denetle(
+        {"desc_en": temiz_pasa_en, "tr": bozuk_pasa_tr, "alanlar": pasa_alanlar, "alanlar_tr": pasa_alanlar_tr, "tur": "insan"},
+        tur="insan",
+        item_id="diyavol_pasa",
+        donem=cont["donem"],
+    )
+    kodlar = {s["kural"] for s in den["sorunlar"]}
+    assert "tr_yas_uyumsuzlugu" in kodlar, den
+    assert "tr_plan_eylemi" in kodlar, den
+
+    uyarilar = td.tarif_uyarilari(
+        {"desc_en": temiz_pasa_en, "tr": bozuk_pasa_tr, "alanlar": pasa_alanlar, "alanlar_tr": pasa_alanlar_tr, "tur": "insan"},
+        tur="insan",
+        item_id="diyavol_pasa",
+        donem=cont["donem"],
+    )
+    uy_kodlar = {u["kod"] for u in uyarilar}
+    assert "tr_yas_uyumsuzlugu" in uy_kodlar and "tr_plan_eylemi" in uy_kodlar, uyarilar
+
+    # 2) Onizleme (offline bile olsa!) tr_uyarilari gosterir ve temiz kalici serbest tr turetilir!
+    res = su.kimlik_tarif_duzelt(film, "diyavol_pasa", grup="characters", onizle=True, gonder=_offline_gonder)
+    assert res["degisti"] is True
+    assert res.get("tr_uyarilari"), res
+    yeni_tr_low = res["yeni"]["tr"].lower()
+    assert "orta yaşlı" not in yeni_tr_low, res["yeni"]["tr"]
+    assert "çiziyor" not in yeni_tr_low, res["yeni"]["tr"]
+    assert "haritaya" not in yeni_tr_low, res["yeni"]["tr"]
+    assert "kaftan" in yeni_tr_low and "entari" in yeni_tr_low, res["yeni"]["tr"]
+
+    # 3) Uygula savunma derinligi (onizle=False): temizlenmemis yas celiskisi veya TR plan eylemi 409 ile reddedilir!
+    cont_once = cont_yol.read_bytes()
+    imza = su.kimlik_imzasi("characters", "diyavol_pasa", cont["characters"]["diyavol_pasa"])
+    eski_g = su._kayit_gorunumu(cont["characters"]["diyavol_pasa"])
+    for etiket, kotu_tr in (
+        ("tr_yas_celiskisi", "Orta yaşlı kaptan, kaba keten entari üzerine koyu yün Osmanlı kaftanı ve eski deri çizmeler giyer."),
+        ("tr_plan_eylemi", "Yetişkin erkek, kaba keten entari üzerine koyu yün Osmanlı kaftanı giymiş, haritaya karanlık rotayı çiziyor."),
+    ):
+        kotu_yeni = {
+            "description": temiz_pasa_en,
+            "tr": kotu_tr,
+            "alanlar": pasa_alanlar,
+            "alanlar_tr": pasa_alanlar_tr,
+        }
+        tok = su._aday_token_hesapla("characters", "diyavol_pasa", imza, kotu_yeni)
+        su._aday_kaydet(
+            film,
+            "characters",
+            "diyavol_pasa",
+            onceki_imza=imza,
+            aday_token=tok,
+            degisti=True,
+            eski=eski_g,
+            yeni_gorunum=kotu_yeni,
+            duzeltmeler=["test"],
+        )
+        with pytest.raises(su.OneriHatasi) as exc:
+            su.kimlik_tarif_duzelt(
+                film,
+                "diyavol_pasa",
+                grup="characters",
+                onizle=False,
+                aday_token=tok,
+                if_match=imza,
+            )
+        assert exc.value.kod == 409, (etiket, exc.value.kod, exc.value.mesaj)
+        assert cont_yol.read_bytes() == cont_once, etiket
+        assert list(film.glob("continuity.json.*.v1.bak")) == [], etiket
+
+
+def test_sk9_ek2_m2_deli_marangoz_en_bare_feet_tr_yalinayak_uyari_duzeltme_ve_409(tmp_path):
+    film = _sk9_film_kur(tmp_path, "sk9_ek2_marangoz_tr")
+    cont_yol = film / "continuity.json"
+    cont = json.loads(cont_yol.read_text(encoding="utf-8"))
+    mar_desc = (
+        "Adult man, slight stoop, weathered features, grim expression, dark eyes, shoulder-length dark hair, "
+        "tanned skin, wearing torn black wool aba over coarse linen entari, bare feet, calloused hands"
+    )
+    eksik_mar_tr = "Yetişkin adam, yırtık kara yün aba ve kaba keten entari giyen usta marangoz."
+    mar_alanlar = {
+        "yas": "adult man",
+        "yapi": "slight stoop",
+        "kiyafet": "torn black wool aba over coarse linen entari",
+        "ayakkabi": "bare feet",
+    }
+    mar_alanlar_tr = {
+        "yas": "yetişkin adam",
+        "yapi": "hafif kamburluk",
+        "kiyafet": "kaba keten entari üzerine yırtık kara yün aba",
+        "ayakkabi": "yalınayak",
+    }
+    cont["characters"]["deli_marangoz"].update({
+        "description": mar_desc,
+        "tr": eksik_mar_tr,
+        "alanlar": mar_alanlar,
+        "alanlar_tr": mar_alanlar_tr,
+    })
+    _yaz_json(cont_yol, cont)
+
+    # 1) Oz-denetim (denetle + tarif_uyarilari) tr_yalinayak_eksik uyarisini yakalar!
+    den = td.denetle(
+        {"desc_en": mar_desc, "tr": eksik_mar_tr, "alanlar": mar_alanlar, "alanlar_tr": mar_alanlar_tr, "tur": "insan"},
+        tur="insan",
+        item_id="deli_marangoz",
+        donem=cont["donem"],
+    )
+    assert any(s["kural"] == "tr_yalinayak_eksik" for s in den["sorunlar"]), den
+
+    uy = td.tarif_uyarilari(
+        {"desc_en": mar_desc, "tr": eksik_mar_tr, "alanlar": mar_alanlar, "alanlar_tr": mar_alanlar_tr, "tur": "insan"},
+        tur="insan",
+        item_id="deli_marangoz",
+        donem=cont["donem"],
+    )
+    assert any(u["kod"] == "tr_yalinayak_eksik" for u in uy), uy
+
+    # 2) Onizleme tr_uyarilari gosterir ve serbest tr icine yalinayak yansitir!
+    res = su.kimlik_tarif_duzelt(film, "deli_marangoz", grup="characters", onizle=True, gonder=_offline_gonder)
+    assert res["degisti"] is True
+    assert res.get("tr_uyarilari"), res
+    yeni_tr_low = res["yeni"]["tr"].lower()
+    assert "yalınayak" in yeni_tr_low or "çıplak ayak" in yeni_tr_low, res["yeni"]["tr"]
+
+    # 3) Uygula savunma derinligi (onizle=False): yalinayak eksik serbest tr 409 ile reddedilir, diske yazilmaz!
+    cont_once = cont_yol.read_bytes()
+    imza = su.kimlik_imzasi("characters", "deli_marangoz", cont["characters"]["deli_marangoz"])
+    eski_g = su._kayit_gorunumu(cont["characters"]["deli_marangoz"])
+    kotu_yeni = {
+        "description": mar_desc,
+        "tr": "Yetişkin adam, kaba keten entari üzerine yırtık kara yün aba giyer.",
+        "alanlar": mar_alanlar,
+        "alanlar_tr": mar_alanlar_tr,
+    }
+    tok = su._aday_token_hesapla("characters", "deli_marangoz", imza, kotu_yeni)
+    su._aday_kaydet(
+        film,
+        "characters",
+        "deli_marangoz",
+        onceki_imza=imza,
+        aday_token=tok,
+        degisti=True,
+        eski=eski_g,
+        yeni_gorunum=kotu_yeni,
+        duzeltmeler=["test"],
+    )
+    with pytest.raises(su.OneriHatasi) as exc:
+        su.kimlik_tarif_duzelt(
+            film,
+            "deli_marangoz",
+            grup="characters",
+            onizle=False,
+            aday_token=tok,
+            if_match=imza,
+        )
+    assert exc.value.kod == 409, (exc.value.kod, exc.value.mesaj)
+    assert cont_yol.read_bytes() == cont_once
+    assert list(film.glob("continuity.json.*.v1.bak")) == []
+
+

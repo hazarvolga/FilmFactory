@@ -382,6 +382,7 @@ def _tasarla(film: Path, cont: dict[str, Any], group: str, item_id: str, llm: Ll
                                 yasakli_terimler=b["yasakli_terimler"], mekan_kartlari=b["mekan_kartlari"],
                                 kardes_kartlar=b["kardes_kartlar"], kaynak_tarif=b["mevcut_en"],
                                 item_id=item_id, etiket_tr=b["etiket_tr"], desc_tr=esnek["desc_tr"],
+                                tr_tutarlilik=False,
                             )
                             if d_esnek["geri_bildirim_en"]:
                                 tur_geri_bildirim.append(d_esnek["geri_bildirim_en"])
@@ -402,6 +403,7 @@ def _tasarla(film: Path, cont: dict[str, Any], group: str, item_id: str, llm: Ll
                     kardes_kartlar=b["kardes_kartlar"], kaynak_tarif=b["mevcut_en"],
                     kaynak_baglam=" ".join(b.get("hikaye") or []),
                     item_id=item_id, etiket_tr=b["etiket_tr"], desc_tr=desc_tr,
+                    tr_tutarlilik=False,
                 )
                 if not denetim["gecti"]:
                     tur_geri_bildirim.append(denetim["geri_bildirim_en"])

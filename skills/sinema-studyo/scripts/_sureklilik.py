@@ -1609,6 +1609,7 @@ _EN_TR_PARCA_SOZLUK: tuple[tuple[re.Pattern, str], ...] = (
     (re.compile(r"^coarse\s+linen\s+entari$", re.IGNORECASE), "kaba keten entari"),
     (re.compile(r"^entari(?:\s+tunic)?$", re.IGNORECASE), "entari"),
     (re.compile(r"^coarse\s+wool\s+ottoman\s+aba$", re.IGNORECASE), "kaba yün Osmanlı abası"),
+    (re.compile(r"^torn\s+black\s+wool\s+aba\s+over\s+coarse\s+linen\s+entari$", re.IGNORECASE), "kaba keten entari üzerine yırtık kara yün aba"),
     (re.compile(r"^torn\s+black\s+wool\s+aba$", re.IGNORECASE), "yırtık kara yün aba"),
     (re.compile(r"^torn\s+black\s+aba$", re.IGNORECASE), "yırtık kara aba"),
     (re.compile(r"^aba\s+cloak$", re.IGNORECASE), "aba cübbe"),
@@ -1656,6 +1657,12 @@ _EN_TR_PARCA_SOZLUK: tuple[tuple[re.Pattern, str], ...] = (
     (re.compile(r"^sturdy\s+build$", re.IGNORECASE), "sağlam yapı"),
     (re.compile(r"^upright\s+stance$", re.IGNORECASE), "dik duruş"),
     (re.compile(r"^short\s+dark\s+hair$", re.IGNORECASE), "kısa koyu saç"),
+    (re.compile(r"^deep\s+browns$", re.IGNORECASE), "derin kahveler"),
+    (re.compile(r"^faded\s+blacks$", re.IGNORECASE), "soluk siyahlar"),
+    (re.compile(r"^dark\s+charcoal$", re.IGNORECASE), "koyu kömür"),
+    (re.compile(r"^burnt\s+ochre$", re.IGNORECASE), "yanık okra"),
+    (re.compile(r"^ochre$", re.IGNORECASE), "okra"),
+    (re.compile(r"^weathered,?\s+wind-beaten\s+skin$|^wind-beaten\s+skin$", re.IGNORECASE), "rüzgârda yıpranmış ten"),
 )
 
 _TR_OSMANLI_GIYIM_RE = re.compile(r"\b(?:kaftan\w*|aba\w*|entari\w*|[sş]alvar\w*|ku[sş]ak\w*|kavuk\w*|yelek\w*|yemeni\w*)\b", re.IGNORECASE)
@@ -1790,9 +1797,17 @@ def _alanlar_tr_senkronize(
     *,
     osmanli_mi=False,
     orta_yasli_kaldir=False,
+    izinli_adlar=(),
+    kardes_kaynaklar=None,
+    kaynak_kar="",
+    item_id="",
+    eski_tr="",
+    donem="",
+    tur="insan",
 ):
-    """yeni.alanlar_tr sozlugunu yeni.alanlar ile senkron tutar; eski Avrupa giyim/dugme kalintilarini,
-    dolgu yer-tutuculari, EN-TR kiyafet celiskilerini ve kaynaksiz 'orta yaşlı' ifadesini temizler."""
+    """yeni.alanlar_tr sozlugunu yeni.alanlar ile senkron tutar;
+    SK-9 EK-2: EN degeri degismeyen temiz alanlarin eski TR degeri BYTE-ESIT korunur (LLM bozsa bile);
+    yalniz EN degisen veya eski TR eksik/dolgu/kirli/bozuk olan alanlar yeniden cevrilir."""
     import _tarif_denetim
 
     if not eski_alanlar_tr and not llm_alanlar_tr:
@@ -1806,32 +1821,119 @@ def _alanlar_tr_senkronize(
     for k in anahtarlar:
         y_en = str((yeni_alanlar or {}).get(k) or "").strip()
         e_en = str((eski_alanlar or {}).get(k) or "").strip()
-        e_tr = str((eski_alanlar_tr or {}).get(k) or "").strip()
+        e_tr_raw = (eski_alanlar_tr or {}).get(k)
+        e_tr = e_tr_raw if isinstance(e_tr_raw, str) else ""
         l_tr = str((llm_alanlar_tr or {}).get(k) or "").strip()
         if _tarif_denetim.dolgu_deger_mi(y_en):
             son[k] = ""
             continue
 
         def _tr_gecerli(val):
-            if _tarif_denetim.dolgu_deger_mi(val):
+            s_val = str(val or "").strip()
+            if not s_val or _tarif_denetim.dolgu_deger_mi(s_val) or _tarif_denetim._DOLGU_IC_RE.search(s_val):
                 return False
-            if osmanli_mi and _TR_AVRUPA_KALINTI_RE.search(val):
+            if osmanli_mi and _TR_AVRUPA_KALINTI_RE.search(s_val):
                 return False
-            if k == "yas" and orta_yasli_kaldir and _TR_ORTA_YASLI_RE.search(val):
+            if k == "yas" and orta_yasli_kaldir and _TR_ORTA_YASLI_RE.search(s_val):
                 return False
             if k in ("kiyafet", "ayakkabi") and _tarif_denetim.en_tr_kiyafet_uyumsuzluklari(
-                desc_en="", alanlar={k: y_en}, desc_tr="", alanlar_tr={k: val},
+                desc_en="", alanlar={k: y_en}, desc_tr="", alanlar_tr={k: s_val},
+            ):
+                return False
+            if _tarif_denetim.tr_bozuk_sozcukler(s_val, izinli_adlar=izinli_adlar):
+                return False
+            if kardes_kaynaklar and _tarif_denetim.karakter_sizintilari(
+                desc_tr=s_val,
+                kardes_kaynaklar=kardes_kaynaklar,
+                kaynak_tarif=kaynak_kar,
+                item_id=item_id,
+                etiket_tr=eski_tr,
+                donem=donem,
+                tur=tur,
             ):
                 return False
             return True
 
-        if _tr_gecerli(l_tr):
+        # SK-9 EK-2 Madde 1: EN degismediyse temiz eski TR degeri BYTE-ESIT korunur (LLM yeniden yazimi ezmez).
+        if y_en == e_en and _tr_gecerli(e_tr):
+            son[k] = e_tr
+        elif _tr_gecerli(l_tr):
             son[k] = _temiz_not_tr(l_tr)
-        elif y_en == e_en and _tr_gecerli(e_tr):
-            son[k] = _temiz_not_tr(e_tr)
         else:
             son[k] = _en_alani_tr_cevir(k, y_en, eski_en=e_en, eski_tr=e_tr)
     return son
+
+
+def _tr_serbest_turet(
+    yeni_desc,
+    yeni_alanlar,
+    yeni_alanlar_tr,
+    *,
+    yas_koru_orta=False,
+    izinli_adlar=(),
+):
+    """SK-9 EK-2: Serbest `tr` metnini EN kimlik ozelliklerinden ve senkron `alanlar_tr` alanlarindan
+    kalici fiziksel gorunum olarak turetilmis bicimde kurar (plan eylemi, uydurma yas, bozuk sozcuk yok)."""
+    import _tarif_denetim
+
+    parcalar = []
+    gorulen = set()
+
+    def _ekle(parca):
+        p = _temiz_not_tr(str(parca or "").strip(" .,:;"))
+        if not p or _tarif_denetim.dolgu_deger_mi(p):
+            return
+        if _tarif_denetim.tr_bozuk_sozcukler(p, izinli_adlar=izinli_adlar):
+            return
+        low = p.lower()
+        if low in gorulen or any(low in g for g in gorulen):
+            return
+        gorulen.add(low)
+        parcalar.append(p)
+
+    al_tr = yeni_alanlar_tr if isinstance(yeni_alanlar_tr, dict) else {}
+    al_en = yeni_alanlar if isinstance(yeni_alanlar, dict) else {}
+
+    yas_val = str(al_tr.get("yas") or "").strip()
+    if yas_koru_orta:
+        if not yas_val or not _TR_ORTA_YASLI_RE.search(yas_val):
+            yas_val = "orta yaşlı kadın" if re.search(r"\bwoman|female\b", str(yeni_desc or ""), re.IGNORECASE) else "orta yaşlı adam"
+    elif not yas_val and al_en.get("yas"):
+        yas_val = _en_alani_tr_cevir("yas", al_en["yas"])
+    elif not yas_val:
+        d_low = str(yeni_desc or "").lower()
+        if re.search(r"\byoung\s+cabin\s+boy\b", d_low):
+            yas_val = "genç miço"
+        elif re.search(r"\badult\s+woman\b", d_low):
+            yas_val = "yetişkin kadın"
+        elif re.search(r"\badult\s+man\b", d_low):
+            yas_val = "yetişkin erkek"
+        elif re.search(r"\bman\b", d_low):
+            yas_val = "adam"
+    _ekle(yas_val)
+
+    for k in ("yapi", "kiyafet", "ayakkabi", "ayirt"):
+        v_tr = str(al_tr.get(k) or "").strip()
+        if v_tr and not _tarif_denetim.tr_bozuk_sozcukler(v_tr, izinli_adlar=izinli_adlar):
+            _ekle(v_tr)
+        elif k == "kiyafet":
+            _ekle(_en_desc_kiyafet_tr(yeni_desc, al_en))
+        elif k == "ayakkabi" and al_en.get("ayakkabi"):
+            _ekle(_en_alani_tr_cevir("ayakkabi", al_en["ayakkabi"]))
+        elif k == "yapi" and al_en.get("yapi"):
+            _ekle(_en_alani_tr_cevir("yapi", al_en["yapi"]))
+        elif k == "ayirt" and al_en.get("ayirt"):
+            _ekle(_en_alani_tr_cevir("ayirt", al_en["ayirt"]))
+
+    sonuc = ", ".join(parcalar)
+    if _tarif_denetim.en_tr_yalinayak_eksik_mi(yeni_desc, al_en, sonuc, al_tr):
+        sonuc = f"{sonuc}, yalınayak" if sonuc else "yalınayak"
+    sonuc = _metin_duzenle(sonuc)
+    if sonuc:
+        sonuc = sonuc[0].upper() + sonuc[1:]
+        if not sonuc.endswith("."):
+            sonuc = f"{sonuc}."
+    return sonuc
 
 
 def _tr_metin_senkronize(
@@ -1847,9 +1949,10 @@ def _tr_metin_senkronize(
     osmanli_mi,
     yeni_desc="",
     yeni_alanlar=None,
+    izinli_adlar=(),
 ):
     """Karakter `yeni.tr` metnini guncellenen gorsel icerikle hizalar; gecerli yas/baglami korur,
-    kaynaksiz 'orta yaşlı'yi kaldirir ve TR kiyafeti EN ile birebir tutar."""
+    kaynaksiz yas celiskisini ve TR plan eylemini kaldirir, EN bare feet -> yalinayak ve kiyafet paritesini saglar."""
     import _tarif_denetim
 
     s = _temiz_not_tr(yeni_tr or eski_tr)
@@ -1864,16 +1967,40 @@ def _tr_metin_senkronize(
     notr_en_yas = bool(
         re.search(
             r"\b(?:adult\s+(?:man|woman|figure)|young\s+(?:boy|girl|cabin\s+boy|man|woman))\b",
-            str(yeni_desc or ""),
+            f"{(yeni_alanlar or {}).get('yas') or ''} {yeni_desc or ''}",
             re.IGNORECASE,
         )
+    )
+    alan_tr_yetiskin = bool(
+        _tarif_denetim._TR_YAS_YETISKIN_RE.search(str((yeni_alanlar_tr or {}).get("yas") or ""))
+        and not _TR_ORTA_YASLI_RE.search(str((yeni_alanlar_tr or {}).get("yas") or ""))
     )
     orta_yasli_kaldir = (not kaynakta_orta_yas) and (
         orta_yasli_silindi
         or sahte_yas_silindi
         or notr_en_yas
+        or alan_tr_yetiskin
         or (not _TR_ORTA_YASLI_RE.search(str(eski_tr or "")) and bool(_TR_ORTA_YASLI_RE.search(str(yeni_tr or ""))))
     )
+    yas_koru = (
+        not orta_yasli_kaldir
+        and (
+            kaynakta_orta_yas
+            or (not sahte_yas_silindi and bool(_TR_ORTA_YASLI_RE.search(str(eski_tr or ""))))
+        )
+    )
+
+    # SK-9 EK-2 Madde 2: TR plan eylemi veya bozuk TR sozcuk varsa serbest `tr` kalici alanlardan temiz turetilir!
+    if _tarif_denetim.tr_plan_eylemleri(s) or _tarif_denetim.tr_bozuk_sozcukler(s, izinli_adlar=izinli_adlar):
+        turetilmis = _tr_serbest_turet(
+            yeni_desc,
+            yeni_alanlar,
+            yeni_alanlar_tr,
+            yas_koru_orta=yas_koru,
+            izinli_adlar=izinli_adlar,
+        )
+        if turetilmis:
+            return turetilmis
 
     if orta_yasli_kaldir and _TR_ORTA_YASLI_RE.search(s):
         s = _metin_duzenle(_TR_ORTA_YASLI_RE.sub(" ", s))
@@ -1934,13 +2061,6 @@ def _tr_metin_senkronize(
             s = _metin_duzenle(re.sub(r"\b(?:deri\s+)?(?:bot\w*|[cç]izme\w*)\b", "deri yemeni", s, flags=re.IGNORECASE))
 
     # Gecerli yas bilgisini (Orta yasli vb.) koru: uydurma/sahte yas silinmediyse kaynakta veya gecerli eski TR'de varsa dusurme
-    yas_koru = (
-        not orta_yasli_kaldir
-        and (
-            kaynakta_orta_yas
-            or (not sahte_yas_silindi and bool(_TR_ORTA_YASLI_RE.search(str(eski_tr or ""))))
-        )
-    )
     if yas_koru and not _TR_ORTA_YASLI_RE.search(s):
         if re.match(r"^(?:yetişkin\s+)?adam\b", s, re.IGNORECASE):
             s = re.sub(r"^(?:yetişkin\s+)?adam\b", "Orta yaşlı adam", s, count=1, flags=re.IGNORECASE)
@@ -1951,6 +2071,22 @@ def _tr_metin_senkronize(
         else:
             kalan = s[0].lower() + s[1:] if len(s) > 1 and not s[:2].isupper() else s
             s = f"Orta yaşlı, {kalan}"
+
+    # SK-9 EK-2 Madde 2: Kalan yas celiskisi varsa temizle / turetilmis metne gec
+    if _tarif_denetim.en_tr_yas_uyumsuzluklari(yeni_desc, yeni_alanlar, s, yeni_alanlar_tr, kaynak_tarif=kaynak_kar):
+        turetilmis_yas = _tr_serbest_turet(
+            yeni_desc,
+            yeni_alanlar,
+            yeni_alanlar_tr,
+            yas_koru_orta=yas_koru,
+            izinli_adlar=izinli_adlar,
+        )
+        if turetilmis_yas:
+            s = turetilmis_yas
+
+    # SK-9 EK-2 Madde 2: EN 'bare feet' / 'barefoot' varsa aciklayici serbest TR mutlaka 'yalınayak' tasir!
+    if _tarif_denetim.en_tr_yalinayak_eksik_mi(yeni_desc, yeni_alanlar, s, yeni_alanlar_tr):
+        s = f"{s.rstrip(' .')}, yalınayak"
 
     s = _metin_duzenle(s)
     if s:
@@ -2152,6 +2288,9 @@ def _donem_tarif_llm_yeniden_yaz(
         f"PERIOD COSTUME LAYER (MANDATORY): {kiyafet_kural}" if kiyafet_kural else "",
         f"CURRENT ENGLISH DESCRIPTION: {eski_desc}",
         f"CURRENT FIELDS: {json.dumps(eski_alanlar, ensure_ascii=False)}" if eski_alanlar else "",
+        f"CURRENT TURKISH FIELDS (preserve verbatim for every field whose English value did NOT change): {json.dumps(eski_alanlar_tr, ensure_ascii=False)}"
+        if eski_alanlar_tr
+        else "",
         f"SOURCE EVIDENCE (THIS CHARACTER ONLY; preserve every concrete detail): {kaynak_kar}" if kaynak_kar else "",
         ("SIBLING CHARACTERS (NEVER copy clothing, footwear or distinguishing traits from these):\n- " + "\n- ".join(kardes_ozet))
         if kardes_ozet
@@ -2159,9 +2298,13 @@ def _donem_tarif_llm_yeniden_yaz(
         f"ISSUES TO FIX: {sorun_metni}",
         (
             "Rewrite the description, fields and `alanlar_tr` to fix all issues while keeping ONLY this character's "
-            "source traits faithful (update Turkish `tr` and `alanlar_tr` to match the new garments with zero European remnants). Return only JSON."
+            "source traits faithful. Copy `alanlar_tr` verbatim for every field whose English value did NOT change; "
+            "write clean natural Turkish `tr` describing ONLY permanent appearance (no scene actions, match English age band, "
+            "include 'yalınayak' if English has bare feet/barefoot). Return only JSON."
             if alanlar_tr_iste
-            else "Rewrite the description and fields to fix all issues while keeping ONLY this character's source traits faithful. Return only JSON."
+            else "Rewrite the description and fields to fix all issues while keeping ONLY this character's source traits faithful. "
+            "Write clean natural Turkish `tr` describing ONLY permanent appearance (no scene actions, match English age band, "
+            "include 'yalınayak' if English has bare feet/barefoot). Return only JSON."
         ),
     ]
     mesajlar = [
@@ -2177,6 +2320,10 @@ def _donem_tarif_llm_yeniden_yaz(
         "plan_kompozisyon",
         "dolgu_alan",
         "tr_kiyafet_uyumsuzlugu",
+        "tr_bozuk_sozcuk",
+        "tr_yas_uyumsuzlugu",
+        "tr_yalinayak_eksik",
+        "tr_plan_eylemi",
     }
     for _deneme in range(2):
         govde = {
@@ -2213,6 +2360,48 @@ def _donem_tarif_llm_yeniden_yaz(
         )
         aday_alanlar_tr_ham = ham.get("alanlar_tr") if isinstance(ham.get("alanlar_tr"), dict) else {}
         aday_alanlar_tr = {str(k): str(v).strip() for k, v in aday_alanlar_tr_ham.items()} if aday_alanlar_tr_ham else {}
+
+        # SK-9 EK-2 Madde 1: EN degeri degismeyen alanlarda temiz eski `alanlar_tr` degerini byte-esit koru
+        # (boylece degismeyen alan LLM tarafindan bozulsa bile eski temiz TR geri konur; degisen alandaki bozuk TR ise denetime takilir!).
+        if eski_alanlar_tr and aday_alanlar:
+            izinli_llm = (kimlik.replace("_", " "), eski_tr)
+            for k_koru, e_tr_ham in eski_alanlar_tr.items():
+                if not isinstance(e_tr_ham, str) or not e_tr_ham.strip():
+                    continue
+                e_en_k = str((eski_alanlar or {}).get(k_koru) or "").strip()
+                a_en_k = str(aday_alanlar.get(k_koru) or "").strip()
+                if e_en_k and a_en_k == e_en_k:
+                    if (
+                        not td.dolgu_deger_mi(e_tr_ham)
+                        and not td._DOLGU_IC_RE.search(e_tr_ham)
+                        and not td.tr_bozuk_sozcukler(e_tr_ham, izinli_adlar=izinli_llm)
+                        and not (bool(td._OSMANLI_DONEM_RE.search(str(donem or ""))) and _TR_AVRUPA_KALINTI_RE.search(e_tr_ham))
+                        and not (
+                            k_koru in ("kiyafet", "ayakkabi")
+                            and td.en_tr_kiyafet_uyumsuzluklari(
+                                desc_en="", alanlar={k_koru: a_en_k}, desc_tr="", alanlar_tr={k_koru: e_tr_ham},
+                            )
+                        )
+                        and not (
+                            k_koru == "yas"
+                            and not td._MIDDLE_AGED_KAYNAK_RE.search(str(kaynak_kar or ""))
+                            and _TR_ORTA_YASLI_RE.search(e_tr_ham)
+                            and td._EN_YAS_NOTR_YETISKIN_RE.search(a_en_k)
+                        )
+                        and not (
+                            kardes_kaynaklar
+                            and td.karakter_sizintilari(
+                                desc_tr=e_tr_ham,
+                                kardes_kaynaklar=kardes_kaynaklar,
+                                kaynak_tarif=kaynak_kar,
+                                item_id=kimlik,
+                                etiket_tr=eski_tr,
+                                donem=donem,
+                                tur=tur,
+                            )
+                        )
+                    ):
+                        aday_alanlar_tr[k_koru] = e_tr_ham
 
         if not aday_desc or _kart_profil.TURKCE_HARF.search(aday_desc):
             geri = "Write a non-empty ENGLISH-ONLY description with zero Turkish characters."
@@ -2625,7 +2814,8 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
             ):
                 duzeltmeler.append(kostum_not)
 
-            # 4) P3 + 3-kanal TR hijyeni: alanlar_tr + tr senkronizasyonu (eski Avrupa kalintilari, dolgu, EN-TR uyumsuzluk ve TR sizintisi)
+            # 4) P3 + EK-2 + 3-kanal TR hijyeni: alanlar_tr + tr senkronizasyonu (byte-esit koruma, bozuk sozcuk, yas/yalinayak/eylem ve sizinti)
+            izinli_adlar_kar = (kimlik_s.replace("_", " "), eski["tr"])
             tr_dolgu_var = bool(
                 _tarif_denetim._DOLGU_IC_RE.search(str(yeni_tr or ""))
                 or any(_tarif_denetim.acik_dolgu_mu(v) for v in (yeni_alanlar_tr or {}).values())
@@ -2633,6 +2823,17 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
             tr_kiyafet_uyumsuz = bool(
                 _tarif_denetim.en_tr_kiyafet_uyumsuzluklari(yeni_desc, yeni_alanlar, yeni_tr, yeni_alanlar_tr)
             )
+            tr_ek2_sorunlar = _tarif_denetim.tr_tutarlilik_sorunlari(
+                desc_en=yeni_desc,
+                alanlar=yeni_alanlar,
+                desc_tr=yeni_tr,
+                alanlar_tr=yeni_alanlar_tr,
+                kaynak_tarif=kaynak_kar,
+                item_id=kimlik_s,
+                etiket_tr=eski["tr"],
+                tur=tur,
+            )
+            tr_ek2_kodlar = {s["kod"] for s in tr_ek2_sorunlar}
             kaynakta_orta_yas = bool(_tarif_denetim._MIDDLE_AGED_KAYNAK_RE.search(str(kaynak_kar or "")))
             tum_temiz = " ".join((*gercek_alan_temiz, *gercek_desc_temiz)).lower()
             orta_yasli_silindi = bool(re.search(r"middle[- ]aged|middle\s+years", tum_temiz))
@@ -2641,7 +2842,7 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
             notr_en_yas = bool(
                 re.search(
                     r"\b(?:adult\s+(?:man|woman|figure)|young\s+(?:boy|girl|cabin\s+boy|man|woman))\b",
-                    str(yeni_desc or ""),
+                    f"{(yeni_alanlar or {}).get('yas') or ''} {yeni_desc or ''}",
                     re.IGNORECASE,
                 )
             )
@@ -2649,6 +2850,7 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
                 orta_yasli_silindi
                 or sahte_yas_silindi
                 or notr_en_yas
+                or "tr_yas_uyumsuzlugu" in tr_ek2_kodlar
                 or bool(_TR_ORTA_YASLI_RE.search(str((yeni_alanlar_tr or {}).get("yas") or "")))
             )
             tr_orta_yas_var = bool(
@@ -2666,6 +2868,7 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
                 or tr_dolgu_var
                 or tr_kiyafet_uyumsuz
                 or tr_orta_yas_var
+                or tr_ek2_kodlar
             ):
                 yeni_alanlar_tr = _alanlar_tr_senkronize(
                     eski["alanlar"],
@@ -2674,6 +2877,13 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
                     llm_alanlar_tr=llm_alanlar_tr,
                     osmanli_mi=osmanli_mi_kar,
                     orta_yasli_kaldir=tr_orta_yas_kaldir,
+                    izinli_adlar=izinli_adlar_kar,
+                    kardes_kaynaklar=kardes_kaynaklar,
+                    kaynak_kar=kaynak_kar,
+                    item_id=kimlik_s,
+                    eski_tr=eski["tr"],
+                    donem=donem,
+                    tur=tur,
                 )
                 yeni_tr = _tr_metin_senkronize(
                     eski["tr"],
@@ -2687,11 +2897,18 @@ def _tarif_hesapla(film, cont, hedef_grup, kimlik_s, kayit, *, brief_md, anlatim
                     osmanli_mi=osmanli_mi_kar,
                     yeni_desc=yeni_desc,
                     yeni_alanlar=yeni_alanlar,
+                    izinli_adlar=izinli_adlar_kar,
                 )
                 if tr_kiyafet_uyumsuz and (yeni_tr != eski["tr"] or yeni_alanlar_tr != (eski.get("alanlar_tr") or {})):
                     duzeltmeler.append("Türkçe kıyafet ifadeleri İngilizce tarifle hizalandı.")
                 if tr_dolgu_var and (yeni_tr != eski["tr"] or yeni_alanlar_tr != (eski.get("alanlar_tr") or {})):
                     duzeltmeler.append("Türkçe alanlardaki dolgu yer-tutucu değerler temizlendi.")
+                if "tr_bozuk_sozcuk" in tr_ek2_kodlar and (yeni_tr != eski["tr"] or yeni_alanlar_tr != (eski.get("alanlar_tr") or {})):
+                    duzeltmeler.append("Türkçe alanlardaki bozuk veya çevrilmemiş sözcükler düzeltildi.")
+                if ("tr_yas_uyumsuzlugu" in tr_ek2_kodlar or "tr_plan_eylemi" in tr_ek2_kodlar) and yeni_tr != eski["tr"]:
+                    duzeltmeler.append("Türkçe serbest tarif kalıcı kimlik özellikleriyle hizalandı.")
+                if "tr_yalinayak_eksik" in tr_ek2_kodlar and yeni_tr != eski["tr"]:
+                    duzeltmeler.append("Türkçe serbest tarife yalınayak bilgisi eklendi.")
 
             # 4b) Cevrimdisi veya senkron sonrasi TR / alanlar_tr kanallarinda kardes sizintisi kaldiysa belirlenimci temizle
             if kardes_kaynaklar:
@@ -2987,6 +3204,41 @@ def kimlik_tarif_duzelt(
             duzeltmeler = []
         otomatik_duzeltilemedi = bool((not degisti) and aktif_uyarilar)
         elle_duzenle_mesaji = _ELLE_DUZENLE_MESAJI if otomatik_duzeltilemedi else ""
+        tr_uyarilari: list[str] = []
+        tr_kalan_uyarilar: list[dict[str, str]] = []
+        if hedef_grup == "characters":
+            tur_on = (
+                (str(kayit.get("tur") or "").strip() if isinstance(kayit, dict) else "")
+                or _karakter.karakter_turu(kayit)
+            )
+            kaynak_on = _tarif_denetim.karakter_kaynagi_topla(
+                kimlik_s, kayit, anlatim=anlatim, senaryo=senaryo, shots=shots,
+            )
+            tr_eski_uy = _tarif_denetim.tr_tutarlilik_sorunlari(
+                eski,
+                kaynak_tarif=kaynak_on,
+                item_id=kimlik_s,
+                etiket_tr=eski["tr"],
+                tur=tur_on,
+            )
+            tr_kalan_uyarilar = _tarif_denetim.tr_tutarlilik_sorunlari(
+                yeni_gorunum,
+                kaynak_tarif=kaynak_on,
+                item_id=kimlik_s,
+                etiket_tr=eski["tr"],
+                tur=tur_on,
+            )
+            tr_uyarilari = list(dict.fromkeys(
+                u["mesaj"] for u in (*tr_eski_uy, *tr_kalan_uyarilar) if u.get("mesaj")
+            ))
+            if tr_kalan_uyarilar:
+                if not degisti:
+                    otomatik_duzeltilemedi = True
+                if not elle_duzenle_mesaji:
+                    elle_duzenle_mesaji = (
+                        "Türkçe tarifte elle onay gereken uyarılar kaldı: "
+                        + "; ".join(u["mesaj"] for u in tr_kalan_uyarilar[:3])
+                    )
         kilitli = _kimlik_kilitli_mi(film, kayit)
 
         aday_kayit = _ortak.sureklilik_sozluk(kayit)
@@ -3022,6 +3274,16 @@ def kimlik_tarif_duzelt(
             otomatik_duzeltilemedi=otomatik_duzeltilemedi,
             elle_duzenle_mesaji=elle_duzenle_mesaji,
         )
+        uyari_metni = (
+            _bayatlik_uyari_metni(degisti=degisti, onizleme=True, kilitli=kilitli, kare_sayisi=len(etkilenen))
+            if degisti
+            else ""
+        )
+        if tr_kalan_uyarilar:
+            ek_tr_uyari = "Türkçe tarifte elle onay gereken uyarılar var: " + "; ".join(
+                u["mesaj"] for u in tr_kalan_uyarilar[:3]
+            )
+            uyari_metni = f"{uyari_metni} {ek_tr_uyari}".strip() if uyari_metni else ek_tr_uyari
         return {
             "kimlik": kimlik_s,
             "grup": hedef_grup,
@@ -3035,11 +3297,12 @@ def kimlik_tarif_duzelt(
             "eski": eski,
             "yeni": yeni_gorunum,
             "duzeltmeler": duzeltmeler,
+            "tr_uyarilari": tr_uyarilari,
             "kilitli": kilitli,
             "etkilenen_kare_sayisi": len(etkilenen) if degisti else 0,
             "etkilenen_kareler": etkilenen if degisti else [],
             "karar_a_bayat": karar_a_bayat,
-            "uyari": _bayatlik_uyari_metni(degisti=degisti, onizleme=True, kilitli=kilitli, kare_sayisi=len(etkilenen)) if degisti else "",
+            "uyari": uyari_metni,
             "yedek": "",
             "donem_uyarilari": _tarif_denetim.donem_uyarilari_hesapla(film),
             "_llm_kullanildi": yerel_mlx_yuklendi,
@@ -3157,6 +3420,19 @@ def kimlik_tarif_duzelt(
                     raise OneriHatasi(
                         409,
                         "Önizleme adayında mevcut geçerli kıyafet katmanı kayboldu; uygulanmadı, yeniden önizleyin.",
+                    )
+                tr_sorun_disk = _tarif_denetim.tr_tutarlilik_sorunlari(
+                    yeni_gorunum,
+                    kaynak_tarif=kaynak_kar_disk,
+                    item_id=kimlik_s,
+                    etiket_tr=str(disk_eski.get("tr") or ""),
+                    tur=disk_tur,
+                )
+                if tr_sorun_disk:
+                    ozet_tr_s = "; ".join(s["mesaj"] for s in tr_sorun_disk[:3])
+                    raise OneriHatasi(
+                        409,
+                        f"Önizleme adayında Türkçe tutarlılık veya sözcük bozulması tespit edildi ({ozet_tr_s}); uygulanmadı, yeniden önizleyin.",
                     )
 
         # SK-9 P1-2: 4 yuzeyde (description, tr, alanlar, alanlar_tr) acik dolgu yer-tutucu savunma derinligi

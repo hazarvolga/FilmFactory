@@ -611,3 +611,188 @@ def test_sk9_fix_p1_cast_lock_ref_bayat_temizler_ve_keyframe_engeli_kalkar(monke
     finally:
         yeni_ref.unlink(missing_ok=True)
         _geri_yukle(yedek, onceki_baklar)
+
+
+def test_sk9_ek2_backend_continuity_fix_byte_esit_alanlar_tr_ve_serbest_tr_tutarliligi(monkeypatch):
+    cont_yol = FILM / "continuity.json"
+    brief_yol = FILM / "00_brief" / "brief.md"
+    anlatim_yol = FILM / "00_brief" / "anlatim.md"
+    sen_yol = FILM / "02_senaryo" / "senaryo.json"
+    sl_yol = FILM / "03_previz" / "shotlist.json"
+    yollar = [cont_yol, brief_yol, anlatim_yol, sen_yol, sl_yol]
+    yedek = _yedekle(yollar)
+    onceki_baklar = set(FILM.glob("continuity.json.*.v1.bak"))
+
+    eski_palet_tr = "derin kahveler, soluk siyahlar, okra"
+    eski_ten_tr = "rüzgârda yıpranmış ten"
+
+    try:
+        brief_yol.parent.mkdir(parents=True, exist_ok=True)
+        brief_yol.write_text("# 17. Yüzyıl Osmanlı Kalyonu\n", encoding="utf-8")
+        anlatim_yol.write_text(
+            "Solgun kaptan Diyavol Paşa haritada rota çizer.\n"
+            "Deli Marangoz yalınayak, yırtık kara yün aba giyer.\n",
+            encoding="utf-8",
+        )
+        _yaz_json(sen_yol, {"sahneler": []})
+        _yaz_json(sl_yol, {"shots": []})
+        _yaz_json(
+            cont_yol,
+            {
+                "donem": "17th Century Ottoman setting, period-accurate costumes, architecture, and objects.",
+                "characters": {
+                    "diyavol_pasa": {
+                        "description": (
+                            "Adult man, slight stoop, gaunt features, weathered wind-beaten skin, "
+                            "wearing dark heavy wool coat, fitted breeches, worn leather boots, "
+                            "deep browns, faded blacks, ochre, captain's ring on left hand"
+                        ),
+                        "tr": (
+                            "Solgun kaptan, orta yaşlı, loş odasında titrek gaz lambası altında "
+                            "parşömen haritaya karanlık rotayı çiziyor."
+                        ),
+                        "tur": "insan",
+                        "alanlar": {
+                            "yas": "adult man",
+                            "yapi": "slight stoop",
+                            "ten": "weathered, wind-beaten skin",
+                            "kiyafet": "dark heavy wool coat, fitted breeches",
+                            "ayakkabi": "worn leather boots",
+                            "palet": "deep browns, faded blacks, ochre",
+                            "ayirt": "captain's ring on left hand",
+                        },
+                        "alanlar_tr": {
+                            "yas": "yetişkin erkek",
+                            "yapi": "hafif kamburluk",
+                            "ten": eski_ten_tr,
+                            "kiyafet": "ağır koyu yün ceket, vücuda oturan pantolon",
+                            "ayakkabi": "eski deri çizmeler",
+                            "palet": eski_palet_tr,
+                            "ayirt": "sol elde kaptan yüzüğü",
+                        },
+                    },
+                    "deli_marangoz": {
+                        "description": (
+                            "Adult man, slight stoop, weathered features, wearing torn black wool aba "
+                            "over coarse linen entari, bare feet, calloused hands"
+                        ),
+                        "tr": "Yetişkin adam, kaba keten entari üzerine yırtık kara yün aba giyen usta marangoz.",
+                        "tur": "insan",
+                        "alanlar": {
+                            "yas": "adult man",
+                            "yapi": "slight stoop",
+                            "kiyafet": "torn black wool aba over coarse linen entari",
+                            "ayakkabi": "bare feet",
+                        },
+                        "alanlar_tr": {
+                            "yas": "yetişkin adam",
+                            "yapi": "hafif kamburluk",
+                            "kiyafet": "kaba keten entari üzerine yırtık kara yün aba",
+                            "ayakkabi": "yalınayak",
+                        },
+                    },
+                },
+                "locations": {},
+                "objects": {},
+                "time_of_day": {},
+            },
+        )
+
+        # 1) diyavol_pasa: LLM EN palet/ten ayni birakip TR'lerini bozsa bile byte-esit korunur,
+        #    serbest tr'den "orta yaşlı" ve "çiziyor" kalkar; uygula diske temiz yazar!
+        llm_bozan = {
+            "description": (
+                "Adult man, slight stoop, gaunt features, weathered wind-beaten skin, "
+                "wearing dark wool Ottoman kaftan over coarse linen entari, loose dark salvar, "
+                "woven waist sash, worn leather boots, deep browns, faded blacks, ochre, captain's ring on left hand"
+            ),
+            "tr": (
+                "Yetişkin erkek, hafif kamburluk, kaba keten entari üzerine koyu yün Osmanlı kaftanı, "
+                "bol koyu şalvar, eski deri çizmeler, sol elde kaptan yüzüğü."
+            ),
+            "alanlar": {
+                "yas": "adult man",
+                "yapi": "slight stoop",
+                "ten": "weathered, wind-beaten skin",
+                "kiyafet": "dark wool Ottoman kaftan over coarse linen entari, loose dark salvar, woven waist sash",
+                "ayakkabi": "worn leather boots",
+                "palet": "deep browns, faded blacks, ochre",
+                "ayirt": "captain's ring on left hand",
+            },
+            "alanlar_tr": {
+                "yas": "yetişkin erkek",
+                "yapi": "hafif kamburluk",
+                "ten": "rüzgârlara dayanmış cilt",
+                "kiyafet": "kaba keten entari üzerine koyu yün Osmanlı kaftanı, bol koyu şalvar, dokuma bel kuşağı",
+                "ayakkabi": "eski deri çizmeler",
+                "palet": "derin kahilidler, solmuş siyahlar, okra",
+                "ayirt": "sol elde kaptan yüzüğü",
+            },
+        }
+        monkeypatch.setattr(
+            _yorumcu,
+            "hikaye_sohbet",
+            lambda _g: {"choices": [{"message": {"content": json.dumps(llm_bozan, ensure_ascii=False)}}]},
+        )
+
+        r_pasa_pre = client.post(
+            f"/api/projects/{LEGACY_FILM}/continuity/fix",
+            json={"kimlik": "diyavol_pasa", "grup": "characters", "onizle": True},
+        )
+        assert r_pasa_pre.status_code == 200, r_pasa_pre.text
+        dp = r_pasa_pre.json()
+        assert dp["degisti"] is True
+        assert dp.get("tr_uyarilari"), dp
+        assert dp["yeni"]["alanlar_tr"]["palet"] == eski_palet_tr
+        assert dp["yeni"]["alanlar_tr"]["ten"] == eski_ten_tr
+        assert "orta yaşlı" not in dp["yeni"]["tr"].lower()
+        assert "çiziyor" not in dp["yeni"]["tr"].lower()
+
+        r_pasa_app = client.post(
+            f"/api/projects/{LEGACY_FILM}/continuity/fix",
+            json={
+                "kimlik": "diyavol_pasa",
+                "grup": "characters",
+                "onizle": False,
+                "aday_token": dp["aday_token"],
+                "if_match": dp["onceki_imza"],
+            },
+        )
+        assert r_pasa_app.status_code == 200, r_pasa_app.text
+        pasa_disk = json.loads(cont_yol.read_text(encoding="utf-8"))["characters"]["diyavol_pasa"]
+        assert pasa_disk["alanlar_tr"]["palet"] == eski_palet_tr
+        assert pasa_disk["alanlar_tr"]["ten"] == eski_ten_tr
+        assert "orta yaşlı" not in pasa_disk["tr"].lower()
+        assert "çiziyor" not in pasa_disk["tr"].lower()
+
+        # 2) deli_marangoz (offline): EN bare feet var, serbest tr'de yalinayak eksik -> onizle uyari + yalinayak ekler, uygula yazar!
+        monkeypatch.setattr(
+            _yorumcu,
+            "hikaye_sohbet",
+            lambda _g: (_ for _ in ()).throw(urllib.error.URLError("offline")),
+        )
+        r_mar_pre = client.post(
+            f"/api/projects/{LEGACY_FILM}/continuity/fix",
+            json={"kimlik": "deli_marangoz", "grup": "characters", "onizle": True},
+        )
+        assert r_mar_pre.status_code == 200, r_mar_pre.text
+        dm = r_mar_pre.json()
+        assert dm["degisti"] is True
+        assert dm.get("tr_uyarilari"), dm
+        assert "yalınayak" in dm["yeni"]["tr"].lower() or "çıplak ayak" in dm["yeni"]["tr"].lower(), dm["yeni"]["tr"]
+
+        r_mar_app = client.post(
+            f"/api/projects/{LEGACY_FILM}/continuity/fix",
+            json={
+                "kimlik": "deli_marangoz",
+                "grup": "characters",
+                "onizle": False,
+                "aday_token": dm["aday_token"],
+                "if_match": dm["onceki_imza"],
+            },
+        )
+        assert r_mar_app.status_code == 200, r_mar_app.text
+        mar_disk = json.loads(cont_yol.read_text(encoding="utf-8"))["characters"]["deli_marangoz"]
+        assert "yalınayak" in mar_disk["tr"].lower() or "çıplak ayak" in mar_disk["tr"].lower(), mar_disk["tr"]
+    finally:
+        _geri_yukle(yedek, onceki_baklar)

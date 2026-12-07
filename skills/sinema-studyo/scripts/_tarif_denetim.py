@@ -424,6 +424,406 @@ def en_tr_kiyafet_uyumsuzluklari(
     return bulgular
 
 
+# SK-9 EK-2: Bozuk/uydurma Turkce sozcuk, EN-TR yas celiskisi, EN bare feet -> TR yalinayak ve TR plan eylemi denetimleri.
+_TR_MOJIBAKE_RE = re.compile(r"(?:Ã[§¶¼‡–œ]|Ä[±Ÿ°ž]|Å[Ÿž]|â€[\u201d\u2014\u2122\u0153])")
+_TR_YABANCI_ALFABE_RE = re.compile(
+    r"[\u0400-\u04FF\u0600-\u06FF\u4E00-\u9FFF\u3040-\u30FF\u0370-\u03FF\u0590-\u05FF\u0900-\u097F\uFFFD]"
+)
+_TR_QWX_RE = re.compile(r"[qwxQWX]")
+_TR_UC_AYNI_RE = re.compile(r"([a-zçğıöşüâîû])\1\1", re.IGNORECASE)
+_TR_UC_UNLU_RE = re.compile(r"[aeiouıöüâîû]{3}", re.IGNORECASE)
+_TR_YUMUSAK_G_HATA_RE = re.compile(r"(?:^ğ|[^aeiouıöüâîû]ğ|ğğ)", re.IGNORECASE)
+_TR_INCE_SONRA_LAR_RE = re.compile(r"[eöü][^aeiouıöüâîû]*lar$", re.IGNORECASE)
+_TR_YUMUSAK_UNSUZ_COGUL_RE = re.compile(r"[aeiouıöüâîû][bdcg](?:ler|lar)$", re.IGNORECASE)
+_TR_SERT_SONRA_YUMUSAK_EK_RE = re.compile(r"[fstkçşhp](?:da|de|dan|den|dır|dir|dur|dür)$", re.IGNORECASE)
+_TR_ING_KUME_RE = re.compile(r"(?:ch|ck|wh|igh|tion$|ness$|sh)", re.IGNORECASE)
+_TR_DORT_UNSUZ_RE = re.compile(r"[^aeiouıöüâîû]{4,}", re.IGNORECASE)
+_TR_DORT_UNSUZ_IZIN_RE = re.compile(r"(?:str|ntr|ktr|spr|ndr|nstr|kspr|rpr|mpl|mpr|ngl)", re.IGNORECASE)
+
+_TR_COGUL_IZIN = frozenset({
+    "adlar", "yadlar", "kodlar", "modlar", "idler", "sedler", "hadler", "redler",
+    "ligler", "lordlar", "standlar", "üstadlar", "mevlidler", "kardlar", "padlar", "ledler",
+    "stadlar", "bandlar", "pedler", "madlar", "ablar",
+})
+_TR_SERT_EK_IZIN = frozenset({"bağdat", "efde"})
+_TR_ING_KUME_IZIN = frozenset({"ashab", "ashap", "eshar", "mashar", "müshil"})
+
+_TR_ING_KACAK_SOZCUKLER = frozenset({
+    "wearing", "dark", "coarse", "linen", "wool", "woolen", "leather", "boots", "shoes",
+    "barefoot", "feet", "hands", "face", "eyes", "hair", "skin", "build", "slender",
+    "sturdy", "weathered", "faded", "deep", "browns", "blacks", "ochre", "grey", "gray",
+    "brown", "black", "white", "charcoal", "loose", "woven", "waist", "sash", "tunic",
+    "cloak", "coat", "shirt", "trousers", "sleeve", "collar", "cuff", "braided", "buttons",
+    "brass", "silver", "gold", "scar", "beard", "mustache", "eyebrows", "shoulders",
+    "stooped", "upright", "stance", "holding", "standing", "looking", "profile", "twilight",
+    "mist", "horn", "lips", "adult", "young", "middle", "aged", "woman", "boy", "girl",
+    "tall", "short", "wide", "narrow", "rough", "smooth", "pale", "tanned", "calloused",
+    "knotted", "tattered", "torn", "ragged", "hooded", "robe", "vest", "belt", "ring",
+    "sword", "dagger", "lantern", "ship", "deck", "cabin", "sea", "storm", "moonlight",
+    "shadow", "shadows", "palette", "tones", "color", "colors", "colour", "colours",
+    "heavy", "thick", "thin", "soft", "hard", "clean", "dirty", "muddy", "wet", "dry",
+    "warm", "cold", "muted", "earthy", "natural", "simple", "plain", "worn", "ancient",
+    "traditional", "ottoman", "century", "period", "historical", "male", "female",
+    "figure", "person", "frame", "posture", "expression", "gaze", "stare", "features",
+    "complexion", "sunburned", "wrinkled", "furrowed", "gaunt", "lean", "muscular",
+    "broad", "stocky", "frail", "youthful", "elderly", "fabric", "cloth", "textile",
+    "cotton", "silk", "hemp", "velvet", "felt", "wood", "wooden", "iron", "steel",
+    "copper", "bronze", "stone", "bone", "rope", "cord", "thread", "stitched", "sewn",
+    "embroidered", "patterned", "striped", "checked", "neutral",
+})
+
+
+def _tr_kucuk(metin: str) -> str:
+    return str(metin or "").replace("I", "ı").replace("İ", "i").lower()
+
+
+def tr_bozuk_sozcukler(metin: str, *, izinli_adlar: Sequence[str] = ()) -> list[str]:
+    """SK-9 EK-2: Turkce alanda bozuk/uydurma sozcuk ('kahilidler'), mojibake, yabanci alfabe
+    veya cevrilmeden kalmis Ingilizce govde kelimelerini yakalar; gecerli Turkce/Osmanli terimlerinde 0 yanlis pozitif."""
+    s = str(metin or "").strip()
+    if not s:
+        return []
+    izinli: set[str] = set()
+    for ad in izinli_adlar or ():
+        ad_s = str(ad or "").strip()
+        if not ad_s or "," in ad_s or len(ad_s.split()) > 3:
+            continue
+        for tok in re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşüâîûÂÎÛ]+", ad_s):
+            t_low = _tr_kucuk(tok)
+            if t_low not in _TR_ING_KACAK_SOZCUKLER and not (len(t_low) >= 7 and _TR_YUMUSAK_UNSUZ_COGUL_RE.search(t_low)):
+                izinli.add(t_low)
+
+    bulgular: list[str] = []
+    gorulen: set[str] = set()
+
+    def _ekle(etiket: str) -> None:
+        k = _tr_kucuk(etiket)
+        if k not in gorulen:
+            gorulen.add(k)
+            bulgular.append(etiket)
+
+    if _TR_MOJIBAKE_RE.search(s):
+        _ekle("karakter kodlama bozukluğu")
+    if _TR_YABANCI_ALFABE_RE.search(s):
+        _ekle("yabancı alfabe karakteri")
+
+    for m in re.finditer(r"[A-Za-zÇĞİÖŞÜçğıöşüâîûÂÎÛ]+", s):
+        w = m.group(0)
+        low = _tr_kucuk(w)
+        if len(low) <= 1:
+            continue
+        # 16x9 / 2x gibi sayisal oran belirteclerini atla
+        if low == "x" and (m.start() > 0 and s[m.start() - 1].isdigit()):
+            continue
+        if _TR_QWX_RE.search(low):
+            if low not in izinli:
+                _ekle(w)
+        elif low in _TR_ING_KACAK_SOZCUKLER:
+            _ekle(w)
+        elif _TR_UC_AYNI_RE.search(low):
+            _ekle(w)
+        elif _TR_UC_UNLU_RE.search(low):
+            _ekle(w)
+        elif _TR_YUMUSAK_G_HATA_RE.search(low):
+            _ekle(w)
+        elif len(low) >= 5 and _TR_INCE_SONRA_LAR_RE.search(low):
+            _ekle(w)
+        elif len(low) >= 7 and _TR_YUMUSAK_UNSUZ_COGUL_RE.search(low) and low not in _TR_COGUL_IZIN:
+            _ekle(w)
+        elif len(low) >= 5 and _TR_SERT_SONRA_YUMUSAK_EK_RE.search(low) and low not in _TR_SERT_EK_IZIN:
+            _ekle(w)
+        elif _TR_ING_KUME_RE.search(low) and low not in _TR_ING_KUME_IZIN and low not in izinli:
+            _ekle(w)
+        elif _TR_DORT_UNSUZ_RE.search(low) and not _TR_DORT_UNSUZ_IZIN_RE.search(low):
+            _ekle(w)
+    return bulgular
+
+
+_EN_YAS_NOTR_YETISKIN_RE = re.compile(r"\badult\s+(?:man|woman|figure|male|female|person)\b", re.IGNORECASE)
+_EN_YAS_GENC_RE = re.compile(
+    r"\b(?:young\s+(?:boy|girl|cabin\s+boy|man|woman|sailor|youth)|cabin\s+boy|teen(?:age|ager)?|child|youthful|adolescent)\b",
+    re.IGNORECASE,
+)
+_EN_YAS_ORTA_RE = re.compile(
+    r"\b(?:middle[- ]aged|middle\s+years|in\s+(?:his|her|their)\s+(?:forties|fifties|40s|50s))\b",
+    re.IGNORECASE,
+)
+_EN_YAS_YASLI_RE = re.compile(
+    r"\b(?:elderly|old\s+(?:man|woman|sailor|figure)|aged\s+(?:man|woman)|in\s+(?:his|her|their)\s+(?:sixties|seventies|60s|70s))\b",
+    re.IGNORECASE,
+)
+_TR_YAS_ORTA_RE = re.compile(r"\borta\s+ya[sş](?:l[iı]|lar[iı]nda)\b", re.IGNORECASE)
+_TR_YAS_YASLI_RE = re.compile(r"(?<!orta\s)\bya[sş]l[iı]\b|\bihtiyar\b", re.IGNORECASE)
+_TR_YAS_GENC_RE = re.compile(r"\b(?:gen[cç]|[cç]ocuk|delikanl[iı])\b", re.IGNORECASE)
+_TR_YAS_YETISKIN_RE = re.compile(r"\byeti[sş]kin(?:\s+(?:erkek|adam|kad[iı]n|ki[sş]i|fig[uü]r))?\b", re.IGNORECASE)
+
+
+def en_tr_yas_uyumsuzluklari(
+    desc_en: str = "",
+    alanlar: Mapping[str, Any] | None = None,
+    desc_tr: str = "",
+    alanlar_tr: Mapping[str, Any] | None = None,
+    *,
+    kaynak_tarif: str = "",
+) -> list[dict[str, str]]:
+    """SK-9 EK-2: EN yas grubu (veya alanlar_tr.yas) ile serbest TR metnindeki yas ifadesi arasindaki celiskiyi yakalar."""
+    tr_s = str(desc_tr or "").strip()
+    if not tr_s:
+        return []
+    alan_yas_en = str((alanlar or {}).get("yas") or "").strip() if isinstance(alanlar, Mapping) else ""
+    alan_yas_tr = str((alanlar_tr or {}).get("yas") or "").strip() if isinstance(alanlar_tr, Mapping) else ""
+    en_birlesik = " ".join(p for p in (alan_yas_en, str(desc_en or "").strip()) if p)
+
+    en_genc = bool(_EN_YAS_GENC_RE.search(en_birlesik))
+    en_orta = bool(_EN_YAS_ORTA_RE.search(en_birlesik))
+    en_yasli = bool(_EN_YAS_YASLI_RE.search(en_birlesik))
+    en_notr_yetiskin = bool(_EN_YAS_NOTR_YETISKIN_RE.search(en_birlesik)) and not (en_genc or en_orta or en_yasli)
+    kaynakta_orta = bool(_MIDDLE_AGED_KAYNAK_RE.search(str(kaynak_tarif or "")))
+
+    tr_orta = bool(_TR_YAS_ORTA_RE.search(tr_s))
+    tr_yasli = bool(_TR_YAS_YASLI_RE.search(tr_s))
+    tr_genc = bool(_TR_YAS_GENC_RE.search(tr_s))
+
+    alan_tr_yetiskin = bool(_TR_YAS_YETISKIN_RE.search(alan_yas_tr)) and not _TR_YAS_ORTA_RE.search(alan_yas_tr)
+    alan_tr_genc = bool(_TR_YAS_GENC_RE.search(alan_yas_tr))
+    alan_tr_yasli = bool(_TR_YAS_YASLI_RE.search(alan_yas_tr))
+
+    bulgular: list[dict[str, str]] = []
+    if (en_notr_yetiskin and not kaynakta_orta) or alan_tr_yetiskin:
+        beklenen = alan_yas_tr or "yetişkin erkek/kadın"
+        if tr_orta:
+            bulgular.append({"tr_hatali": "orta yaşlı", "en_beklenen": beklenen})
+        elif tr_yasli:
+            bulgular.append({"tr_hatali": "yaşlı", "en_beklenen": beklenen})
+        elif tr_genc:
+            bulgular.append({"tr_hatali": "genç", "en_beklenen": beklenen})
+    elif en_genc or alan_tr_genc:
+        beklenen = alan_yas_tr or "genç"
+        if tr_orta:
+            bulgular.append({"tr_hatali": "orta yaşlı", "en_beklenen": beklenen})
+        elif tr_yasli:
+            bulgular.append({"tr_hatali": "yaşlı", "en_beklenen": beklenen})
+    elif en_yasli or alan_tr_yasli:
+        beklenen = alan_yas_tr or "yaşlı"
+        if tr_genc:
+            bulgular.append({"tr_hatali": "genç", "en_beklenen": beklenen})
+        elif tr_orta:
+            bulgular.append({"tr_hatali": "orta yaşlı", "en_beklenen": beklenen})
+    elif en_orta:
+        if tr_genc:
+            bulgular.append({"tr_hatali": "genç", "en_beklenen": "orta yaşlı"})
+        elif tr_yasli and not tr_orta:
+            bulgular.append({"tr_hatali": "yaşlı", "en_beklenen": "orta yaşlı"})
+    return bulgular
+
+
+_EN_YALINAYAK_POZITIF_RE = re.compile(
+    r"(?<!no\s)(?<!not\s)(?<!without\s)\b(?:barefoot|bare(?:\s+[a-z-]+){0,2}\s+feet|unshod)\b",
+    re.IGNORECASE,
+)
+_EN_YALINAYAK_VEYA_YEMENI_RE = re.compile(
+    r"\bbare(?:\s+[a-z-]+){0,2}\s+f(?:ee|oo)t\s+or\s+[^,.;]*\byemeni\b",
+    re.IGNORECASE,
+)
+_TR_YALINAYAK_VAR_RE = re.compile(
+    r"\b(?:yal[iı]n\s*ayak\w*|[cç][iı]plak(?:\s*,?\s*[a-zçğıöşüâîû-]+){0,2}\s+ayak\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def en_tr_yalinayak_eksik_mi(
+    desc_en: str = "",
+    alanlar: Mapping[str, Any] | None = None,
+    desc_tr: str = "",
+    alanlar_tr: Mapping[str, Any] | None = None,
+) -> bool:
+    """SK-9 EK-2: EN tarif/ayakkabi alaninda 'bare feet'/'barefoot' varken aciklayici serbest `tr` metninde
+    'yalınayak' / 'çıplak ayak' eksikse True doner (1-2 sozcukluk yalin ad etiketini isaretlemez)."""
+    tr_s = str(desc_tr or "").strip()
+    if not tr_s:
+        return False
+    # Sadece ad/rol etiketi ("Deli Marangoz", "Miço") ise serbest tarif degildir.
+    if len(tr_s.split()) <= 2 and "," not in tr_s:
+        return False
+    en_parcalar = [str(desc_en or "").strip()]
+    if isinstance(alanlar, Mapping):
+        for k in ("ayakkabi", "kiyafet"):
+            v = str(alanlar.get(k) or "").strip()
+            if v and not dolgu_deger_mi(v):
+                en_parcalar.append(v)
+    en_metin = " ".join(p for p in en_parcalar if p)
+    if not _EN_YALINAYAK_POZITIF_RE.search(en_metin):
+        return False
+    if _TR_YALINAYAK_VAR_RE.search(tr_s):
+        return False
+    # "weathered bare feet or worn leather yemeni" secenekli ifadesinde TR yemeni diyorsa celiski sayilmaz
+    if _EN_YALINAYAK_VEYA_YEMENI_RE.search(en_metin) and re.search(r"\byemeni\w*\b", tr_s, re.IGNORECASE):
+        return False
+    return True
+
+
+_TR_IYOR_FIIL_RE = re.compile(r"\b([A-Za-zÇĞİÖŞÜçğıöşü]+(?:ıyor|iyor|uyor|üyor))\b", re.IGNORECASE)
+_TR_KALICI_IYOR_IZIN = frozenset({
+    "taşıyor", "görünüyor", "gözüküyor", "parlıyor", "sarkıyor", "dökülüyor",
+    "çevreliyor", "örtüyor", "kaplıyor", "yansıtıyor", "gösteriyor", "bulunuyor",
+    "oluşturuyor", "veriyor", "andırıyor", "uzanıyor",
+})
+_TR_PLAN_EYLEM_OZEL_RE = re.compile(
+    r"(?:harita(?:ya|da)\s+[^.,;]{0,40}\b[cç]iz(?:iyor|en)\b|"
+    r"boruyu\s+(?:[uü]fl[uü]yor|[cç]al[iı]yor|dudaklar[iı]na\s+g[oö]t[uü]r(?:[uü]yor|en))|"
+    r"d[uü]rb[uü]nle\s+bak(?:[iı]yor|an))",
+    re.IGNORECASE,
+)
+
+
+def tr_plan_eylemleri(desc_tr: str) -> list[str]:
+    """SK-9 EK-2: Serbest TR kimlik metnine sizan Turkce plan/sahne eylemlerini yakalar."""
+    s = str(desc_tr or "").strip()
+    if not s:
+        return []
+    bulgular: list[str] = []
+    gorulen: set[str] = set()
+    for m in _TR_PLAN_EYLEM_OZEL_RE.finditer(s):
+        tok = m.group(0).strip()
+        k = _tr_kucuk(tok)
+        if k not in gorulen:
+            gorulen.add(k)
+            bulgular.append(tok)
+    for m in _TR_IYOR_FIIL_RE.finditer(s):
+        fiil = m.group(1).strip()
+        low = _tr_kucuk(fiil)
+        if low in _TR_KALICI_IYOR_IZIN:
+            continue
+        if low not in gorulen and not any(low in _tr_kucuk(x) for x in bulgular):
+            gorulen.add(low)
+            bulgular.append(fiil)
+    return bulgular
+
+
+def tr_tutarlilik_sorunlari(
+    hedef: str | Mapping[str, Any] | None = None,
+    *,
+    desc_en: str = "",
+    alanlar: Mapping[str, Any] | None = None,
+    desc_tr: str = "",
+    alanlar_tr: Mapping[str, Any] | None = None,
+    kaynak_tarif: str = "",
+    item_id: str = "",
+    etiket_tr: str = "",
+    tur: str = "insan",
+) -> list[dict[str, str]]:
+    """SK-9 EK-2: Tek bir karakter adayi icin TR bozuk sozcuk, yas celiskisi, yalinayak eksikligi,
+    plan eylemi ve kiyafet uyumsuzlugu sorunlarini dondurur (onizleme + 409 savunma derinligi tek kaynagi)."""
+    if tur and tur != "insan":
+        return []
+    h_en = str(desc_en or "").strip()
+    h_tr = str(desc_tr or "").strip()
+    h_al = alanlar
+    h_al_tr = alanlar_tr
+    if isinstance(hedef, Mapping):
+        if not h_en:
+            h_en = str(hedef.get("desc_en") or hedef.get("description") or "").strip()
+        if not h_tr:
+            h_tr = str(hedef.get("desc_tr") or hedef.get("tr") or "").strip()
+        if h_al is None and isinstance(hedef.get("alanlar"), Mapping):
+            h_al = hedef["alanlar"]
+        if h_al_tr is None and isinstance(hedef.get("alanlar_tr"), Mapping):
+            h_al_tr = hedef["alanlar_tr"]
+
+    izinli = [item_id.replace("_", " "), etiket_tr]
+    sorunlar: list[dict[str, str]] = []
+
+    bozuk_hit: list[str] = []
+    if h_tr:
+        for b in tr_bozuk_sozcukler(h_tr, izinli_adlar=izinli):
+            bozuk_hit.append(f"tr:{b}")
+    if isinstance(h_al_tr, Mapping):
+        for k_a, v_a in h_al_tr.items():
+            if not v_a:
+                continue
+            for b in tr_bozuk_sozcukler(str(v_a), izinli_adlar=izinli):
+                bozuk_hit.append(f"{k_a}:{b}")
+    if bozuk_hit:
+        ozet = ", ".join(dict.fromkeys(bozuk_hit[:6]))
+        sorunlar.append({
+            "kod": "tr_bozuk_sozcuk",
+            "mesaj_en": f"Corrupt, fabricated or untranslated Turkish word(s) found ({ozet}). Use clean natural Turkish only.",
+            "mesaj": f"Türkçe tarifte bozuk veya uydurma sözcük bulundu: {ozet}",
+        })
+
+    yas_uyumsuz = en_tr_yas_uyumsuzluklari(h_en, h_al, h_tr, h_al_tr, kaynak_tarif=kaynak_tarif)
+    if yas_uyumsuz:
+        ozet_en = ", ".join(f"TR '{u['tr_hatali']}' vs EN '{u['en_beklenen']}'" for u in yas_uyumsuz[:3])
+        ozet_tr = ", ".join(f"{u['tr_hatali']} (beklenen: {u['en_beklenen']})" for u in yas_uyumsuz[:3])
+        sorunlar.append({
+            "kod": "tr_yas_uyumsuzlugu",
+            "mesaj_en": f"Turkish age expression contradicts English age band ({ozet_en}). Align `tr` with `alanlar.yas`/`alanlar_tr.yas`.",
+            "mesaj": f"Türkçe serbest tarifteki yaş ifadesi İngilizce tarifle çelişiyor: {ozet_tr}",
+        })
+
+    if en_tr_yalinayak_eksik_mi(h_en, h_al, h_tr, h_al_tr):
+        sorunlar.append({
+            "kod": "tr_yalinayak_eksik",
+            "mesaj_en": "English description includes bare feet/barefoot but Turkish `tr` omits 'yalınayak' / 'çıplak ayak'. Include it in `tr`.",
+            "mesaj": "İngilizce tarifte çıplak ayak (bare feet) geçtiği halde Türkçe serbest tarifte yalınayak bilgisi eksik.",
+        })
+
+    eylemler = tr_plan_eylemleri(h_tr)
+    if eylemler:
+        ozet_ey = ", ".join(eylemler[:4])
+        sorunlar.append({
+            "kod": "tr_plan_eylemi",
+            "mesaj_en": f"Scene/shot action leaked into Turkish `tr` ({ozet_ey}). Describe ONLY permanent physical appearance and garments in `tr`.",
+            "mesaj": f"Türkçe serbest kimlik tarifine plan/sahne eylemi sızdı: {ozet_ey}",
+        })
+
+    return sorunlar
+
+
+def tarif_uyarilari(
+    hedef: str | Mapping[str, Any],
+    *,
+    tur: str | None = None,
+    alanlar: Mapping[str, Any] | None = None,
+    alanlar_tr: Mapping[str, Any] | None = None,
+    donem: str = "",
+    yasakli_terimler: Sequence[str] = (),
+    mekan_kartlari: Mapping[str, Any] | Sequence[str] | None = None,
+    kardes_kartlar: Mapping[str, Any] | None = None,
+    kardes_kaynaklar: Mapping[str, str] | None = None,
+    kaynak_tarif: str = "",
+    kaynak_baglam: str = "",
+    item_id: str = "",
+    etiket_tr: str = "",
+    desc_tr: str = "",
+) -> list[dict[str, str]]:
+    """SK-9 EK-2: `denetle` ciktisini yapilandirilmis uyari listesi ([{kod, mesaj, mesaj_en}]) olarak dondurur."""
+    sonuc = denetle(
+        hedef,
+        tur=tur,
+        alanlar=alanlar,
+        alanlar_tr=alanlar_tr,
+        donem=donem,
+        yasakli_terimler=yasakli_terimler,
+        mekan_kartlari=mekan_kartlari,
+        kardes_kartlar=kardes_kartlar,
+        kardes_kaynaklar=kardes_kaynaklar,
+        kaynak_tarif=kaynak_tarif,
+        kaynak_baglam=kaynak_baglam,
+        item_id=item_id,
+        etiket_tr=etiket_tr,
+        desc_tr=desc_tr,
+    )
+    return [
+        {
+            "kod": str(s.get("kural") or ""),
+            "mesaj": str(s.get("mesaj_tr") or s.get("mesaj_en") or ""),
+            "mesaj_en": str(s.get("mesaj_en") or ""),
+        }
+        for s in (sonuc.get("sorunlar") or [])
+    ]
+
+
 def karakter_uc_kanal_metin(
     hedef: str | Mapping[str, Any] | None = None,
     *,
@@ -1021,6 +1421,7 @@ def denetle(
     item_id: str = "",
     etiket_tr: str = "",
     desc_tr: str = "",
+    tr_tutarlilik: bool = True,
 ) -> dict[str, Any]:
     """Karakter tarifini ve (varsa) 12 gorsel alanini 7 kurala gore belirlenimci olarak denetler.
     Donus: {"gecti": bool, "sorunlar": list[dict], "geri_bildirim_en": str, "neden_tr": str}."""
@@ -1429,6 +1830,21 @@ def denetle(
                 f"Turkish garment terms contradict English description ({ozet_en}). Align Turkish `tr` and `alanlar_tr` to the exact garment types in English (entari->entari, kaftan->kaftan, aba->aba, salvar->şalvar, sash->kuşak, yemeni->yemeni).",
                 f"Türkçe kıyafet ifadesi İngilizce tarifle çelişiyor: {ozet_tr}",
             )
+
+        # g3. SK-9 EK-2: Bozuk/uydurma TR sozcuk, EN-TR yas celiskisi, EN bare feet -> TR yalinayak, TR plan eylemi
+        if tr_tutarlilik:
+            for ts in tr_tutarlilik_sorunlari(
+                hedef,
+                desc_en=desc_en,
+                alanlar=alanlar,
+                desc_tr=desc_tr,
+                alanlar_tr=alanlar_tr,
+                kaynak_tarif=kaynak_tarif,
+                item_id=item_id,
+                etiket_tr=etiket_tr,
+                tur=etkin_tur,
+            ):
+                ekle(ts["kod"], ts["mesaj_en"], ts["mesaj"])
 
     if kardes_kartlar:
         donem_kelimeler = _sozcuk_kumesi(donem)
