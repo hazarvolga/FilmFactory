@@ -420,8 +420,7 @@ def _atomik_json_yaz_0600_kilitsiz(yol: Path, veri: dict[str, Any]) -> None:
             f.write(metin)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp_yol, yol)
-        os.chmod(yol, 0o600)
+        os.replace(tmp_yol, yol)  # izinler gecici dosyada (0600) ayarlandi; yayimlandiktan sonra hata noktasi birakilmaz
     except BaseException:
         if tmp_yol and os.path.exists(tmp_yol):
             try:
@@ -536,12 +535,8 @@ def fiyat_tarife_dogrula(fiyatlar: dict[str, dict[str, Any]], *, birlestir: bool
 
 
 def fiyatlar_yaz(fiyatlar: dict[str, dict[str, Any]], *, birlestir: bool = False) -> dict[str, dict[str, Any]]:
-    yol = fiyatlar_yolu()
-    with _ortak.dosya_kilidi(yol):
-        mevcut = dict(_fiyat_dosyasi_oku_yol(yol).get("fiyatlar") or {}) if birlestir else {}
-        tablo = _fiyat_tablo_birlestir(mevcut, fiyatlar, birlestir=birlestir)
-        _atomik_json_yaz_0600_kilitsiz(yol, {"fiyatlar": tablo})
-    return tablo
+    _, fiyat_tablo = kredi_fiyat_birlikte_yaz(None, fiyatlar, birlestir=birlestir)
+    return fiyat_tablo
 
 
 def _kredi_girisi_temizle(pid: str, girdi: dict[str, Any]) -> dict[str, Any]:
@@ -585,15 +580,8 @@ def krediler_oku() -> dict[str, dict[str, Any]]:
 
 
 def krediler_yaz(krediler: dict[str, dict[str, Any]], *, birlestir: bool = False) -> dict[str, dict[str, Any]]:
-    yol = krediler_yolu()
-    with _ortak.dosya_kilidi(yol):
-        tablo = dict(_kredi_dosyasi_oku_yol(yol).get("krediler") or {}) if birlestir else {}
-        for pid, val in (krediler or {}).items():
-            if not isinstance(pid, str) or not isinstance(val, dict):
-                continue
-            tablo[pid] = _kredi_girisi_temizle(pid, val)
-        _atomik_json_yaz_0600_kilitsiz(yol, {"krediler": tablo})
-    return tablo
+    kredi_tablo, _ = kredi_fiyat_birlikte_yaz(krediler or {}, None, birlestir=birlestir)
+    return kredi_tablo
 
 
 def _json_hazirla_0600(yol: Path, veri: dict[str, Any]) -> str:
@@ -632,23 +620,46 @@ def _txn_yolu() -> Path:
     return krediler_yolu().with_name("kredi_fiyat.txn")
 
 
+class NiyetKaydiBozuk(RuntimeError):
+    """kredi_fiyat.txn dogrulanamadi; kayit KORUNUR, hicbir hedef dosyaya dokunulmaz."""
+
+
+def _txn_kayit_dogrula(ham: Any) -> list[tuple[str, Path]]:
+    """(gecici_yol, hedef) ciftlerini doner; yapi/yollar gecersizse NiyetKaydiBozuk firlatir."""
+    if not isinstance(ham, dict) or not ({"kredi_tmp", "fiyat_tmp"} <= set(ham)):
+        raise NiyetKaydiBozuk("kredi_fiyat.txn eksik ya da bozuk; elle incelenmeli (kayit korundu)")
+    ciftler: list[tuple[str, Path]] = []
+    for anahtar, hedef in (("kredi_tmp", krediler_yolu()), ("fiyat_tmp", fiyatlar_yolu())):
+        tmp = ham[anahtar]
+        if tmp is None:
+            continue
+        yol = Path(tmp) if isinstance(tmp, str) and tmp else None
+        if yol is None or yol.parent != Path(hedef).parent or not yol.name.startswith("tmp") or yol.name == Path(hedef).name:
+            raise NiyetKaydiBozuk("kredi_fiyat.txn gecersiz gecici yol iceriyor; elle incelenmeli (kayit korundu)")
+        ciftler.append((str(yol), Path(hedef)))
+    if not ciftler:
+        raise NiyetKaydiBozuk("kredi_fiyat.txn bos islem iceriyor; elle incelenmeli (kayit korundu)")
+    return ciftler
+
+
 def _txn_kurtar_kilitli() -> None:
     """Fiyat+kredi kilitleri TUTULURKEN cagrilir. Niyet kaydi (commit noktasi) varsa iki rename'i ileri sararak tamamlar.
 
-    Idempotent: gecici dosya yoksa o rename zaten uygulanmistir. Kayitli yollar yalniz hedef dizindeki dosyalar olabilir.
+    Kayit once DOGRULANIR; okunamaz/bozuk/gecersiz ise kayit silinmez, NiyetKaydiBozuk (ya da OSError) yukari gider
+    ve hicbir hedefe dokunulmaz. Idempotent: gecici dosya yoksa o rename zaten uygulanmistir.
     """
     txn = _txn_yolu()
     try:
-        ham = json.loads(txn.read_text(encoding="utf-8"))
+        metin = txn.read_text(encoding="utf-8")
     except FileNotFoundError:
         return
-    except (OSError, ValueError):
-        ham = {}
-    if isinstance(ham, dict):
-        for anahtar, hedef in (("kredi_tmp", krediler_yolu()), ("fiyat_tmp", fiyatlar_yolu())):
-            tmp = ham.get(anahtar)
-            if isinstance(tmp, str) and tmp and Path(tmp).parent == Path(hedef).parent and os.path.exists(tmp):
-                os.replace(tmp, hedef)
+    try:
+        ham = json.loads(metin)
+    except ValueError as exc:
+        raise NiyetKaydiBozuk("kredi_fiyat.txn okunamadi; elle incelenmeli (kayit korundu)") from exc
+    for tmp, hedef in _txn_kayit_dogrula(ham):
+        if os.path.exists(tmp):
+            os.replace(tmp, hedef)
     try:
         txn.unlink()
     except FileNotFoundError:
@@ -706,20 +717,18 @@ def kredi_fiyat_birlikte_yaz(
 
         kredi_tmp: str | None = None
         fiyat_tmp: str | None = None
-        taahhut = False
         try:
             if krediler is not None:
                 kredi_tmp = _json_hazirla_0600(kredi_yol, {"krediler": kredi_tablo})
             if fiyatlar is not None:
                 fiyat_tmp = _json_hazirla_0600(fiyat_yol, {"fiyatlar": fiyat_tablo})
             _atomik_json_yaz_0600_kilitsiz(_txn_yolu(), {"kredi_tmp": kredi_tmp, "fiyat_tmp": fiyat_tmp})
-            taahhut = True
             try:
                 _txn_kurtar_kilitli()
             except OSError:
                 _txn_kurtar_kilitli()
         finally:
-            if not taahhut:
+            if not _txn_yolu().exists():  # kayit yayimlanmadiysa (ya da tamamlandiysa) gecici artik kalmaz
                 _gecici_sil(kredi_tmp, fiyat_tmp)
     return kredi_tablo, fiyat_tablo
 

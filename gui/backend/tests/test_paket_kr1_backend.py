@@ -885,3 +885,85 @@ def test_kr1_ek6_yalniz_fiyat_put_kredi_dosyasina_hic_dokunmaz(
     assert r.status_code == 200
     assert (cfg / "krediler.json").read_bytes() == kredi_once
     assert bk.fiyatlar_oku()["google_ai"]["token_cikti_1m"] == 2.0
+
+
+def _bekleyen_islem_hazirla(bk, monkeypatch):
+    """Iki rename arasinda kesinti birakir: txn kaydi + iki hazir gecici dosya diskte durur. (cfg, kredi_tmp, fiyat_tmp) doner."""
+    bk.kredi_fiyat_birlikte_yaz(
+        {"google_ai": {"baslangic_kredisi": 17.0, "para_birimi": "USD", "donem": "tek_sefer"}},
+        {"google_ai": {"para_birimi": "USD", "token_cikti_1m": 3.0}},
+    )
+    with monkeypatch.context() as m:
+        _fiyat_replace_hatali(bk, m, "kesinti", None)
+        with pytest.raises(KeyboardInterrupt):
+            bk.kredi_fiyat_birlikte_yaz(_YENI_PUT["krediler"], _YENI_PUT["fiyatlar"])
+    txn = bk._txn_yolu()
+    ham = json.loads(txn.read_text(encoding="utf-8"))
+    return txn, ham
+
+
+@pytest.mark.parametrize("bozma", ["kesik_json", "eksik_alan", "dizin_disi", "alakasiz_dosya"])
+def test_kr1_ek7_bozuk_niyet_kaydi_silinmez_ve_karisik_cift_donmez(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bozma: str
+):
+    """Codex [59] P2: dogrulanamayan kayit korunur, okuma/yazma hata verir (500), karisik cift basarili donmez."""
+    _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor"})
+    txn, ham = _bekleyen_islem_hazirla(bk, monkeypatch)
+    if bozma == "kesik_json":
+        txn.write_text('{"kredi_tmp": "', encoding="utf-8")
+    elif bozma == "eksik_alan":
+        txn.write_text(json.dumps({"kredi_tmp": ham["kredi_tmp"]}), encoding="utf-8")
+    elif bozma == "dizin_disi":
+        txn.write_text(json.dumps({"kredi_tmp": "/etc/hosts", "fiyat_tmp": ham["fiyat_tmp"]}), encoding="utf-8")
+    else:
+        sahte = txn.parent / "alakasiz.json"
+        sahte.write_text('{"fiyatlar": {"x": {}}}', encoding="utf-8")
+        txn.write_text(json.dumps({"kredi_tmp": ham["kredi_tmp"], "fiyat_tmp": str(sahte)}), encoding="utf-8")
+
+    client = TestClient(app, raise_server_exceptions=False)
+    assert client.get("/api/system/cloud-usage").status_code == 500
+    assert txn.exists()  # kayit silinmedi
+    assert Path("/etc/hosts").read_text()  # dizin disi dosya dokunulmadi
+    assert client.put("/api/system/cloud-credits", json=_YENI_PUT).status_code == 500
+
+
+def test_kr1_ek7_niyet_kaydi_yayimlandiktan_sonra_chmod_hatasi_hazir_dosyalari_silmez(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import errno
+    import os
+
+    cfg = _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    gercek = os.chmod
+
+    def _chmod(yol, *a, **kw):
+        if Path(str(yol)).name == "kredi_fiyat.txn":
+            raise OSError(errno.EIO, "I/O error")
+        return gercek(yol, *a, **kw)
+
+    monkeypatch.setattr(bk.os, "chmod", _chmod)
+    bk.kredi_fiyat_birlikte_yaz(_YENI_PUT["krediler"], _YENI_PUT["fiyatlar"])  # hata vermemeli
+    assert bk.krediler_oku()["google_ai"]["baslangic_kredisi"] == 91.0
+    assert bk.fiyatlar_oku()["google_ai"]["token_cikti_1m"] == 9.0
+    assert not (cfg / "kredi_fiyat.txn").exists()
+
+
+def test_kr1_ek7_tekil_yazicilar_bekleyen_islemi_once_ileri_sarar_sonra_yazar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Codex [59] P3: fiyatlar_yaz/krediler_yaz bekleyen islemin onune gecip sonra ezilmemeli."""
+    _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    _bekleyen_islem_hazirla(bk, monkeypatch)
+    bk.fiyatlar_yaz({"google_ai": {"para_birimi": "USD", "token_cikti_1m": 11.0}}, birlestir=True)
+    assert bk.fiyatlar_oku()["google_ai"]["token_cikti_1m"] == 11.0  # sonraki erisim 9'u 11'in uzerine yazmaz
+    assert bk.krediler_oku()["google_ai"]["baslangic_kredisi"] == 91.0
+
+    _bekleyen_islem_hazirla_2 = _bekleyen_islem_hazirla  # ayni senaryo krediler_yaz icin
+    _bekleyen_islem_hazirla_2(bk, monkeypatch)
+    bk.krediler_yaz({"google_ai": {"baslangic_kredisi": 42.0, "para_birimi": "USD", "donem": "tek_sefer"}}, birlestir=True)
+    assert bk.krediler_oku()["google_ai"]["baslangic_kredisi"] == 42.0
+    assert bk.fiyatlar_oku()["google_ai"]["token_cikti_1m"] == 9.0  # kurtarilan bekleyen tarife korunur
