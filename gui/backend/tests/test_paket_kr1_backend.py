@@ -667,10 +667,22 @@ def test_kr1_ek3_kredi_fiyat_birlikte_yaz_ortak_kilit_ve_tum_veya_hic(
     assert kt["google_ai"]["baslangic_kredisi"] == 5.0 and ft["google_ai"]["token_girdi_1m"] == 1.0
 
 
-def test_kr1_ek4_ikinci_dosya_yazimi_basarisizsa_birlesik_put_krediyi_geri_alir(
+def _ilk_kredi_fiyat(client: TestClient, cfg: Path) -> tuple[bytes, bytes]:
+    r = client.put(
+        "/api/system/cloud-credits",
+        json={
+            "krediler": {"google_ai": {"baslangic_kredisi": 17.0, "para_birimi": "USD", "donem": "tek_sefer"}},
+            "fiyatlar": {"google_ai": {"para_birimi": "USD", "token_cikti_1m": 3.0}},
+        },
+    )
+    assert r.status_code == 200
+    return (cfg / "krediler.json").read_bytes(), (cfg / "fiyatlar.json").read_bytes()
+
+
+def test_kr1_ek5_hazirlik_asamasi_hatasi_hicbir_dosyaya_dokunmaz_geri_alma_gerekmez(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """Codex [55] P2: fiyat dosyasi ikinci os.replace'te ENOSPC verirse kredi dosyasi bayt duzeyinde eski haline doner."""
+    """Codex [57] P2: ikinci dosyanin gecici yazimi/fsync'i basarisiz (ve geri alma da basarisiz olacak sekilde) olsa bile iki dosya ayni kalir."""
     import errno
     import os
 
@@ -678,26 +690,18 @@ def test_kr1_ek4_ikinci_dosya_yazimi_basarisizsa_birlesik_put_krediyi_geri_alir(
     bk = sys_routes._import_bulut_kullanim()
     monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor"})
     client = TestClient(app, raise_server_exceptions=False)
+    kredi_once, fiyat_once = _ilk_kredi_fiyat(client, cfg)
 
-    ilk = client.put(
-        "/api/system/cloud-credits",
-        json={
-            "krediler": {"google_ai": {"baslangic_kredisi": 17.0, "para_birimi": "USD", "donem": "tek_sefer"}},
-            "fiyatlar": {"google_ai": {"para_birimi": "USD", "token_cikti_1m": 3.0}},
-        },
-    )
-    assert ilk.status_code == 200
-    kredi_once = (cfg / "krediler.json").read_bytes()
-    fiyat_once = (cfg / "fiyatlar.json").read_bytes()
+    gercek_fsync = os.fsync
+    sayac = {"n": 0}
 
-    gercek_replace = os.replace
-
-    def _replace(src, dst, *a, **kw):
-        if Path(dst).name == "fiyatlar.json":
+    def _fsync(fd):
+        sayac["n"] += 1
+        if sayac["n"] >= 2:
             raise OSError(errno.ENOSPC, "No space left on device")
-        return gercek_replace(src, dst, *a, **kw)
+        return gercek_fsync(fd)
 
-    monkeypatch.setattr(bk.os, "replace", _replace)
+    monkeypatch.setattr(bk.os, "fsync", _fsync)
     r = client.put(
         "/api/system/cloud-credits",
         json={
@@ -711,26 +715,173 @@ def test_kr1_ek4_ikinci_dosya_yazimi_basarisizsa_birlesik_put_krediyi_geri_alir(
     assert not list(cfg.glob("tmp*"))
 
 
-def test_kr1_ek4_ilk_yazim_icin_dosya_yoksa_geri_alma_dosyayi_siler(
+def test_kr1_ek5_basarili_replace_sonrasi_chmod_hatasi_artik_yazimi_bozmaz(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    """chmod yalniz gecici dosyada, replace'ten ONCE yapilir; replace sonrasi chmod EIO yazimi yarim birakamaz."""
     import errno
     import os
 
     cfg = _izole_ortam(tmp_path, monkeypatch)
     bk = sys_routes._import_bulut_kullanim()
-    gercek_replace = os.replace
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor"})
+    client = TestClient(app, raise_server_exceptions=False)
+    _ilk_kredi_fiyat(client, cfg)
+
+    gercek_chmod = os.chmod
+
+    def _chmod(yol, *a, **kw):
+        if Path(str(yol)).name in ("krediler.json", "fiyatlar.json"):
+            raise OSError(errno.EIO, "I/O error")
+        return gercek_chmod(yol, *a, **kw)
+
+    monkeypatch.setattr(bk.os, "chmod", _chmod)
+    r = client.put(
+        "/api/system/cloud-credits",
+        json={
+            "krediler": {"google_ai": {"baslangic_kredisi": 91.0, "para_birimi": "USD", "donem": "tek_sefer"}},
+            "fiyatlar": {"google_ai": {"para_birimi": "USD", "token_cikti_1m": 9.0}},
+        },
+    )
+    assert r.status_code == 200
+    assert bk.krediler_oku()["google_ai"]["baslangic_kredisi"] == 91.0
+    assert bk.fiyatlar_oku()["google_ai"]["token_cikti_1m"] == 9.0
+
+
+def test_kr1_ek5_okuyucu_yazim_kilidi_bitene_kadar_bekler_tamamlanmis_cifti_gorur(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import threading
+    import time
+
+    _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    bk.fiyatlar_yaz({"google_ai": {"para_birimi": "USD", "token_cikti_1m": 3.0}})
+    bk.krediler_yaz({"google_ai": {"baslangic_kredisi": 17.0, "para_birimi": "USD", "donem": "tek_sefer"}})
+
+    sonuc: dict[str, object] = {}
+    kilit_alindi = threading.Event()
+    birak = threading.Event()
+
+    def _yazici():
+        with bk._ortak.dosya_kilidi(bk.fiyatlar_yolu()), bk._ortak.dosya_kilidi(bk.krediler_yolu()):
+            kilit_alindi.set()
+            birak.wait(5)
+
+    def _okuyucu():
+        sonuc["cift"] = bk.kredi_fiyat_anlik_goruntu()
+
+    t_y = threading.Thread(target=_yazici)
+    t_y.start()
+    assert kilit_alindi.wait(5)
+    t_o = threading.Thread(target=_okuyucu)
+    t_o.start()
+    time.sleep(0.4)
+    assert "cift" not in sonuc  # yazim kritik bolgesi bitmeden okuyucu cevap vermez
+    birak.set()
+    t_y.join(5)
+    t_o.join(5)
+    kredi, fiyat = sonuc["cift"]
+    assert kredi["google_ai"]["baslangic_kredisi"] == 17.0
+    assert fiyat["google_ai"]["token_cikti_1m"] == 3.0
+
+def _fiyat_replace_hatali(bk, monkeypatch, hata_turu, kac_kez):
+    """bk.os.replace'i fiyatlar.json hedefinde `kac_kez` kez (None: hep) bozar; sayac sozlugu doner."""
+    import errno
+    import os
+
+    gercek = os.replace
+    durum = {"n": 0}
 
     def _replace(src, dst, *a, **kw):
-        if Path(dst).name == "fiyatlar.json":
-            raise OSError(errno.ENOSPC, "No space left on device")
-        return gercek_replace(src, dst, *a, **kw)
+        if Path(dst).name == "fiyatlar.json" and (kac_kez is None or durum["n"] < kac_kez):
+            durum["n"] += 1
+            if hata_turu == "kesinti":
+                raise KeyboardInterrupt()
+            raise OSError(errno.EIO, "I/O error")
+        return gercek(src, dst, *a, **kw)
 
     monkeypatch.setattr(bk.os, "replace", _replace)
-    with pytest.raises(OSError):
-        bk.kredi_fiyat_birlikte_yaz(
-            {"google_ai": {"baslangic_kredisi": 5.0, "para_birimi": "USD", "donem": "tek_sefer"}},
-            {"google_ai": {"para_birimi": "USD", "token_cikti_1m": 1.0}},
-        )
-    assert not (cfg / "krediler.json").exists()
-    assert not (cfg / "fiyatlar.json").exists()
+    return durum
+
+
+_YENI_PUT = {
+    "krediler": {"google_ai": {"baslangic_kredisi": 91.0, "para_birimi": "USD", "donem": "tek_sefer"}},
+    "fiyatlar": {"google_ai": {"para_birimi": "USD", "token_cikti_1m": 9.0}},
+}
+
+
+def test_kr1_ek6_iki_replace_arasinda_surec_kesilirse_sonraki_okuma_cifti_tamamlar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Codex masaustu [57] takibi: iki rename arasinda kesinti -> kismi kalicilik kalmaz (yaz-oncesi niyet kaydi, ileri sarma)."""
+    cfg = _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    bk.kredi_fiyat_birlikte_yaz(
+        {"google_ai": {"baslangic_kredisi": 17.0, "para_birimi": "USD", "donem": "tek_sefer"}},
+        {"google_ai": {"para_birimi": "USD", "token_cikti_1m": 3.0}},
+    )
+    with monkeypatch.context() as m:
+        _fiyat_replace_hatali(bk, m, "kesinti", None)
+        with pytest.raises(KeyboardInterrupt):
+            bk.kredi_fiyat_birlikte_yaz(_YENI_PUT["krediler"], _YENI_PUT["fiyatlar"])
+    # kesinti sonrasi ilk okuma: ikisi de YENI (ya da ikisi de eski degil, karisik degil)
+    assert bk.krediler_oku()["google_ai"]["baslangic_kredisi"] == 91.0
+    assert bk.fiyatlar_oku()["google_ai"]["token_cikti_1m"] == 9.0
+    assert not (cfg / "kredi_fiyat.txn").exists()
+    assert not list(cfg.glob("tmp*"))
+
+
+def test_kr1_ek6_ikinci_replace_kalici_hata_500_doner_sonraki_erisim_ileri_sarar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    cfg = _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor"})
+    client = TestClient(app, raise_server_exceptions=False)
+    _ilk_kredi_fiyat(client, cfg)
+
+    with monkeypatch.context() as m:
+        _fiyat_replace_hatali(bk, m, "hata", None)
+        r = client.put("/api/system/cloud-credits", json=_YENI_PUT)
+        assert r.status_code == 500
+    g = client.get("/api/system/cloud-usage")
+    assert g.status_code == 200
+    assert bk.krediler_oku()["google_ai"]["baslangic_kredisi"] == 91.0
+    assert bk.fiyatlar_oku()["google_ai"]["token_cikti_1m"] == 9.0
+    assert not (cfg / "kredi_fiyat.txn").exists()
+
+
+def test_kr1_ek6_gecici_rename_hatasi_ayni_istekte_yeniden_denenir_200(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    cfg = _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor"})
+    client = TestClient(app, raise_server_exceptions=False)
+    _ilk_kredi_fiyat(client, cfg)
+
+    with monkeypatch.context() as m:
+        _fiyat_replace_hatali(bk, m, "hata", 1)
+        r = client.put("/api/system/cloud-credits", json=_YENI_PUT)
+    assert r.status_code == 200
+    assert bk.krediler_oku()["google_ai"]["baslangic_kredisi"] == 91.0
+    assert bk.fiyatlar_oku()["google_ai"]["token_cikti_1m"] == 9.0
+    assert not (cfg / "kredi_fiyat.txn").exists()
+
+
+def test_kr1_ek6_yalniz_fiyat_put_kredi_dosyasina_hic_dokunmaz(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    cfg = _izole_ortam(tmp_path, monkeypatch)
+    bk = sys_routes._import_bulut_kullanim()
+    monkeypatch.setattr(bk, "colab_kullanim_sorgula", lambda **_kw: {"durum": "bilinmiyor", "ozet": "bilinmiyor"})
+    client = TestClient(app, raise_server_exceptions=False)
+    kredi_once, _ = _ilk_kredi_fiyat(client, cfg)
+    r = client.put(
+        "/api/system/cloud-credits",
+        json={"fiyatlar": {"google_ai": {"para_birimi": "USD", "token_cikti_1m": 2.0}}},
+    )
+    assert r.status_code == 200
+    assert (cfg / "krediler.json").read_bytes() == kredi_once
+    assert bk.fiyatlar_oku()["google_ai"]["token_cikti_1m"] == 2.0

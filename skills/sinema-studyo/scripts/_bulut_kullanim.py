@@ -483,6 +483,7 @@ def fiyat_dosyasi_oku() -> dict[str, Any]:
 
 
 def fiyatlar_oku() -> dict[str, dict[str, Any]]:
+    _bekleyen_islemi_tamamla()
     return dict(fiyat_dosyasi_oku().get("fiyatlar") or {})
 
 
@@ -579,6 +580,7 @@ def kredi_dosyasi_oku() -> dict[str, Any]:
 
 
 def krediler_oku() -> dict[str, dict[str, Any]]:
+    _bekleyen_islemi_tamamla()
     return dict(kredi_dosyasi_oku().get("krediler") or {})
 
 
@@ -594,37 +596,82 @@ def krediler_yaz(krediler: dict[str, dict[str, Any]], *, birlestir: bool = False
     return tablo
 
 
-def _ham_oku_veya_yok(yol: Path) -> bytes | None:
-    try:
-        return Path(yol).read_bytes()
-    except FileNotFoundError:
-        return None
-
-
-def _ham_geri_yukle(yol: Path, eski: bytes | None) -> None:
-    """Birlesik yazimda ikinci dosya basarisiz olursa ilk dosyayi bayt duzeyinde eski haline dondurur (yoksa siler)."""
+def _json_hazirla_0600(yol: Path, veri: dict[str, Any]) -> str:
+    """Gecici dosyayi tam yazar, izinleri ayarlar ve fsync eder; hedef dosyaya DOKUNMAZ. Gecici yolu doner."""
     yol = Path(yol)
-    if eski is None:
-        try:
-            yol.unlink()
-        except FileNotFoundError:
-            pass
-        return
+    yol.parent.mkdir(parents=True, exist_ok=True)
+    metin = json.dumps(veri, ensure_ascii=False, indent=2) + "\n"
     tmp_yol: str | None = None
     try:
-        with tempfile.NamedTemporaryFile(mode="wb", dir=yol.parent, delete=False) as f:
+        with tempfile.NamedTemporaryFile(mode="w", dir=yol.parent, delete=False, encoding="utf-8") as f:
             tmp_yol = f.name
             os.chmod(tmp_yol, 0o600)
-            f.write(eski)
+            f.write(metin)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp_yol, yol)
-    finally:
+        return tmp_yol
+    except BaseException:
         if tmp_yol and os.path.exists(tmp_yol):
             try:
                 os.unlink(tmp_yol)
             except OSError:
                 pass
+        raise
+
+
+def _gecici_sil(*yollar: str | None) -> None:
+    for y in yollar:
+        if y and os.path.exists(y):
+            try:
+                os.unlink(y)
+            except OSError:
+                pass
+
+
+def _txn_yolu() -> Path:
+    return krediler_yolu().with_name("kredi_fiyat.txn")
+
+
+def _txn_kurtar_kilitli() -> None:
+    """Fiyat+kredi kilitleri TUTULURKEN cagrilir. Niyet kaydi (commit noktasi) varsa iki rename'i ileri sararak tamamlar.
+
+    Idempotent: gecici dosya yoksa o rename zaten uygulanmistir. Kayitli yollar yalniz hedef dizindeki dosyalar olabilir.
+    """
+    txn = _txn_yolu()
+    try:
+        ham = json.loads(txn.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError):
+        ham = {}
+    if isinstance(ham, dict):
+        for anahtar, hedef in (("kredi_tmp", krediler_yolu()), ("fiyat_tmp", fiyatlar_yolu())):
+            tmp = ham.get(anahtar)
+            if isinstance(tmp, str) and tmp and Path(tmp).parent == Path(hedef).parent and os.path.exists(tmp):
+                os.replace(tmp, hedef)
+    try:
+        txn.unlink()
+    except FileNotFoundError:
+        pass
+
+
+def _bekleyen_islemi_tamamla() -> None:
+    """Kilitsiz okuyucular icin ucuz kontrol: niyet kaydi varsa kilitler altinda ileri sar."""
+    if not _txn_yolu().exists():
+        return
+    with _ortak.dosya_kilidi(fiyatlar_yolu()), _ortak.dosya_kilidi(krediler_yolu()):
+        _txn_kurtar_kilitli()
+
+
+def kredi_fiyat_anlik_goruntu() -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Kredi ve fiyat tablolarini yazicilarla ayni kilit ciftiyle (fiyat -> kredi) okur; yarim uygulanmis cift gormez."""
+    fiyat_yol = fiyatlar_yolu()
+    kredi_yol = krediler_yolu()
+    with _ortak.dosya_kilidi(fiyat_yol), _ortak.dosya_kilidi(kredi_yol):
+        _txn_kurtar_kilitli()
+        return dict(_kredi_dosyasi_oku_yol(kredi_yol).get("krediler") or {}), dict(
+            _fiyat_dosyasi_oku_yol(fiyat_yol).get("fiyatlar") or {}
+        )
 
 
 def kredi_fiyat_birlikte_yaz(
@@ -633,38 +680,47 @@ def kredi_fiyat_birlikte_yaz(
     *,
     birlestir: bool = True,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
-    """Kredi ve fiyat tablolarini TEK kilit cifti altinda dogrular ve yazar (tum veya hic).
+    """Kredi ve fiyat tablolarini TEK kilit cifti altinda dogrular ve kesintiye dayanikli yazar (yaz-oncesi niyet kaydi).
 
-    Kilit sirasi sabit: fiyatlar -> krediler. Nihai fiyat tablosu (para birimi denetimi dahil) kilit altinda
-    hesaplanir; hata varsa hicbir dosyaya dokunulmaz. Boylece 422 donen istek krediyi diske birakmaz.
+    1. Kilit sirasi sabit: fiyatlar -> krediler (okuyucular da ayni). Onceki yarim islem varsa once ileri sarilir.
+    2. Nihai tablolar kilit altinda hesaplanir; hata varsa hicbir dosyaya dokunulmaz.
+    3. Iki gecici dosya tam yazilip fsync edilir (ENOSPC/EIO burada biter, hedefler degismez).
+    4. Niyet kaydi atomik yazilir: COMMIT NOKTASI. Bundan sonra islem, surec kesilse ya da bir rename hata verse bile,
+       sonraki herhangi bir kilitli erisimde ileri sarilarak tamamlanir (hicbir zaman karisik cift kalmaz).
+    5. Rename'ler uygulanir; gecici hata ayni istekte bir kez daha denenir, kalici hatada istisna yukari gider
+       (kayit durur, sonraki erisim tamamlar).
     """
     fiyat_yol = fiyatlar_yolu()
     kredi_yol = krediler_yolu()
-    with _ortak.dosya_kilidi(fiyat_yol):
-        with _ortak.dosya_kilidi(kredi_yol):
-            mevcut_fiyat = dict(_fiyat_dosyasi_oku_yol(fiyat_yol).get("fiyatlar") or {}) if birlestir else {}
-            fiyat_tablo = (
-                _fiyat_tablo_birlestir(mevcut_fiyat, fiyatlar, birlestir=birlestir)
-                if fiyatlar is not None
-                else mevcut_fiyat
-            )
-            kredi_tablo = dict(_kredi_dosyasi_oku_yol(kredi_yol).get("krediler") or {}) if birlestir else {}
+    with _ortak.dosya_kilidi(fiyat_yol), _ortak.dosya_kilidi(kredi_yol):
+        _txn_kurtar_kilitli()
+        mevcut_fiyat = dict(_fiyat_dosyasi_oku_yol(fiyat_yol).get("fiyatlar") or {}) if birlestir else {}
+        fiyat_tablo = (
+            _fiyat_tablo_birlestir(mevcut_fiyat, fiyatlar, birlestir=birlestir) if fiyatlar is not None else mevcut_fiyat
+        )
+        kredi_tablo = dict(_kredi_dosyasi_oku_yol(kredi_yol).get("krediler") or {}) if birlestir else {}
+        if krediler is not None:
+            for pid, val in krediler.items():
+                if isinstance(pid, str) and isinstance(val, dict):
+                    kredi_tablo[pid] = _kredi_girisi_temizle(pid, val)
+
+        kredi_tmp: str | None = None
+        fiyat_tmp: str | None = None
+        taahhut = False
+        try:
             if krediler is not None:
-                for pid, val in krediler.items():
-                    if isinstance(pid, str) and isinstance(val, dict):
-                        kredi_tablo[pid] = _kredi_girisi_temizle(pid, val)
-            eski_kredi = _ham_oku_veya_yok(kredi_yol)
-            kredi_yazildi = False
+                kredi_tmp = _json_hazirla_0600(kredi_yol, {"krediler": kredi_tablo})
+            if fiyatlar is not None:
+                fiyat_tmp = _json_hazirla_0600(fiyat_yol, {"fiyatlar": fiyat_tablo})
+            _atomik_json_yaz_0600_kilitsiz(_txn_yolu(), {"kredi_tmp": kredi_tmp, "fiyat_tmp": fiyat_tmp})
+            taahhut = True
             try:
-                if krediler is not None:
-                    _atomik_json_yaz_0600_kilitsiz(kredi_yol, {"krediler": kredi_tablo})
-                    kredi_yazildi = True
-                if fiyatlar is not None:
-                    _atomik_json_yaz_0600_kilitsiz(fiyat_yol, {"fiyatlar": fiyat_tablo})
-            except BaseException:
-                if kredi_yazildi:
-                    _ham_geri_yukle(kredi_yol, eski_kredi)
-                raise
+                _txn_kurtar_kilitli()
+            except OSError:
+                _txn_kurtar_kilitli()
+        finally:
+            if not taahhut:
+                _gecici_sil(kredi_tmp, fiyat_tmp)
     return kredi_tablo, fiyat_tablo
 
 
@@ -1018,8 +1074,7 @@ def ozet_hesapla(simdi: dt.datetime | None = None, *, colab_sorgula: bool = True
     bu_ay_etiket = an.astimezone(dt.timezone.utc).strftime("%Y-%m")
 
     kayitlar = kayitlari_oku()
-    krediler = krediler_oku()
-    fiyatlar = fiyatlar_oku()
+    krediler, fiyatlar = kredi_fiyat_anlik_goruntu()
     colab_durum = _colab_durum_temizle(colab_kullanim_sorgula()) if colab_sorgula else _colab_bilinmiyor()
 
     sag_sirasi: list[str] = list(SAGLAYICI_META.keys())
