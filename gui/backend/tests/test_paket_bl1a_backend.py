@@ -136,3 +136,42 @@ def test_zorunlu_kipte_ram_beklerken_eklenen_h3_isi_dur_ve_belirtece_dokunmaz(mo
     r = client.post("/api/queue/start", json={"confirm_token": "x", "dry_run": False})
     assert r.status_code == 409 and "bulut_kip" in r.json()["detail"]
     assert consumed == []
+
+
+def test_zorunlu_kip_ram_beklerken_acilirsa_dur_silinmez_ve_belirtec_tuketilmez(monkeypatch):
+    from gui.backend.routes import queue
+
+    durum = {"z": False}
+    import _bulut_kip
+
+    monkeypatch.setattr(_bulut_kip, "zorunlu_mu", lambda: durum["z"])
+    monkeypatch.setattr(queue, "read_queue", lambda: {"items": [{"id": 1, "komut": ["cekim", "Filmler/x"], "durum": "bekliyor"}]})
+    monkeypatch.setattr(queue.dry_run_store, "verify", lambda *a, **k: None)
+    consumed = []
+    monkeypatch.setattr(queue.dry_run_store, "consume", lambda t: consumed.append(t))
+    monkeypatch.setattr(queue, "unload_mlx_and_wait", lambda: None)
+
+    async def telemetri():
+        durum["z"] = True  # RAM beklerken kip zorunluya doner
+        return {"ram": {}}
+
+    monkeypatch.setattr(queue, "collect_telemetry", telemetri)
+    monkeypatch.setattr(queue, "check_ram_preflight", lambda t: None)
+    silindi = []
+
+    class SahteDur:
+        def exists(self):
+            return True
+
+        def unlink(self, missing_ok=False):
+            silindi.append(1)
+
+    monkeypatch.setattr(queue, "QUEUE_DUR_FILE", SahteDur())
+
+    async def sahte_baslat(*a, pre_start=None, **k):
+        await pre_start()
+        raise AssertionError("is baslatildi")
+
+    monkeypatch.setattr(queue.runner, "start_job", sahte_baslat)
+    r = client.post("/api/queue/start", json={"confirm_token": "x", "dry_run": False})
+    assert r.status_code == 409 and silindi == [] and consumed == []

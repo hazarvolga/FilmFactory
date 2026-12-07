@@ -35,3 +35,10 @@ def yerel_yol_engelle(ad: str) -> None:
             f"bulut_kip=zorunlu: yerel yol kapalı ({ad}). Bu adım için bulut alternatifini seçin "
             "(Kurulum > Modeller > Bulut (Google)) ya da bulut_kip'i 'kapali' yapın; sessiz yerel geçiş yapılmaz."
         )
+
+
+YEREL_KUYRUK_KOMUTLARI = ("cekim", "motor")  # kuyrukta yerel GPU/model calistiran alt komutlar
+
+
+def yerel_kuyruk_komutu(komut) -> bool:
+    return bool(komut) and str(komut[0]) in YEREL_KUYRUK_KOMUTLARI

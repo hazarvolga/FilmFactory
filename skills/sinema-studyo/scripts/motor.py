@@ -16,6 +16,7 @@ Desteklenen tipler: cli (argv sablonu), comfyui_api (API bicimli workflow + {{pl
 import argparse
 import datetime
 import hashlib
+import ipaddress
 import json
 import math
 import os
@@ -123,7 +124,13 @@ def _yerel_motor_mu(p):
     if p.get("type") == "cli":
         return True
     host = (urllib.parse.urlparse(str(p.get("server") or "")).hostname or "").lower()
-    return host in ("127.0.0.1", "localhost", "::1", "0.0.0.0", "")
+    if host in ("localhost", ""):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_unspecified
 
 
 def main():

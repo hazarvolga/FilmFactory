@@ -48,10 +48,8 @@ def k_ekle(a):
     if not a.komut:
         hata("komut yok: kuyruk.py ekle --tahmin 30 -- <sinema komutu>")
     kom = a.komut[1:] if a.komut[0] == "--" else a.komut
-    if kom and kom[0] == "cekim":
-        _bulut_kip.yerel_yol_engelle("yerel H3 çekimi (kuyruk)")  # zorunlu kipte yerel is kuyruga hic girmez
-    if kom and kom[0] == "cekim":
-        _bulut_kip.yerel_yol_engelle("yerel H3 çekimi (kuyruk)")  # zorunlu kipte yerel is kuyruga hic girmez
+    if _bulut_kip.yerel_kuyruk_komutu(kom):
+        _bulut_kip.yerel_yol_engelle(f"yerel iş ({kom[0]}) kuyruğu")  # zorunlu kipte yerel is kuyruga hic girmez
     if getattr(a, "bellek_devri", False):
         if not kom or kom[0] != "cekim":
             hata("--bellek-devri yalniz cekim islerinde gecerli (kuyruk.py ekle --bellek-devri -- cekim <film> ...)")
@@ -119,8 +117,8 @@ def k_calistir(a):
     if not bekleyen:
         print("kuyruk bos")
         return
-    if any(str((i.get("komut") or [""])[0]) == "cekim" for i in bekleyen):
-        _bulut_kip.yerel_yol_engelle("yerel H3 çekimi (kuyruk)")  # dry-run dahil: durum/log/DUR degismeden once
+    if any(_bulut_kip.yerel_kuyruk_komutu(i.get("komut")) for i in bekleyen):
+        _bulut_kip.yerel_yol_engelle("yerel iş kuyruğu")  # dry-run dahil: durum/log/DUR degismeden once
     bitis = bitis_zamani(a.bitis)
     LOG.mkdir(parents=True, exist_ok=True)
     kafein = ["caffeinate", "-i"] if shutil.which("caffeinate") else []
@@ -139,6 +137,8 @@ def k_calistir(a):
             if aktif["iptal"] or DUR.exists():
                 print("DUR dosyasi veya iptal sinyali alindi, kuyruk durdu.")
                 break
+            if _bulut_kip.yerel_kuyruk_komutu(is_.get("komut")):  # kip calisirken degismis olabilir: durum/log yazmadan once
+                _bulut_kip.yerel_yol_engelle(f"yerel iş ({is_['komut'][0]}) kuyruğu")
             if bitis and datetime.datetime.now() + datetime.timedelta(minutes=is_["tahmin_dk"]) > bitis:
                 is_["durum"] = "atlandi"
                 is_["not"] = f"bitis saatine ({a.bitis}) sigmiyor"
@@ -146,8 +146,6 @@ def k_calistir(a):
                 print(f"#{is_['id']} atlandi (bitise sigmiyor)")
                 continue
             is_komut = list(is_["komut"])
-            if is_komut and is_komut[0] == "cekim":  # kip kuyruk calisirken degismis olabilir: log/durum acilmadan once
-                _bulut_kip.yerel_yol_engelle("yerel H3 çekimi (kuyruk)")
             if a.hata_durdur and is_komut and is_komut[0] == "cekim" and "--hata-durdur" not in is_komut:
                 is_komut.append("--hata-durdur")
             cmd = kafein + [sys.executable, str(_ortak.SCRIPTS / "sinema.py"), *is_komut]
@@ -155,6 +153,8 @@ def k_calistir(a):
             if a.dry_run:
                 print("   $ " + " ".join(cmd))
                 continue
+            if _bulut_kip.yerel_kuyruk_komutu(is_komut):  # en son an: durum/log acilmadan hemen once yeniden
+                _bulut_kip.yerel_yol_engelle(f"yerel iş ({is_komut[0]}) kuyruğu")
             bas_zaman = datetime.datetime.now().isoformat(timespec="seconds")
             is_.update(durum="calisiyor", baslangic=bas_zaman)
             _is_guncelle(is_["id"], durum="calisiyor", baslangic=bas_zaman)

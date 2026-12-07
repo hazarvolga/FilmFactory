@@ -562,3 +562,48 @@ def test_motor_yerel_comfyui_zorunlu_kipte_yerel_sayilir():
     assert motor._yerel_motor_mu({"type": "cli"})
     assert motor._yerel_motor_mu({"type": "comfyui_api", "server": "http://127.0.0.1:8188"})
     assert not motor._yerel_motor_mu({"type": "comfyui_api", "server": "https://comfy.example.com"})
+
+
+def test_kuyruk_ekle_zorunlu_kipte_motor_komutunu_da_kabul_etmez(ortam, monkeypatch, tmp_path):
+    import argparse
+
+    kuyruk = _kuyruk_ortami(ortam, monkeypatch, tmp_path, [])
+    ortam.ayar_yaz(bulut_kip="zorunlu")
+    a = argparse.Namespace(komut=["motor", "x", "--motor", "ltx-mlx"], tahmin=5, ad="", bellek_devri=False)
+    with pytest.raises(_bulut_kip.YerelYolEngellendi):
+        kuyruk.k_ekle(a)
+    assert json.loads((tmp_path / "kuyruk.json").read_text(encoding="utf-8")) == {"isler": []}
+
+
+def test_kuyruk_calisirken_kip_degisirse_bitise_sigmayan_h3_atlandi_yazilmaz(ortam, monkeypatch, tmp_path):
+    import argparse
+
+    isler = [{"id": 1, "durum": "bekliyor", "tahmin_dk": 1, "komut": ["durum", "x"]},
+             {"id": 2, "durum": "bekliyor", "tahmin_dk": 99999, "komut": ["cekim", "x"]}]
+    kuyruk = _kuyruk_ortami(ortam, monkeypatch, tmp_path, isler)
+
+    class SahtePopen:
+        def __init__(self, *a, **k):
+            pass
+
+        def wait(self):
+            ortam.ayar_yaz(bulut_kip="zorunlu")
+            return 0
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr(kuyruk.subprocess, "Popen", SahtePopen)
+    with pytest.raises(_bulut_kip.YerelYolEngellendi):
+        kuyruk.k_calistir(argparse.Namespace(bitis="23:59", hata_durdur=False, dry_run=False))
+    assert json.loads((tmp_path / "kuyruk.json").read_text(encoding="utf-8"))["isler"][1]["durum"] == "bekliyor"
+
+
+@pytest.mark.parametrize("sunucu,yerel", [
+    ("http://127.0.0.2:8188", True), ("http://[::1]:8188", True), ("http://localhost:8188", True),
+    ("https://comfy.example.com", False), ("http://10.0.0.5:8188", False),
+])
+def test_motor_comfyui_loopback_siniflari(sunucu, yerel):
+    import motor
+
+    assert motor._yerel_motor_mu({"type": "comfyui_api", "server": sunucu}) is yerel

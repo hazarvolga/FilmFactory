@@ -202,9 +202,13 @@ def _sahipsiz_iletisi(sahipsiz: list[dict[str, Any]]) -> str:
             "Kuyruk bu işlerle başlatılmaz; önce bu işleri kuyruktan silin.")
 
 
+def _yerel_komut(komut: Any) -> bool:
+    return bool(komut) and isinstance(komut, list) and str(komut[0]) in ("cekim", "motor")
+
+
 def _yalniz_bulut_kapisi(q: dict[str, Any]) -> None:
     """`bulut_kip=zorunlu` iken yerel H3 `cekim` isi bekleyen kuyruk, belirtec/MLX/DUR/durum degisikligi oncesi 409 ile reddedilir."""
-    if not any(str((i.get("komut") or [""])[0]) == "cekim" and i.get("durum") == "bekliyor" for i in q.get("items", [])):
+    if not any(_yerel_komut(i.get("komut")) and i.get("durum") == "bekliyor" for i in q.get("items", [])):
         return
     _yerel_h3_engeli()
 
@@ -241,7 +245,7 @@ async def get_queue() -> dict[str, Any]:
 @router.post("/queue/items")
 async def add_queue_item(body: QueueAddRequest) -> dict[str, Any]:
     clean_komut = _validate_queue_command(body.komut)
-    if clean_komut and clean_komut[0] == "cekim":
+    if _yerel_komut(clean_komut):
         _yerel_h3_engeli()  # zorunlu kipte yerel H3 isi kuyruga hic girmez
     film = _komut_filmi(clean_komut)
     if film:
@@ -319,6 +323,7 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
         await asyncio.to_thread(unload_mlx_and_wait)
         telemetry = await collect_telemetry()
         check_ram_preflight(telemetry)
+        _yalniz_bulut_kapisi(_kuyruk_gorunumu())  # RAM beklemesinden sonra, DUR silinmeden hemen once son denetim
         if QUEUE_DUR_FILE.exists():
             QUEUE_DUR_FILE.unlink(missing_ok=True)
 
