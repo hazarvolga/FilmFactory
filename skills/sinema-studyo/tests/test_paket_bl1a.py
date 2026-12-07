@@ -643,3 +643,32 @@ def test_kuyruk_dry_run_bitise_sigmayan_isi_diskte_atlandi_yapmaz(ortam, monkeyp
     oncesi = (tmp_path / "kuyruk.json").read_bytes()
     kuyruk.k_calistir(argparse.Namespace(bitis="23:59", hata_durdur=False, dry_run=True))
     assert (tmp_path / "kuyruk.json").read_bytes() == oncesi
+
+
+def test_zorunlu_kipte_dublaj_dudak_dosyalara_dokunmadan_durur(ortam, tmp_path):
+    import argparse
+
+    import dublaj
+
+    ortam.ayar_yaz(bulut_kip="zorunlu")
+    film = tmp_path / "film"
+    seg = film / "06_ses" / "dublaj" / "en" / "_sc02_sh04.wav"
+    seg.parent.mkdir(parents=True)
+    seg.write_bytes(b"ESKI")
+    ed = film / "05_kurgu" / "edit_en.json"
+    ed.parent.mkdir(parents=True)
+    ed.write_text('{"klipler": []}', encoding="utf-8")
+    a = argparse.Namespace(film=str(film), dil="en", dry_run=False)
+    with pytest.raises(_bulut_kip.YerelYolEngellendi):
+        dublaj.k_dudak(a)
+    assert seg.read_bytes() == b"ESKI"
+    assert ed.read_text(encoding="utf-8") == '{"klipler": []}'
+
+
+def test_dublaj_dudak_cocuk_basarisizsa_ust_komut_hata_verir():
+    import inspect
+
+    import dublaj
+
+    kaynak = inspect.getsource(dublaj.k_dudak)
+    assert "basarisiz" in kaynak

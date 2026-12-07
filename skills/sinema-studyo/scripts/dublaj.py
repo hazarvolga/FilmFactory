@@ -259,6 +259,8 @@ def k_surum(a):
 
 
 def k_dudak(a):
+    if not a.dry_run:
+        _bulut_kip.yerel_yol_engelle("yerel dudak esleme (dublaj)")  # segment WAV'ine/edit dosyasina dokunmadan once
     film = _ortak.film_yolu(a.film)
     degisen = sorted(k for k, v in _diyalog_kilidi.kilit_durumu(film).items() if v == "degisti")
     if degisen:
@@ -274,6 +276,7 @@ def k_dudak(a):
     hedefler = {y["shot"] for y in db.get("yuzler", [])}
     if not hedefler:
         hata("dublaj.json 'yuzler' bos: dudak eslemesi gereken planlari yaz ([{'shot': 'sc02_sh03'}]).")
+    uretilen, basarisiz = 0, []
     for (bas, son, shot), klip in zip(kes, ed["klipler"]):
         if shot not in hedefler:
             continue
@@ -308,7 +311,16 @@ def k_dudak(a):
                             "-o", str(hedef)])
         if r.returncode == 0 and hedef.exists():
             klip["take"] = str(hedef.relative_to(film))
+            uretilen += 1
+        else:
+            basarisiz.append(shot)
     if not a.dry_run:
+        if basarisiz:
+            hata("dudak esleme basarisiz: " + ", ".join(basarisiz) + (
+                "; edit dosyasi guncellenmedi." if not uretilen else "; basarili take'ler yazilmadi, tekrar dene."))
+        if not uretilen:
+            print("dudak eslemesi gereken take uretilmedi; edit dosyasi degismedi.")
+            return
         json_yaz(ed_dil, ed)
         print(f"{ed_dil} dudak eslemeli take'lerle guncellendi.")
 
