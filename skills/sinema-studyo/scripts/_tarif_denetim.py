@@ -425,7 +425,9 @@ def en_tr_kiyafet_uyumsuzluklari(
 
 
 # SK-9 EK-2: Bozuk/uydurma Turkce sozcuk, EN-TR yas celiskisi, EN bare feet -> TR yalinayak ve TR plan eylemi denetimleri.
-_TR_MOJIBAKE_RE = re.compile(r"(?:Ã[§¶¼‡–œ]|Ä[±Ÿ°ž]|Å[Ÿž]|â€[\u201d\u2014\u2122\u0153])")
+_TR_MOJIBAKE_RE = re.compile(
+    r"(?:\u00c3[\u00a7\u00b6\u00bc\u2021\u2013\u0153]|\u00c4[\u00b1\u0178\u00b0\u017e]|\u00c5[\u0178\u017e]|\u00e2\u20ac[\u201d\u2014\u2122\u0153])"
+)
 _TR_YABANCI_ALFABE_RE = re.compile(
     r"[\u0400-\u04FF\u0600-\u06FF\u4E00-\u9FFF\u3040-\u30FF\u0370-\u03FF\u0590-\u05FF\u0900-\u097F\uFFFD]"
 )
@@ -436,7 +438,7 @@ _TR_YUMUSAK_G_HATA_RE = re.compile(r"(?:^ğ|[^aeiouıöüâîû]ğ|ğğ)", re.IG
 _TR_INCE_SONRA_LAR_RE = re.compile(r"[eöü][^aeiouıöüâîû]*lar$", re.IGNORECASE)
 _TR_YUMUSAK_UNSUZ_COGUL_RE = re.compile(r"[aeiouıöüâîû][bdcg](?:ler|lar)$", re.IGNORECASE)
 _TR_SERT_SONRA_YUMUSAK_EK_RE = re.compile(r"[fstkçşhp](?:da|de|dan|den|dır|dir|dur|dür)$", re.IGNORECASE)
-_TR_ING_KUME_RE = re.compile(r"(?:ch|ck|wh|igh|tion$|ness$|sh)", re.IGNORECASE)
+_TR_ING_KUME_RE = re.compile(r"(?:ch|ck|wh|igh|tion$|ness$)", re.IGNORECASE)
 _TR_DORT_UNSUZ_RE = re.compile(r"[^aeiouıöüâîû]{4,}", re.IGNORECASE)
 _TR_DORT_UNSUZ_IZIN_RE = re.compile(r"(?:str|ntr|ktr|spr|ndr|nstr|kspr|rpr|mpl|mpr|ngl)", re.IGNORECASE)
 
@@ -445,8 +447,11 @@ _TR_COGUL_IZIN = frozenset({
     "ligler", "lordlar", "standlar", "üstadlar", "mevlidler", "kardlar", "padlar", "ledler",
     "stadlar", "bandlar", "pedler", "madlar", "ablar",
 })
-_TR_SERT_EK_IZIN = frozenset({"bağdat", "efde"})
-_TR_ING_KUME_IZIN = frozenset({"ashab", "ashap", "eshar", "mashar", "müshil"})
+_TR_COGUL_BILESIK_IZIN = (
+    "loglar", "adlar", "kodlar", "modlar", "ligler", "standlar", "bandlar", "lordlar", "üstadlar", "mevlidler",
+)
+_TR_SERT_EK_IZIN = frozenset({"bağdat", "efde", "takdir", "tekdir", "tahdir"})
+_TR_ING_KUME_IZIN = frozenset()
 
 _TR_ING_KACAK_SOZCUKLER = frozenset({
     "wearing", "dark", "coarse", "linen", "wool", "woolen", "leather", "boots", "shoes",
@@ -454,21 +459,21 @@ _TR_ING_KACAK_SOZCUKLER = frozenset({
     "sturdy", "weathered", "faded", "deep", "browns", "blacks", "ochre", "grey", "gray",
     "brown", "black", "white", "charcoal", "loose", "woven", "waist", "sash", "tunic",
     "cloak", "coat", "shirt", "trousers", "sleeve", "collar", "cuff", "braided", "buttons",
-    "brass", "silver", "gold", "scar", "beard", "mustache", "eyebrows", "shoulders",
-    "stooped", "upright", "stance", "holding", "standing", "looking", "profile", "twilight",
-    "mist", "horn", "lips", "adult", "young", "middle", "aged", "woman", "boy", "girl",
+    "brass", "silver", "scar", "beard", "mustache", "eyebrows", "shoulders",
+    "stooped", "upright", "stance", "holding", "standing", "looking", "twilight",
+    "mist", "horn", "lips", "adult", "young", "middle", "aged", "woman", "girl",
     "tall", "short", "wide", "narrow", "rough", "smooth", "pale", "tanned", "calloused",
-    "knotted", "tattered", "torn", "ragged", "hooded", "robe", "vest", "belt", "ring",
+    "knotted", "tattered", "torn", "ragged", "hooded", "robe", "vest", "belt",
     "sword", "dagger", "lantern", "ship", "deck", "cabin", "sea", "storm", "moonlight",
     "shadow", "shadows", "palette", "tones", "color", "colors", "colour", "colours",
-    "heavy", "thick", "thin", "soft", "hard", "clean", "dirty", "muddy", "wet", "dry",
+    "heavy", "thick", "thin", "hard", "clean", "dirty", "muddy", "wet", "dry",
     "warm", "cold", "muted", "earthy", "natural", "simple", "plain", "worn", "ancient",
     "traditional", "ottoman", "century", "period", "historical", "male", "female",
-    "figure", "person", "frame", "posture", "expression", "gaze", "stare", "features",
+    "figure", "person", "frame", "posture", "expression", "stare", "features",
     "complexion", "sunburned", "wrinkled", "furrowed", "gaunt", "lean", "muscular",
     "broad", "stocky", "frail", "youthful", "elderly", "fabric", "cloth", "textile",
     "cotton", "silk", "hemp", "velvet", "felt", "wood", "wooden", "iron", "steel",
-    "copper", "bronze", "stone", "bone", "rope", "cord", "thread", "stitched", "sewn",
+    "copper", "bronze", "stone", "rope", "cord", "thread", "stitched", "sewn",
     "embroidered", "patterned", "striped", "checked", "neutral",
 })
 
@@ -528,7 +533,12 @@ def tr_bozuk_sozcukler(metin: str, *, izinli_adlar: Sequence[str] = ()) -> list[
             _ekle(w)
         elif len(low) >= 5 and _TR_INCE_SONRA_LAR_RE.search(low):
             _ekle(w)
-        elif len(low) >= 7 and _TR_YUMUSAK_UNSUZ_COGUL_RE.search(low) and low not in _TR_COGUL_IZIN:
+        elif (
+            len(low) >= 7
+            and _TR_YUMUSAK_UNSUZ_COGUL_RE.search(low)
+            and low not in _TR_COGUL_IZIN
+            and not low.endswith(_TR_COGUL_BILESIK_IZIN)
+        ):
             _ekle(w)
         elif len(low) >= 5 and _TR_SERT_SONRA_YUMUSAK_EK_RE.search(low) and low not in _TR_SERT_EK_IZIN:
             _ekle(w)
@@ -667,6 +677,7 @@ _TR_KALICI_IYOR_IZIN = frozenset({
     "taşıyor", "görünüyor", "gözüküyor", "parlıyor", "sarkıyor", "dökülüyor",
     "çevreliyor", "örtüyor", "kaplıyor", "yansıtıyor", "gösteriyor", "bulunuyor",
     "oluşturuyor", "veriyor", "andırıyor", "uzanıyor",
+    "giyiyor", "takıyor", "kuşanıyor", "örtünüyor",
 })
 _TR_PLAN_EYLEM_OZEL_RE = re.compile(
     r"(?:harita(?:ya|da)\s+[^.,;]{0,40}\b[cç]iz(?:iyor|en)\b|"
@@ -2283,6 +2294,10 @@ _DONEM_UYARI_KURALLARI = frozenset({
     "plan_kompozisyon",
     "dolgu_alan",
     "tr_kiyafet_uyumsuzlugu",
+    "tr_bozuk_sozcuk",
+    "tr_yas_uyumsuzlugu",
+    "tr_yalinayak_eksik",
+    "tr_plan_eylemi",
 })
 
 _OTOMATIK_KAYNAK_TURLERI = frozenset({"otomatik", "senaryo_terfi", "duzeltme", "ai", "model"})
@@ -2633,9 +2648,13 @@ def karakter_uyarilari(
     )
     out: list[dict[str, str]] = []
     gorulen: set[tuple[str, str]] = set()
-    for sorun in sonuc.get("sorunlar") or []:
+    sorun_list = sonuc.get("sorunlar") or []
+    ham_uydurma_var = alanlar is None and any(str(s.get("kural") or "").strip() == "uydurma_nitelik" for s in sorun_list)
+    for sorun in sorun_list:
         kural = str(sorun.get("kural") or "").strip()
         if kural not in _DONEM_UYARI_KURALLARI:
+            continue
+        if kural == "tr_yalinayak_eksik" and ham_uydurma_var:
             continue
         mesaj = str(sorun.get("mesaj_tr") or sorun.get("mesaj_en") or "").replace("\u2014", "-").strip()
         if mesaj and (kural, mesaj) not in gorulen:

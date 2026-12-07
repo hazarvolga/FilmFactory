@@ -796,3 +796,120 @@ def test_sk9_ek2_backend_continuity_fix_byte_esit_alanlar_tr_ve_serbest_tr_tutar
         assert "yalınayak" in mar_disk["tr"].lower() or "çıplak ayak" in mar_disk["tr"].lower(), mar_disk["tr"]
     finally:
         _geri_yukle(yedek, onceki_baklar)
+
+
+def test_sk9_ek2_fix_backend_get_continuity_ek2_uyarilari_ve_409_mesaj_temizligi(monkeypatch):
+    import _sureklilik as su
+
+    cont_yol = FILM / "continuity.json"
+    brief_yol = FILM / "00_brief" / "brief.md"
+    anlatim_yol = FILM / "00_brief" / "anlatim.md"
+    sen_yol = FILM / "02_senaryo" / "senaryo.json"
+    sl_yol = FILM / "03_previz" / "shotlist.json"
+    yollar = [cont_yol, brief_yol, anlatim_yol, sen_yol, sl_yol]
+    yedek = _yedekle(yollar)
+    onceki_baklar = set(FILM.glob("continuity.json.*.v1.bak"))
+
+    try:
+        brief_yol.parent.mkdir(parents=True, exist_ok=True)
+        brief_yol.write_text("# 17. Yüzyıl Osmanlı Kalyonu\n", encoding="utf-8")
+        anlatim_yol.write_text(
+            "Solgun kaptan Diyavol Paşa haritada rota çizer.\n"
+            "Deli Marangoz yalınayak, yırtık kara yün aba giyer.\n",
+            encoding="utf-8",
+        )
+        _yaz_json(sen_yol, {"sahneler": []})
+        _yaz_json(sl_yol, {"shots": []})
+        cont_veri = {
+            "donem": "17th Century Ottoman setting, period-accurate costumes, architecture, and objects.",
+            "characters": {
+                "diyavol_pasa": {
+                    "description": (
+                        "Adult man, slight stoop, wearing dark wool Ottoman kaftan over coarse linen entari, "
+                        "loose dark salvar, worn leather boots"
+                    ),
+                    "tr": "Solgun kaptan, orta yaşlı, loş kamarasında parşömen haritaya karanlık rotayı çiziyor.",
+                    "tur": "insan",
+                    "alanlar": {
+                        "yas": "adult man",
+                        "yapi": "slight stoop",
+                        "kiyafet": "dark wool Ottoman kaftan over coarse linen entari, loose dark salvar",
+                        "ayakkabi": "worn leather boots",
+                        "palet": "deep browns, faded blacks, ochre",
+                    },
+                    "alanlar_tr": {
+                        "yas": "yetişkin erkek",
+                        "yapi": "hafif kamburluk",
+                        "kiyafet": "kaba keten entari üzerine koyu yün Osmanlı kaftanı, bol koyu şalvar",
+                        "ayakkabi": "eski deri çizmeler",
+                        "palet": "derin kahilidler, solmuş siyahlar, okra",
+                    },
+                },
+                "deli_marangoz": {
+                    "description": "Adult man, slight stoop, wearing torn black wool aba over coarse linen entari, bare feet",
+                    "tr": "Yetişkin adam, kaba keten entari üzerine yırtık kara yün aba giyen usta marangoz.",
+                    "tur": "insan",
+                    "alanlar": {
+                        "yas": "adult man",
+                        "yapi": "slight stoop",
+                        "kiyafet": "torn black wool aba over coarse linen entari",
+                        "ayakkabi": "bare feet",
+                    },
+                    "alanlar_tr": {
+                        "yas": "yetişkin adam",
+                        "yapi": "hafif kamburluk",
+                        "kiyafet": "kaba keten entari üzerine yırtık kara yün aba",
+                        "ayakkabi": "yalınayak",
+                    },
+                },
+            },
+            "locations": {},
+            "objects": {},
+            "time_of_day": {},
+        }
+        _yaz_json(cont_yol, cont_veri)
+
+        # 1) GET /continuity -> donem_uyarilari 4 EK-2 kuralini raporlar!
+        r_cont = client.get(f"/api/projects/{LEGACY_FILM}/continuity")
+        assert r_cont.status_code == 200, r_cont.text
+        uy = r_cont.json().get("donem_uyarilari") or []
+        pasa_k = {u["kod"] for u in uy if u.get("kimlik") == "diyavol_pasa"}
+        mar_k = {u["kod"] for u in uy if u.get("kimlik") == "deli_marangoz"}
+        assert {"tr_bozuk_sozcuk", "tr_yas_uyumsuzlugu", "tr_plan_eylemi"} <= pasa_k, pasa_k
+        assert "tr_yalinayak_eksik" in mar_k, mar_k
+
+        # 2) POST /continuity/fix (onizle=False) bozuk TR token ile 409 doner ve detail "aday"/"token"/"belirteç" icermez!
+        pasa_disk = cont_veri["characters"]["diyavol_pasa"]
+        imza = su.kimlik_imzasi("characters", "diyavol_pasa", pasa_disk)
+        eski_g = su._kayit_gorunumu(pasa_disk)
+        kotu_yeni = {
+            **eski_g,
+            "tr": "Yetişkin erkek, derin kahilidler giyiyor.",
+        }
+        tok = su._aday_token_hesapla("characters", "diyavol_pasa", imza, kotu_yeni)
+        su._aday_kaydet(
+            FILM,
+            "characters",
+            "diyavol_pasa",
+            onceki_imza=imza,
+            aday_token=tok,
+            degisti=True,
+            eski=eski_g,
+            yeni_gorunum=kotu_yeni,
+            duzeltmeler=["test"],
+        )
+        r_409 = client.post(
+            f"/api/projects/{LEGACY_FILM}/continuity/fix",
+            json={
+                "kimlik": "diyavol_pasa",
+                "grup": "characters",
+                "onizle": False,
+                "aday_token": tok,
+                "if_match": imza,
+            },
+        )
+        assert r_409.status_code == 409, r_409.text
+        det = r_409.json()["detail"].lower()
+        assert "aday" not in det and "token" not in det and "belirteç" not in det, det
+    finally:
+        _geri_yukle(yedek, onceki_baklar)
