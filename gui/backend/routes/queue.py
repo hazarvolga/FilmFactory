@@ -302,6 +302,7 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
     if body.dry_run:
         code, out, err = await runner.run_capture("kuyruk", [*argv, "--dry-run"], timeout=20.0)
         telemetry = await collect_telemetry()
+        _yalniz_bulut_kapisi(_kuyruk_gorunumu())  # kuru calistirma/RAM sirasinda kip degistiyse belirtec verme
         ok = code == 0 and not sahipsiz
         token = dry_run_store.issue(["kuyruk", *argv]) if ok else None  # basarisiz on kontrol onaylanamaz
         return {
@@ -318,6 +319,14 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
 
     dry_run_store.verify(body.confirm_token, ["kuyruk", *argv])
 
+    dur_vardi = {"v": False}
+
+    def _dur_geri_yukle(kod: int) -> None:
+        """Son kip denetiminden sonra kip degisip cocuk kapida reddettiyse silinen DUR kaydi geri konur."""
+        if kod != 0 and dur_vardi["v"]:
+            QUEUE_DUR_FILE.parent.mkdir(parents=True, exist_ok=True)
+            QUEUE_DUR_FILE.touch()
+
     async def _pre_start() -> None:
         _yalniz_bulut_kapisi(_kuyruk_gorunumu())  # RAM beklerken eklenen H3 isi: DUR/belirtec/MLX'e dokunmadan once yeniden denetle
         await asyncio.to_thread(unload_mlx_and_wait)
@@ -325,6 +334,7 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
         check_ram_preflight(telemetry)
         _yalniz_bulut_kapisi(_kuyruk_gorunumu())  # RAM beklemesinden sonra, DUR silinmeden hemen once son denetim
         if QUEUE_DUR_FILE.exists():
+            dur_vardi["v"] = True
             QUEUE_DUR_FILE.unlink(missing_ok=True)
 
     job = await runner.start_job(
@@ -333,6 +343,7 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
         label="Gece GPU Kuyrugu",
         is_gpu=True,
         pre_start=_pre_start,
+        on_finish=_dur_geri_yukle,
         wait_timeout_s=20.0,
     )
     dry_run_store.consume(body.confirm_token)  # yalniz is baslayinca harcanir (RAM/GPU reddi yeniden denenebilir)

@@ -607,3 +607,29 @@ def test_motor_comfyui_loopback_siniflari(sunucu, yerel):
     import motor
 
     assert motor._yerel_motor_mu({"type": "comfyui_api", "server": sunucu}) is yerel
+
+
+def test_kuyruk_logu_eklemelidir_ayni_numarali_yeni_is_eski_logu_ezmez(ortam, monkeypatch, tmp_path):
+    import argparse
+
+    isler = [{"id": 1, "durum": "bekliyor", "tahmin_dk": 1, "komut": ["cekim", "x"]}]
+    kuyruk = _kuyruk_ortami(ortam, monkeypatch, tmp_path, isler)
+    (tmp_path / "kuyruk_log" / "001.log").write_text("eski log\n", encoding="utf-8")
+    monkeypatch.setattr(kuyruk, "_is_guncelle", lambda *a, **k: ortam.ayar_yaz(bulut_kip="zorunlu"))  # calisiyor yazildigi an kip doner
+
+    class SahtePopen:
+        def __init__(self, *a, **k):
+            pass
+
+        def wait(self):
+            return 1
+
+        def poll(self):
+            return 1
+
+    monkeypatch.setattr(kuyruk.subprocess, "Popen", SahtePopen)
+    try:
+        kuyruk.k_calistir(argparse.Namespace(bitis=None, hata_durdur=False, dry_run=False))
+    except Exception:  # noqa: BLE001  (sonraki adimlarin ayrintisi bu testin konusu degil)
+        pass
+    assert "eski log" in (tmp_path / "kuyruk_log" / "001.log").read_text(encoding="utf-8")

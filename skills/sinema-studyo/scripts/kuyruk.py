@@ -160,7 +160,9 @@ def k_calistir(a):
             _is_guncelle(is_["id"], durum="calisiyor", baslangic=bas_zaman)
             log = LOG / f"{is_['id']:03d}.log"
             t0 = time.time()
-            with open(log, "w", encoding="utf-8") as f:
+            with open(log, "a", encoding="utf-8") as f:  # eklemeli: ayni numarayi alan yeni isin eski logu asla ezilmez
+                f.write(f"\n===== calisma {bas_zaman} =====\n")
+                f.flush()
                 proc = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
                 aktif["proc"], aktif["is"] = proc, is_
                 rc = proc.wait()

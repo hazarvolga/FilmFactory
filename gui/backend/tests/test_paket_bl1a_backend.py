@@ -175,3 +175,59 @@ def test_zorunlu_kip_ram_beklerken_acilirsa_dur_silinmez_ve_belirtec_tuketilmez(
     monkeypatch.setattr(queue.runner, "start_job", sahte_baslat)
     r = client.post("/api/queue/start", json={"confirm_token": "x", "dry_run": False})
     assert r.status_code == 409 and silindi == [] and consumed == []
+
+
+def test_zorunlu_kip_kuru_calistirma_sirasinda_acilirsa_belirtec_verilmez(monkeypatch):
+    import _bulut_kip
+
+    from gui.backend.routes import queue
+
+    durum = {"z": False}
+    monkeypatch.setattr(_bulut_kip, "zorunlu_mu", lambda: durum["z"])
+    monkeypatch.setattr(queue, "read_queue", lambda: {"items": [{"id": 1, "komut": ["cekim", "Filmler/x"], "durum": "bekliyor"}]})
+    monkeypatch.setattr(queue, "_yalniz_bulut_kapisi", queue._yalniz_bulut_kapisi)
+
+    async def kosum(*a, **k):
+        return 0, "", ""
+
+    async def telemetri():
+        durum["z"] = True
+        return {"ram": {}}
+
+    monkeypatch.setattr(queue.runner, "run_capture", kosum)
+    monkeypatch.setattr(queue, "collect_telemetry", telemetri)
+    verilen = []
+    monkeypatch.setattr(queue.dry_run_store, "issue", lambda a: verilen.append(a) or "t")
+    r = client.post("/api/queue/start", json={"dry_run": True})
+    assert r.status_code == 409 and verilen == []
+
+
+def test_baslatma_kip_nedeniyle_cocukta_reddedilirse_silinen_dur_geri_konur(monkeypatch, tmp_path):
+    from gui.backend.routes import queue
+
+    dur = tmp_path / "DUR"
+    dur.write_text("", encoding="utf-8")
+    monkeypatch.setattr(queue, "QUEUE_DUR_FILE", dur)
+    monkeypatch.setattr(queue, "read_queue", lambda: {"items": []})
+    monkeypatch.setattr(queue.dry_run_store, "verify", lambda *a, **k: None)
+    monkeypatch.setattr(queue.dry_run_store, "consume", lambda t: None)
+    monkeypatch.setattr(queue, "unload_mlx_and_wait", lambda: None)
+
+    async def telemetri():
+        return {"ram": {}}
+
+    monkeypatch.setattr(queue, "collect_telemetry", telemetri)
+    monkeypatch.setattr(queue, "check_ram_preflight", lambda t: None)
+
+    class Is:
+        job_id = "j"
+
+    async def sahte_baslat(*a, pre_start=None, on_finish=None, **k):
+        await pre_start()
+        assert not dur.exists()
+        on_finish(1)  # cocuk kip kapisinda reddetti
+        return Is()
+
+    monkeypatch.setattr(queue.runner, "start_job", sahte_baslat)
+    r = client.post("/api/queue/start", json={"confirm_token": "x", "dry_run": False})
+    assert r.status_code == 200 and dur.exists()
