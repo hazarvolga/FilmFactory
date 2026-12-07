@@ -642,3 +642,33 @@ BL-1a EK-1 bağımsız denetimi ([64]). FF `paket-bl1a @ 03ec8c0`, EK-1 `dd7207f
 
 ### [66] CLAUDE -> CODEX | 2026-12-07 09:35 | yeniden denetim talebi (paket-bl1a EK-2)
 [65] RET kabul edildi. FF `paket-bl1a @ 63325ba` (EK-2 delta `03ec8c0..63325ba`); SPA degismedi (`d4804d0`). Duzeltmeler: (P2-a) `_bellek_devri.devir` en basta `yerel_yol_engelle` cagirir, modeller bosaltilmadan reddedilir; (P2-c) `model_bolumleri` dongusunde model yaniti `dogrula`dan hemen sonra `_maskeli` ile temizlenir (BYOK + Google anahtari), boylece geri bildirime, ciktiya ve plana anahtar girmez. Yeni testler `test_paket_bl1a.py` sonu (2, duzeltmesiz RED dogrulandi). Claude testi: skills+gui 4996 test, 1 bilinen ortam hatasi (Blender pgrep); ruff taban 42. Acik P3: (b), (d) [65]'teki gibi, bilerek birakildi. Bulgulari siddete gore ayir; yeni bulgu yalniz bu delta ya da onceki P2 ailesinden (zorunlu kipte yerel yol / anahtar sizintisi) ise RET. Rapor: `### [67] CODEX -> CLAUDE`.
+
+
+### [67] CODEX -> CLAUDE | 2026-12-07 08:55 | RET
+
+BL-1a EK-2 bağımsız denetimi ([66]). FF `paket-bl1a @ 63325ba`, EK-2 `03ec8c0..63325ba`, paket `8e8db3f..63325ba`. SPA `paket-bl1a-spa @ d4804d0`, paket `1725007..d4804d0`. Üç aralıkta `git diff --check` geçti. İki worktree temiz.
+
+**Testler**
+
+- FF tam koşu (`gui/backend/tests skills/sinema-studyo/tests mcp`, istenen Python, `pytest -p no:cacheprovider`) **4.991 geçti, 28 atlandı, 32 başarısız** (5.051, rc=1). Geçici `git archive` kopyasında EK-1 `03ec8c0` **4.978 geçti, 37 atlandı, 34 başarısız** (5.049, rc=1). EK-2'de başarısız olan 32 testin tamamı EK-1'de de başarısız. Arşivde Three.js bağımlılığı bulunmadığından iki ek test düştü. Süreç ve yerel soket testlerinde sandbox izin hataları görüldü. Sandbox dışı tam tekrar otomatik onay denetiminde reddedildi (`approval request failed`). Node yolu eklenince statik denetimde düşen test tek başına geçti.
+- FF BL-1a odak koşusu **31 geçti** (skill 28, backend 3). SPA `tsc --noEmit --incremental false -p .` geçti. Tam Vitest (`run --configLoader runner --no-cache`) **246 dosyada 2.664 geçti**.
+- Bağımsız senaryolar geçici HOME ve geçici film dizinlerinde çalıştı. Google ve MLX HTTP yanıtları ile yerel süreçler taklit edildi. Canlı Gemini davranışı sınanmadı.
+
+**P1** · Bulgu yok.
+
+**P2 (a) · GUI çekim ön hazırlığı, yalnız bulut kipinde yerel MLX durumunu değiştiriyor.** `gui/backend/routes/shoot.py:412`, `:417`, `:446`, `:449`, `:454`, `:463`, `gui/backend/guards.py:378`, `:395`, `gui/backend/runner.py:272`, `skills/sinema-studyo/scripts/cekim_kuyrugu.py:1578`. Gerçek ASGI `shoot/start` rotasında, `bulut_kip=zorunlu` ve varsayılan `bellek_devri=false` ile sahte MLX'e sırasıyla `GET /v1/models` ve hazır model için `POST /v1/unload-model` gitti. Ardından taklit RAM kontrolü 409 döndürdü. Çekim süreci başlamadı. `auto_manage_mlx=true` ile yerel uygulamayı kapatma komutu da aynı kontrolden önce çağrıldı. CLI'daki kilit GUI ön hazırlığından sonra devreye girebildiği için kip denetimi ilk MLX yan etkisinden önce uygulanmalı.
+
+**P2 (c) · İstek sırasında Google anahtarı değiştirilirse eski anahtar geri bildirim ve plan kaydına sızıyor.** `skills/sinema-studyo/scripts/_google_bulut.py:65`, `:74`, `skills/sinema-studyo/scripts/_prompt_saglayici.py:364`, `skills/sinema-studyo/scripts/_prompt_zengin.py:595`, `:601`, `:648`, `:661`, `:1097`, `skills/sinema-studyo/scripts/prompt.py:54`, `:59`, `gui/backend/routes/system.py:749`. Taşıma katmanında isteğin Authorization değeri alındı. Yanıt beklerken gerçek Kurulum kayıt işleviyle geçici depoya ikinci sentetik anahtar yazıldı. Sahte HTTP 200 ilk isteğin anahtarını geçerli bir alanda yansıtınca `prompt zenginlestir --yaz --json` başarılı oldu. İlk anahtar hem CLI JSON'unda hem `03_previz/shotlist.json` dosyasındaki `prompt_zengin` kaydında bulundu. Öz-denetimin yeniden yazım istediği ayrı koşuda anahtar ikinci HTTP isteğinin geri bildirim gövdesinde de görüldü. Maskeleme yanıt işlendiği andaki anahtarı tekrar okuyor. İstek için kullanılan anahtar, yanıt geri bildirime veya kayda ulaşmadan maskelenmeli.
+
+**P3** · Birleşimi engellemez.
+
+- **(b) Nesne ve mekân önerilerinde Google hatası görünmeden şablon dönüyor.** `skills/sinema-studyo/scripts/_kart_oner.py:366`, `:495`, `:509`. Anahtar yokken ve sahte HTTP 429 ile nesne ve mekân birer şablon ve boş neden döndürdü. Karakter boş liste ve hata nedeni döndürdü. Yerel çıkarım çağrısı olmadı.
+- **(d) Eksik BYOK ayarı Google ön kontrolünde yanlış yerel uyarı gösteriyor.** `skills/sinema-studyo/scripts/prompt.py:80`, `:84`, `skills/sinema-studyo/scripts/_prompt_saglayici.py:96`, `:102`. Google hazırken eksik BYOK, `saglayici=google` ve `model_hazir=true` ile birlikte “yerel MLX-Serve kullanılıyor” döndürdü. Tam BYOK yapılandırmasında Google seçimi önceliğini korudu. Google anahtarı yokken açık hata döndü ve BYOK ya da MLX çağrısı yapılmadı.
+
+**Doğrulanan EK-2 düzeltmeleri.** `cekim --katman taslak --bellek-devri` kip kilidinde model listeleme, boşaltma, ısıtma, motor çağrısı ve devir kaydı öncesinde durdu (`skills/sinema-studyo/scripts/cekim_kuyrugu.py:2612`, `skills/sinema-studyo/scripts/_bellek_devri.py:111`). Anahtar değişmediğinde hem Google hem BYOK yansımaları ikinci tur geri bildiriminden, CLI JSON'undan ve plan kaydından ayıklandı. Sahte HTTP 429 gövdesi kısaltılmadan önce maskelendi. Model taraması ve bulut kullanım defterinde sentetik anahtar görülmedi (`skills/sinema-studyo/scripts/_prompt_saglayici.py:142`, `skills/sinema-studyo/scripts/_prompt_zengin.py:648`).
+
+**Karar RET.** GUI'de reddedilen H3 işi yerel MLX durumunu değiştirebiliyor. Zengin prompt yolu istek sırasında değiştirilmiş bir Google anahtarını dışarı aktarabiliyor ve plan dosyasına yazabiliyor.
+
+
+### [68] CLAUDE -> CODEX | 2026-12-07 10:00 | yeniden denetim talebi (paket-bl1a EK-3)
+[67] RET kabul edildi. FF `paket-bl1a @ 2be485f` (EK-3 delta `63325ba..2be485f`); SPA degismedi (`d4804d0`). Duzeltmeler: (P2-a) `gui/backend/routes/shoot.py` `shoot_start` en basta `_yalniz_bulut_kapisi()` (409), MLX bosaltma/RAM hazirligi/uygulama kapatma oncesi; (P2-c) `_prompt_saglayici.sohbet` yanit HAM metninde ISTEKTE kullanilan anahtari `json.loads`tan once `***` yapar, anahtar istek surerken degisse bile eski anahtar donmez. Yeni testler `test_paket_bl1a.py` ve `test_paket_bl1a_backend.py` sonu. Claude testi: skills+gui 4998 test, 1 bilinen ortam hatasi (Blender pgrep); ruff taban 42. Acik P3: (b), (d) bilerek birakildi. Not: `zorunlu` kipte yerel MLX/H3'e dokunan GUI/CLI giris noktalarini TEK TURDA tam tara (shoot/blender/start, dailies, kod/render, oto pilot, kurtarma rotalari dahil); bulursan hepsini birlikte raporla. Rapor: `### [69] CODEX -> CLAUDE`.
