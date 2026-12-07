@@ -19,6 +19,7 @@ import json
 import logging
 import math
 import os
+import re
 import socket
 import sys
 import time
@@ -102,8 +103,20 @@ def eksik_uyarisi() -> str:
     return f"OpenAI uyumlu uç için {', '.join(eksik)} eksik; yerel MLX-Serve kullanılıyor."
 
 
+def _anahtar_deseni(anahtar: str) -> "re.Pattern[str]":
+    """Anahtarin her karakteri duz ya da JSON `\\uXXXX` (buyuk/kucuk hex) kacisiyla eslesir; '/' icin `\\/` da."""
+    parcalar = []
+    for c in anahtar:
+        secenek = [re.escape(c), f"\\\\+u{ord(c):04x}"]
+        if c == "/":
+            secenek.append("\\\\+/")
+        parcalar.append("(?:" + "|".join(secenek) + ")")
+    return re.compile("".join(parcalar), re.IGNORECASE)
+
+
 def _maskele(metin: str, anahtar: str) -> str:
-    return metin.replace(anahtar, "***") if anahtar else metin
+    """Anahtari duz ya da unicode-kacisli biciminde `***` yapar (kesilmis/ic ice metinlerde de)."""
+    return _anahtar_deseni(anahtar).sub("***", metin) if anahtar else metin
 
 
 def _ac(istek: urllib.request.Request, timeout: float):
@@ -221,19 +234,11 @@ def _token_degeri(sozluk: dict[str, Any], *anahtarlar: str) -> tuple[int | None,
 
 
 def _yanit_maskele(deger: Any, anahtar: str) -> Any:
-    """Ayristirilmis yanitta (ic ice JSON metinleri dahil) kullanilan anahtari `***` yapar; degismeyen deger aynen doner."""
+    """Ayristirilmis yanitin tum metinlerinde (ic ice JSON, bosluklu/kesik dahil) anahtari `***` yapar."""
     if not anahtar:
         return deger
     if isinstance(deger, str):
-        s = _maskele(deger, anahtar)
-        if s[:1] in ("{", "["):
-            try:
-                ic = json.loads(s)
-            except ValueError:
-                return s
-            maskeli = _yanit_maskele(ic, anahtar)
-            return s if maskeli == ic else json.dumps(maskeli, ensure_ascii=False)
-        return s
+        return _maskele(deger, anahtar)
     if isinstance(deger, dict):
         return {k: _yanit_maskele(v, anahtar) for k, v in deger.items()}
     if isinstance(deger, list):
@@ -355,7 +360,7 @@ def sohbet(
         )
         raise err from None
     if ayar_.anahtar:  # istekte kullanilan anahtar yanitta yansirsa (anahtar sonradan degisse bile) hic donmez
-        ham = ham.replace(ayar_.anahtar.encode("utf-8"), b"***")
+        ham = _maskele(ham.decode("utf-8", errors="replace"), ayar_.anahtar).encode("utf-8")
     try:
         yanit = json.loads(ham)
     except ValueError:

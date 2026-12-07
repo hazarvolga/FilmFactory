@@ -62,3 +62,37 @@ def test_zorunlu_kipte_shoot_dry_run_belirtec_uretmez_409():
     client.put("/api/settings/cloud-mode", json={"kip": "zorunlu"})
     r = client.post("/api/projects/deneme-film/shoot/dry-run", json={})
     assert r.status_code == 409 and "bulut_kip" in r.json()["detail"]
+
+
+def _kuyrukta_cekim(monkeypatch):
+    from gui.backend.routes import queue
+
+    oge = {"id": 1, "ad": "c", "komut": ["cekim", "Filmler/deneme-film"], "durum": "bekliyor", "tahmin_dk": 5}
+    monkeypatch.setattr(queue, "read_queue", lambda: {"items": [oge]})
+    monkeypatch.setattr(queue, "_films_root", lambda: ROOT)
+    return queue
+
+
+def test_zorunlu_kipte_kuyruk_dry_run_belirtec_uretmez_409(monkeypatch):
+    queue = _kuyrukta_cekim(monkeypatch)
+    client.put("/api/settings/cloud-mode", json={"kip": "zorunlu"})
+
+    async def yasak(*a, **k):
+        raise AssertionError("kuyruk calistirildi")
+
+    monkeypatch.setattr(queue.runner, "run_capture", yasak)
+    r = client.post("/api/queue/start", json={"dry_run": True})
+    assert r.status_code == 409 and "bulut_kip" in r.json()["detail"]
+
+
+def test_zorunlu_kipte_kuyruk_start_dur_dosyasina_ve_mlx_e_dokunmadan_409(monkeypatch):
+    queue = _kuyrukta_cekim(monkeypatch)
+    client.put("/api/settings/cloud-mode", json={"kip": "zorunlu"})
+
+    async def yasak(*a, **k):
+        raise AssertionError("is baslatildi")
+
+    monkeypatch.setattr(queue.runner, "start_job", yasak)
+    monkeypatch.setattr(queue.dry_run_store, "verify", lambda *a, **k: (_ for _ in ()).throw(AssertionError("belirtec")))
+    r = client.post("/api/queue/start", json={"confirm_token": "x"})
+    assert r.status_code == 409 and "bulut_kip" in r.json()["detail"]

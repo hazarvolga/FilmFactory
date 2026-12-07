@@ -2147,6 +2147,7 @@ def main():
                     help="dusuk bellekli TAM_METAL=0 modu (CPU offload, te=cpu, attn_chunk_budget=0.03)")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
+    _bulut_kip.yerel_yol_engelle("yerel H3 çekimi")  # hicbir dosya/olcum/dry-run islemi baslamadan
     if adim_sorunu(a.adim, a.katman):
         hata(adim_sorunu(a.adim, a.katman), 2)
 

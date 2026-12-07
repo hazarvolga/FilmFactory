@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from .. import guards
-from ..config import CONFIG_DIR, FILMFACTORY_ROOT, QUEUE_DUR_FILE
+from ..config import CONFIG_DIR, FILMFACTORY_ROOT, QUEUE_DUR_FILE, SINEMA_PY
 from ..guards import (
     check_ram_preflight,
     dry_run_store,
@@ -201,6 +202,20 @@ def _sahipsiz_iletisi(sahipsiz: list[dict[str, Any]]) -> str:
             "Kuyruk bu işlerle başlatılmaz; önce bu işleri kuyruktan silin.")
 
 
+def _yalniz_bulut_kapisi(q: dict[str, Any]) -> None:
+    """`bulut_kip=zorunlu` iken yerel H3 `cekim` isi bekleyen kuyruk, belirtec/MLX/DUR/durum degisikligi oncesi 409 ile reddedilir."""
+    if not any(str((i.get("komut") or [""])[0]) == "cekim" and i.get("durum") == "bekliyor" for i in q.get("items", [])):
+        return
+    if str(SINEMA_PY.parent) not in sys.path:
+        sys.path.insert(0, str(SINEMA_PY.parent))
+    import _bulut_kip
+
+    try:
+        _bulut_kip.yerel_yol_engelle("yerel H3 çekimi (kuyruk)")
+    except _bulut_kip.YerelYolEngellendi as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 class QueueAddRequest(BaseModel):
     ad: str
     tahmin_dk: float = 30.0
@@ -272,6 +287,7 @@ async def start_queue(body: QueueStartRequest) -> dict[str, Any]:
     if body.hata_durdur:
         argv.append("--hata-durdur")
 
+    _yalniz_bulut_kapisi(_kuyruk_gorunumu())
     sahipsiz = _sahipsiz_bekleyenler(_kuyruk_gorunumu())
     if body.dry_run:
         code, out, err = await runner.run_capture("kuyruk", [*argv, "--dry-run"], timeout=20.0)

@@ -14,6 +14,7 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+import _bulut_kip  # noqa: E402
 import _bulut_kullanim  # noqa: E402
 import _modeller  # noqa: E402
 import _prompt_saglayici  # noqa: E402
@@ -439,3 +440,37 @@ def test_json_kacisli_yansima_ve_ic_ice_json_maskelenir(ortam, monkeypatch):
     yanit = _yorumcu._post("/v1/chat/completions", {"model": PRO, "messages": []})
     assert SAHTE_ANAHTAR not in json.dumps(yanit, ensure_ascii=False)
     assert "AIza" not in json.dumps(yanit, ensure_ascii=False)
+
+
+def test_maskeleme_bosluklu_kesik_buyuk_hex_ve_hata_govdesi(ortam, monkeypatch):
+    import io
+    import urllib.error
+
+    ortam.anahtar_yaz()
+    k = SAHTE_ANAHTAR
+    buyuk = "".join(f"\\u{ord(c):04X}" for c in k[:6]) + k[6:]  # ilk 6 karakter BUYUK hex kacisli
+    ic_bosluklu = '  {"a": "' + buyuk  # bosluk oneki + kesik (kapanmayan) ic JSON
+    ham = ('{"choices":[{"message":{"content":' + json.dumps(ic_bosluklu) + '}}]}').encode()
+    monkeypatch.setattr(_prompt_saglayici, "_gonder", lambda a, v: ham)
+    yanit = _yorumcu._post("/v1/chat/completions", {"model": PRO, "messages": []})
+    duz = json.dumps(yanit, ensure_ascii=False)
+    assert k[6:] not in duz and "AIza" not in duz
+
+    def gonder_hata(ayar_, veri):
+        govde = ("x" * 40 + buyuk + "y" * 20).encode()
+        raise _prompt_saglayici._http_hatasi(urllib.error.HTTPError("u", 429, "rl", {}, io.BytesIO(govde)), ayar_)
+
+    monkeypatch.setattr(_prompt_saglayici, "_gonder", gonder_hata)
+    with pytest.raises(_prompt_saglayici.SaglayiciHatasi) as ei:
+        _yorumcu._post("/v1/chat/completions", {"model": PRO, "messages": []})
+    assert k[6:] not in ei.value.mesaj
+
+
+def test_cekim_komutu_zorunlu_kipte_dosya_islemlerinden_once_engellenir(ortam, tmp_path, monkeypatch):
+    import cekim_kuyrugu
+
+    ortam.ayar_yaz(bulut_kip="zorunlu")
+    for ek in ([], ["--olcum"], ["--dry-run"]):
+        monkeypatch.setattr(sys, "argv", ["cekim_kuyrugu.py", str(tmp_path / "yok-film"), *ek])
+        with pytest.raises(_bulut_kip.YerelYolEngellendi):
+            cekim_kuyrugu.main()
